@@ -3,12 +3,15 @@ import { drizzle } from 'drizzle-orm/pglite';
 import type { Context } from 'hono';
 import { loadMigrations, migrate, schema, type Database, type SqlExecutor } from '@viking/db';
 import { createApp } from '../src/app.js';
-import type { Claims, OutboxPublisher } from '../src/context.js';
+import type { Claims, OutboxPublisher, TrackingStore, TrailPoint, VehiclePosition } from '../src/context.js';
 
 export interface Harness {
   pg: PGlite;
   db: Database;
   published: Array<{ id: string; tenantId: string; type: string; payload: unknown }>;
+  /** In-memory stand-in for the DynamoDB tracking tables. */
+  positions: Map<string, VehiclePosition[]>;
+  trails: Map<string, TrailPoint[]>;
   call: (method: string, path: string, claims: Claims | null, body?: unknown) => Promise<{ status: number; body: any }>;
   /** Runs SQL as the PostgreSQL superuser (bypasses RLS); for setup and tamper tests only. */
   asSuperuser: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -34,9 +37,17 @@ export async function createHarness(): Promise<Harness> {
       published.push(...events);
     },
   };
+  const positions = new Map<string, VehiclePosition[]>();
+  const trails = new Map<string, TrailPoint[]>();
+  const tracking: TrackingStore = {
+    positions: async (tenantId) => positions.get(tenantId) ?? [],
+    trail: async (tenantId, vehicleId, from, to) =>
+      (trails.get(`${tenantId}/${vehicleId}`) ?? []).filter((p) => p.ts >= from && p.ts <= to),
+  };
   const app = createApp({
     db,
     outbox,
+    tracking,
     getClaims: (c) => {
       const raw = (c as Context).req.header('x-test-claims');
       return raw ? (JSON.parse(raw) as Claims) : null;
@@ -47,6 +58,8 @@ export async function createHarness(): Promise<Harness> {
     pg,
     db,
     published,
+    positions,
+    trails,
     call: async (method, path, claims, body) => {
       const res = await app.request(path, {
         method,

@@ -36,7 +36,8 @@ export const gpsPointSchema = z.object({
 });
 export type GpsPoint = z.infer<typeof gpsPointSchema>;
 
-export const gpsBatchSchema = z.object({ points: z.array(gpsPointSchema).min(1).max(100) });
+/** Batch envelope; each point is validated on its own so one bad fix does not sink the batch. */
+export const gpsBatchSchema = z.object({ points: z.array(z.unknown()).min(1).max(100) });
 
 /** Fixes worse than this are stored but never shown as a precise live position. */
 export const LOW_ACCURACY_METRES = 200;

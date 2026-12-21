@@ -1,0 +1,72 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { keys } from '@viking/domain';
+import type { TrackingStore, TrailPoint, VehiclePosition } from '../context.js';
+
+/** DynamoDB read side, reached from the VPC through the free gateway endpoint. */
+export function dynamoTrackingStore(trackingTable: string, telemetryTable: string): TrackingStore {
+  const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+  return {
+    async positions(tenantId) {
+      const out: VehiclePosition[] = [];
+      let start: Record<string, unknown> | undefined;
+      do {
+        const res = await ddb.send(
+          new QueryCommand({
+            TableName: trackingTable,
+            KeyConditionExpression: 'pk = :pk AND begins_with(sk, :v)',
+            ExpressionAttributeValues: { ':pk': `T#${tenantId}`, ':v': 'V#' },
+            ExclusiveStartKey: start,
+          }),
+        );
+        for (const i of res.Items ?? []) {
+          out.push({
+            vehicleId: i.vehicleId,
+            lat: i.lat,
+            lng: i.lng,
+            accuracy: i.accuracy ?? null,
+            speed: i.speed ?? null,
+            heading: i.heading ?? null,
+            deviceTs: i.deviceTs,
+            receivedAt: i.receivedAt,
+            source: i.source,
+            deviceId: i.deviceId ?? null,
+            ownerId: i.ownerId ?? null,
+          });
+        }
+        start = res.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+
+    async trail(tenantId, vehicleId, fromIso, toIso) {
+      // Telemetry is partitioned per vehicle per UTC day; walk the days in the window.
+      const points: TrailPoint[] = [];
+      const day = new Date(`${fromIso.slice(0, 10)}T00:00:00Z`);
+      const last = toIso.slice(0, 10);
+      while (day.toISOString().slice(0, 10) <= last) {
+        let start: Record<string, unknown> | undefined;
+        do {
+          const res = await ddb.send(
+            new QueryCommand({
+              TableName: telemetryTable,
+              KeyConditionExpression: 'pk = :pk AND sk BETWEEN :a AND :b',
+              ExpressionAttributeValues: {
+                ':pk': keys.telemetryPartition(tenantId, vehicleId, day.toISOString()),
+                ':a': fromIso,
+                ':b': toIso,
+              },
+              ExclusiveStartKey: start,
+            }),
+          );
+          for (const i of res.Items ?? []) {
+            points.push({ ts: i.sk, lat: i.lat, lng: i.lng, speed: i.speed ?? null, accuracy: i.accuracy ?? null, source: i.source });
+          }
+          start = res.LastEvaluatedKey;
+        } while (start && points.length < 20_000);
+        day.setUTCDate(day.getUTCDate() + 1);
+      }
+      return points;
+    },
+  };
+}

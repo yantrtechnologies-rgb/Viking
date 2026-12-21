@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { VEHICLE_DOCUMENT_TYPES, VEHICLE_STATUSES } from '@viking/domain';
 import { api } from '../lib/api';
+import { VehicleDevices } from './Devices';
 import { daysUntil, formatDate, formatNumber, humanize } from '../lib/format';
 import { clean, useFormState, useSave } from '../lib/form';
 import { useSession } from '../lib/session';
@@ -332,6 +333,7 @@ export function VehicleDetail() {
           </Table>
         )}
       </section>
+      <VehicleDevices vehicleId={id} />
       {addingDoc ? <AddDocument vehicleId={id} onClose={() => setAddingDoc(false)} /> : null}
     </div>
   );

@@ -6,6 +6,8 @@ export interface AppConfig {
   apiUrl: string;
   userPoolId: string;
   userPoolClientId: string;
+  wsUrl: string;
+  mapStyleUrl: string;
 }
 
 let config: AppConfig | undefined;

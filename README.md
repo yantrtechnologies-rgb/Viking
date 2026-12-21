@@ -59,6 +59,20 @@ Database migrations run automatically during every deployment (`MigrateOnDeploy`
 1. Create the first platform admin in Cognito (user pool `viking-users`), add them to the `platform-admin` group.
 2. Onboard a company with `POST /v1/platform/tenants`; its admin receives a Cognito invitation email.
 
+## Connecting GPS trackers
+
+Fleet owners' trucks carry dedicated GPS hardware. Register each tracker on its truck (vehicle page, "Register tracker"): Viking returns a secret device token once, and stores only its hash. A tracker can only post positions for the truck it is registered to.
+
+| Tracker type | How to connect |
+|---|---|
+| Speaks HTTP (OsmAnd protocol; also the Traccar Client phone app) | Server URL `https://api.viking.xolnet.in/gps/osmand?token=<token>`, device id = the registered device id |
+| TCP protocols (GT06, Teltonika, Queclink, Coban, ...) | Run a [Traccar](https://www.traccar.org) server as the protocol gateway and enable JSON position forwarding to `https://api.viking.xolnet.in/gps/traccar?token=<token>` |
+| Custom firmware / integrations | `POST https://api.viking.xolnet.in/gps/devices/<deviceId>/points` with header `x-device-token` and body `{ "points": [{ "ts", "lat", "lng", "speed", "heading", "accuracy" }] }` (up to 100 points, for offline back-fill) |
+
+Each fix is stored for 90 days (DynamoDB, deduplicated on device time), the truck's latest position updates only when a newer fix arrives, and screens on the live map receive changes over a WebSocket within about a second. Positions older than 2 minutes show as delayed, older than 15 minutes as last known; fixes rougher than 200 m are flagged. Fixes from the future, older than 7 days, or at 0,0 are rejected.
+
+MQTT trackers through AWS IoT Core can be added once the device model is known.
+
 ## Architecture rules (enforced by the code and templates)
 
 - No NAT gateway, EC2, load balancer or interface endpoints. VPC Lambdas reach only RDS and, through free gateway endpoints, S3 and DynamoDB.

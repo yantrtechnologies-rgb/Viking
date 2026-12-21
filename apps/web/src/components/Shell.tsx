@@ -8,6 +8,7 @@ import {
   UserRoundCog,
   Users,
   Handshake,
+  MapPinned,
   Route,
   type LucideIcon,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ interface NavItem {
 
 const companyNav: NavItem[] = [
   { to: '/', label: 'Overview', icon: Gauge, operatorOnly: true },
+  { to: '/map', label: 'Live fleet', icon: MapPinned, permission: 'vehicle:read' },
   { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
   { to: '/vehicles', label: 'Vehicles', icon: Truck, permission: 'vehicle:read' },
   { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },

@@ -2,9 +2,18 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
-import { CfnStage, CorsHttpMethod, DomainName, HttpApi, HttpMethod, HttpNoneAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2';
-import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
-import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import {
+  CfnStage,
+  CorsHttpMethod,
+  DomainName,
+  HttpApi,
+  HttpMethod,
+  HttpNoneAuthorizer,
+  WebSocketApi,
+  WebSocketStage,
+} from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpJwtAuthorizer, WebSocketLambdaAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import { HttpLambdaIntegration, WebSocketLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { Certificate, CertificateValidation, DnsValidatedCertificate } from 'aws-cdk-lib/aws-certificatemanager';
 import {
   AllowedMethods,
@@ -38,7 +47,7 @@ import {
 } from 'aws-cdk-lib/aws-ec2';
 import { Rule, Schedule } from 'aws-cdk-lib/aws-events';
 import { LambdaFunction } from 'aws-cdk-lib/aws-events-targets';
-import { Architecture, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda';
+import { Architecture, FilterCriteria, FilterRule, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction, OutputFormat, type NodejsFunctionProps } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
@@ -57,7 +66,8 @@ import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
 import { Trigger } from 'aws-cdk-lib/triggers';
 import { CustomResource } from 'aws-cdk-lib';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import { Provider } from 'aws-cdk-lib/custom-resources';
+import { AwsCustomResource, AwsCustomResourcePolicy, PhysicalResourceId, Provider } from 'aws-cdk-lib/custom-resources';
+import { CfnAPIKey } from 'aws-cdk-lib/aws-location';
 import type { Construct } from 'constructs';
 
 export interface PlatformStackProps extends StackProps {
@@ -228,13 +238,43 @@ export class PlatformStack extends Stack {
       NODE_EXTRA_CA_CERTS: '/var/runtime/ca-cert.pem', // RDS CA bundle shipped with the runtime
     };
 
+    // ---------------------------------------------------------------- GPS tracking tables
+    // Tracking: device registry, latest position per vehicle, WebSocket connections.
+    // Its stream feeds the live-map broadcaster (vehicle-state items only).
+    const trackingTable = new Table(this, 'TrackingTable', {
+      partitionKey: { name: 'pk', type: AttributeType.STRING },
+      sortKey: { name: 'sk', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      stream: StreamViewType.NEW_IMAGE,
+      timeToLiveAttribute: 'ttl',
+      encryption: TableEncryption.AWS_MANAGED,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // Telemetry: every GPS fix, partitioned per vehicle per day, expiring after 90 days.
+    const telemetryTable = new Table(this, 'TelemetryTable', {
+      partitionKey: { name: 'pk', type: AttributeType.STRING },
+      sortKey: { name: 'sk', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: 'ttl',
+      encryption: TableEncryption.AWS_MANAGED,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
     // Core business API (private VPC)
     const apiFn = fn('CoreApiFunction', 'api.ts', {
       ...inVpc('CoreApiSg'),
-      environment: { ...dbEnv, OUTBOX_TABLE: outboxTable.tableName },
+      environment: {
+        ...dbEnv,
+        OUTBOX_TABLE: outboxTable.tableName,
+        TRACKING_TABLE: trackingTable.tableName,
+        TELEMETRY_TABLE: telemetryTable.tableName,
+      },
     });
     db.grantConnect(apiFn, APP_DB_USER);
     outboxTable.grantWriteData(apiFn);
+    trackingTable.grantReadData(apiFn);
+    telemetryTable.grantReadData(apiFn);
 
     // Outbox sweeper every 5 minutes (private VPC)
     const sweeperFn = fn('OutboxSweeperFunction', 'sweeper.ts', {
@@ -303,6 +343,37 @@ export class PlatformStack extends Stack {
       }),
     );
 
+    // Tracking worker: outbox stream -> device registry in DynamoDB (outside the VPC)
+    const trackingDlq = new Queue(this, 'TrackingWorkerDlq', {
+      retentionPeriod: Duration.days(14),
+      encryption: QueueEncryption.SQS_MANAGED,
+      enforceSSL: true,
+    });
+    const trackingWorkerFn = fn('TrackingWorkerFunction', 'trackingWorker.ts', {
+      environment: { TRACKING_TABLE: trackingTable.tableName },
+    });
+    trackingTable.grantReadWriteData(trackingWorkerFn);
+    trackingWorkerFn.addEventSource(
+      new DynamoEventSource(outboxTable, {
+        startingPosition: StartingPosition.TRIM_HORIZON,
+        batchSize: 10,
+        retryAttempts: 5,
+        bisectBatchOnError: true,
+        reportBatchItemFailures: true,
+        onFailure: new SqsDlq(trackingDlq),
+        filters: [FilterCriteria.filter({ dynamodb: { NewImage: { type: { S: FilterRule.beginsWith('device.') } } } })],
+      }),
+    );
+
+    // GPS ingestion for hardware trackers (outside the VPC, never touches PostgreSQL)
+    const gpsIngestFn = fn('GpsIngestFunction', 'gpsIngest.ts', {
+      memorySize: 256,
+      timeout: Duration.seconds(10),
+      environment: { TRACKING_TABLE: trackingTable.tableName, TELEMETRY_TABLE: telemetryTable.tableName },
+    });
+    trackingTable.grantReadWriteData(gpsIngestFn);
+    telemetryTable.grantWriteData(gpsIngestFn);
+
     // ---------------------------------------------------------------- HTTP API
     const apiCertificate = new Certificate(this, 'ApiCertificate', {
       domainName: apiDomain,
@@ -336,6 +407,75 @@ export class PlatformStack extends Stack {
       ),
     });
     httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    // Trackers authenticate with their own device token, checked inside the function.
+    const gpsIntegration = new HttpLambdaIntegration('GpsIngestIntegration', gpsIngestFn);
+    httpApi.addRoutes({ path: '/gps/osmand', methods: [HttpMethod.GET, HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
+    httpApi.addRoutes({ path: '/gps/traccar', methods: [HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
+    httpApi.addRoutes({ path: '/gps/devices/{deviceId}/points', methods: [HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
+
+    // ---------------------------------------------------------------- live positions (WebSocket)
+    const wsAuthFn = fn('WsAuthorizerFunction', 'wsAuthorizer.ts', {
+      memorySize: 256,
+      environment: { USER_POOL_ID: userPool.userPoolId, USER_POOL_CLIENT_ID: webClient.userPoolClientId },
+    });
+    const wsConnectFn = fn('WsConnectFunction', 'wsConnect.ts', {
+      ...inVpc('WsConnectSg'),
+      environment: { ...dbEnv, TRACKING_TABLE: trackingTable.tableName },
+    });
+    db.grantConnect(wsConnectFn, APP_DB_USER);
+    trackingTable.grantReadWriteData(wsConnectFn);
+    const wsApi = new WebSocketApi(this, 'LiveApi', {
+      apiName: 'viking-live',
+      connectRouteOptions: {
+        integration: new WebSocketLambdaIntegration('WsConnect', wsConnectFn),
+        authorizer: new WebSocketLambdaAuthorizer('WsAuthorizer', wsAuthFn, { identitySource: ['route.request.querystring.token'] }),
+      },
+      disconnectRouteOptions: { integration: new WebSocketLambdaIntegration('WsDisconnect', wsConnectFn) },
+    });
+    const wsStage = new WebSocketStage(this, 'LiveStage', {
+      webSocketApi: wsApi,
+      stageName: 'live',
+      autoDeploy: true,
+      throttle: { burstLimit: 100, rateLimit: 50 },
+    });
+    const wsBroadcastFn = fn('WsBroadcastFunction', 'wsBroadcast.ts', {
+      memorySize: 256,
+      environment: { TRACKING_TABLE: trackingTable.tableName, WS_ENDPOINT: wsStage.callbackUrl },
+    });
+    trackingTable.grantReadWriteData(wsBroadcastFn);
+    wsStage.grantManagementApiAccess(wsBroadcastFn);
+    wsBroadcastFn.addEventSource(
+      new DynamoEventSource(trackingTable, {
+        startingPosition: StartingPosition.LATEST,
+        batchSize: 100,
+        maxBatchingWindow: Duration.seconds(1), // coalesce bursts into one push per second
+        retryAttempts: 2,
+        filters: [FilterCriteria.filter({ dynamodb: { NewImage: { kind: { S: ['VEHICLE_STATE'] } } } })],
+      }),
+    );
+
+    // ---------------------------------------------------------------- map tiles (Amazon Location Service)
+    // A browser key restricted to map tiles and to the Viking web origins.
+    const mapsKey = new CfnAPIKey(this, 'MapsKey', {
+      keyName: 'viking-web-maps',
+      noExpiry: true,
+      restrictions: {
+        allowActions: ['geo-maps:GetTile', 'geo-maps:GetStaticMap'],
+        allowResources: [`arn:aws:geo-maps:${this.region}::provider/default`],
+        allowReferers: [`https://${props.domainName}/*`, 'http://localhost:5173/*'],
+      },
+    });
+    const mapsKeyValue = new AwsCustomResource(this, 'MapsKeyValue', {
+      onUpdate: {
+        service: 'Location',
+        action: 'describeKey',
+        parameters: { KeyName: mapsKey.keyName },
+        physicalResourceId: PhysicalResourceId.of(mapsKey.attrKeyArn),
+      },
+      policy: AwsCustomResourcePolicy.fromSdkCalls({ resources: [mapsKey.attrKeyArn] }),
+      installLatestAwsSdk: false,
+    });
+    const mapStyleUrl = `https://maps.geo.${this.region}.amazonaws.com/v2/styles/Standard/descriptor?key=${mapsKeyValue.getResponseField('Key')}&color-scheme=Light`;
     new ARecord(this, 'ApiAlias', {
       zone,
       recordName: apiDomain,
@@ -389,8 +529,10 @@ export class PlatformStack extends Stack {
           override: true,
           contentSecurityPolicy: [
             "default-src 'self'",
-            `connect-src 'self' https://${apiDomain} https://cognito-idp.${this.region}.amazonaws.com`,
-            "img-src 'self' data:",
+            `connect-src 'self' https://${apiDomain} https://cognito-idp.${this.region}.amazonaws.com ${wsApi.apiEndpoint} https://maps.geo.${this.region}.amazonaws.com`,
+            `img-src 'self' data: blob: https://maps.geo.${this.region}.amazonaws.com`,
+            "worker-src blob:",
+            "child-src blob:",
             "style-src 'self'",
             "font-src 'self'",
             "script-src 'self'",
@@ -452,6 +594,8 @@ export class PlatformStack extends Stack {
           apiUrl: `https://${apiDomain}`,
           userPoolId: userPool.userPoolId,
           userPoolClientId: webClient.userPoolClientId,
+          wsUrl: wsStage.url,
+          mapStyleUrl,
         }),
       ],
       cacheControl: [CacheControl.fromString('no-cache')],
