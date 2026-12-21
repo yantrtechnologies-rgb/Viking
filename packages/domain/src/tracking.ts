@@ -1,0 +1,138 @@
+import { z } from 'zod';
+
+/**
+ * GPS tracking. Positions come from dedicated hardware on the trucks (primary) or, as a
+ * fallback, a driver's phone during an active trip. Every stored point says where it came
+ * from and how accurate it is, so the map never presents a stale or rough fix as live.
+ */
+
+/** How a registered tracker talks to Viking. TCP protocols arrive through a Traccar gateway. */
+export const DEVICE_PROTOCOLS = ['OSMAND_HTTP', 'TRACCAR_FORWARD', 'VIKING_JSON'] as const;
+export type DeviceProtocol = (typeof DEVICE_PROTOCOLS)[number];
+
+export const registerDeviceSchema = z.object({
+  /** Usually the IMEI printed on the tracker; letters, digits, dash and underscore. */
+  deviceId: z
+    .string()
+    .trim()
+    .min(4)
+    .max(40)
+    .regex(/^[A-Za-z0-9_-]+$/, 'letters, digits, dashes and underscores only'),
+  protocol: z.enum(DEVICE_PROTOCOLS).default('OSMAND_HTTP'),
+  label: z.string().trim().max(80).optional(),
+});
+
+export const gpsPointSchema = z.object({
+  /** Time the fix was taken on the device (ISO 8601 or epoch milliseconds). */
+  ts: z.union([z.iso.datetime({ offset: true }), z.number().int().positive()]),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(100_000).optional(), // metres
+  speed: z.number().min(0).max(400).optional(), // km/h
+  heading: z.number().min(0).max(360).optional(),
+  altitude: z.number().min(-500).max(9_000).optional(),
+  battery: z.number().min(0).max(100).optional(),
+  ignition: z.boolean().optional(),
+});
+export type GpsPoint = z.infer<typeof gpsPointSchema>;
+
+export const gpsBatchSchema = z.object({ points: z.array(gpsPointSchema).min(1).max(100) });
+
+/** Fixes worse than this are stored but never shown as a precise live position. */
+export const LOW_ACCURACY_METRES = 200;
+/** Positions older than this are "delayed", then "stale" (spec: never show stale as live). */
+export const LIVE_SECONDS = 120;
+export const DELAYED_SECONDS = 15 * 60;
+/** Accept back-filled offline points up to this age; reject clock nonsense from the future. */
+export const MAX_BACKFILL_DAYS = 7;
+export const MAX_FUTURE_SECONDS = 300;
+export const TELEMETRY_RETENTION_DAYS = 90;
+
+export type Freshness = 'live' | 'delayed' | 'stale';
+export function freshness(deviceTs: string, now = Date.now()): Freshness {
+  const age = (now - new Date(deviceTs).getTime()) / 1000;
+  return age <= LIVE_SECONDS ? 'live' : age <= DELAYED_SECONDS ? 'delayed' : 'stale';
+}
+
+export function toIso(ts: string | number): string {
+  return new Date(typeof ts === 'number' ? ts : ts).toISOString();
+}
+
+/** Validates the time of a fix; returns a reason when it must be rejected. */
+export function rejectReason(p: GpsPoint, now = Date.now()): string | null {
+  const t = new Date(toIso(p.ts)).getTime();
+  if (Number.isNaN(t)) return 'invalid time';
+  if (t > now + MAX_FUTURE_SECONDS * 1000) return 'time is in the future';
+  if (t < now - MAX_BACKFILL_DAYS * 86_400_000) return 'older than the back-fill window';
+  if (p.lat === 0 && p.lng === 0) return 'no GPS fix (0,0)';
+  return null;
+}
+
+// ------------------------------------------------------------------ device payload formats
+const num = (v: unknown): number | undefined => {
+  if (v === undefined || v === null || v === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/**
+ * OsmAnd protocol (used by many trackers, the Traccar Client app and gateways):
+ * id, lat, lon, timestamp (epoch seconds or ISO), speed (knots), bearing, altitude,
+ * accuracy, batt. Sent as query parameters or a form body.
+ */
+export function parseOsmAnd(params: Record<string, string | undefined>): { deviceId?: string; point: unknown } {
+  const ts = params.timestamp;
+  const tsNum = num(ts);
+  return {
+    deviceId: params.id ?? params.deviceid,
+    point: {
+      ts: tsNum !== undefined ? (tsNum < 1e12 ? tsNum * 1000 : tsNum) : (ts ?? Date.now()),
+      lat: num(params.lat),
+      lng: num(params.lon ?? params.lng),
+      speed: num(params.speed) !== undefined ? num(params.speed)! * 1.852 : undefined,
+      heading: num(params.bearing ?? params.heading),
+      altitude: num(params.altitude),
+      accuracy: num(params.accuracy ?? params.hdop),
+      battery: num(params.batt ?? params.battery),
+    },
+  };
+}
+
+/**
+ * Traccar position forwarding (forward.type=json): { position: {...}, device: {...} }.
+ * Lets any of Traccar's 200+ TCP protocols (GT06, Teltonika, Queclink ...) feed Viking.
+ */
+export function parseTraccar(body: unknown): { deviceId?: string; point: unknown } {
+  const b = (body ?? {}) as {
+    position?: Record<string, unknown> & { attributes?: Record<string, unknown> };
+    device?: { uniqueId?: string };
+  };
+  const p = b.position ?? {};
+  const attrs = p.attributes ?? {};
+  return {
+    deviceId: b.device?.uniqueId,
+    point: {
+      ts: (p.fixTime as string) ?? (p.deviceTime as string),
+      lat: num(p.latitude),
+      lng: num(p.longitude),
+      speed: num(p.speed) !== undefined ? num(p.speed)! * 1.852 : undefined, // knots
+      heading: num(p.course),
+      altitude: num(p.altitude),
+      accuracy: num(p.accuracy) || undefined,
+      battery: num(attrs.batteryLevel),
+      ignition: typeof attrs.ignition === 'boolean' ? attrs.ignition : undefined,
+    },
+  };
+}
+
+// ------------------------------------------------------------------ DynamoDB keys
+export const keys = {
+  /** Registered device, looked up on every ingest call. */
+  device: (deviceId: string) => ({ pk: `DEV#${deviceId}`, sk: 'META' }),
+  /** Phone fallback: which truck a crew member is driving right now. */
+  crewAssignment: (tenantId: string, email: string) => ({ pk: `T#${tenantId}`, sk: `A#${email.toLowerCase()}` }),
+  telemetryPartition: (tenantId: string, vehicleId: string, isoTs: string) =>
+    `T#${tenantId}#V#${vehicleId}#D#${isoTs.slice(0, 10)}`,
+  vehicleState: (tenantId: string, vehicleId: string) => ({ pk: `T#${tenantId}`, sk: `V#${vehicleId}` }),
+  connection: (tenantId: string, connectionId: string) => ({ pk: `T#${tenantId}`, sk: `C#${connectionId}` }),
+};

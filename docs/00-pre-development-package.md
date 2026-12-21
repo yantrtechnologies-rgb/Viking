@@ -1,0 +1,608 @@
+# Viking — Transportation ERP & Fleet Management SaaS
+
+## Pre-development package (spec §33) — for approval before any code is written
+
+Status: **DRAFT v0.1 — awaiting approval** · Date: 2026-12-21 · Working name: "Viking"
+
+This document covers the twelve items the specification requires before implementation:
+gaps and conflicts, clarification questions, third-party dependencies, architecture, ERD,
+repository structure, module UI design, roadmap, AWS sizing and cost, acceptance criteria and risks.
+
+---
+
+## 0. AWS account finding (blocker — needs a decision)
+
+Checked on 2026-12-21 with the AWS connection available to this workspace:
+
+| Fact | Value |
+|---|---|
+| Organization owner | xolnettechnologies@gmail.com (management account `135975772741`) |
+| Account currently connected | `569659729378` — "Future Unicorn" (member account) |
+| What lives in it | **Superstar**: RDS `superstar-db`, bucket `superstar-media-…`, `xolnet-*` buckets, one VPC — all in `ap-southeast-2` (Sydney) |
+| Region policy on it | A service control policy **denies every region except ap-southeast-2**. Mumbai (`ap-south-1`) and `us-east-1` are blocked. |
+| Organization admin rights | Not available from this account (cannot list or create accounts) |
+
+Consequences:
+
+1. Deploying Viking into the connected account would mix it with Superstar — which you ruled out.
+2. Even if mixing were acceptable, the spec's Mumbai region is blocked there, as is `us-east-1`
+   (required for CloudFront certificates, WAF for CloudFront, and Route 53 / billing APIs).
+
+**Recommended:** create a dedicated member account (e.g. "Viking-Prod", later "Viking-NonProd") in the
+same organization. This gives hard isolation from Superstar: separate IAM, separate bill line, separate
+budgets, separate blast radius. It has to be created from the management account, and needs:
+
+- a unique root email (e.g. a `+viking` alias of an address you control),
+- an SCP on the new account that allows `ap-south-1` plus `us-east-1` (global services),
+- the AWS connector in this workspace pointed at the new account.
+
+Nothing has been created or changed in AWS.
+
+### Update — 2026-12-21 (later the same day)
+
+- The AWS login is the **new AWS experience** (Builder ID, Google sign-in, "projects" in `settings.aws.com`),
+  not a classic root-email account. "Future Unicorn" is a project; its home region was fixed to Sydney at sign-up.
+- Creating a second project was refused ("Maximum number of projects reached").
+- Decision taken: **upgrade to the paid plan** (done by the owner, no spend limit) and
+  **activate advanced features**, then create a dedicated **Viking** member account with Mumbai enabled.
+- **Domain decided: `viking.xolnet.in`**, hosted on AWS. The `xolnet.in` zone is served by
+  `*.mydnsvault.com` name servers (outside AWS), so either individual records (app, API, certificate
+  validation) are added at that DNS provider, or the `viking.xolnet.in` subdomain is delegated to a
+  Route 53 hosted zone in the Viking account with four NS records. Delegation is recommended: one change
+  at the provider, everything else automated. This answers Q2.
+
+### AWS foundation as built — 2026-12-21
+
+| Item | Value |
+|---|---|
+| Organization | `o-0wydmfmhfd`, management account `135975772741` (advanced features activated, paid plan, no spend limit) |
+| Viking account | **Viking-Prod `147053416259`** — root email is the `+viking` Gmail alias; admin role `OrganizationAccountAccessRole` |
+| Superstar account | Future Unicorn `569659729378` — untouched |
+| Region policy | SCP `AdvancedModeRegionRestrictionSecurityControlPolicy` (`p-9jo6rubs`, attached at Root): `ap-south-1` added to allowed regions alongside `ap-southeast-2`; `us-east-1` allows global services only |
+| Mumbai check | DynamoDB console in `ap-south-1` loads in Viking-Prod without a deny |
+| DNS zone | Route 53 public hosted zone `viking.xolnet.in`, ID `Z08199293M5SCVHIJZS2Y`, in Viking-Prod |
+| Name servers to delegate to | `ns-832.awsdns-40.net`, `ns-1978.awsdns-55.co.uk`, `ns-1158.awsdns-16.org`, `ns-33.awsdns-04.com` |
+
+NS delegation: done 2026-12-21 in MilesWeb mPanel (Websites → xolnet.in → DNS Records), four NS
+records for host `viking`; verified resolving via the MilesWeb name server and 8.8.8.8.
+
+Access for tooling (2026-12-21): IAM role `VikingAdminAccess` (AdministratorAccess, trusted only by the
+organization's account access manager) created in Viking-Prod and assigned to the owner's workforce user.
+Local AWS CLI profile `viking` (region `ap-south-1`) is signed in to it; renew with
+`aws login --profile viking`. The project `.mcp.json` pins the AWS MCP connection to that profile so
+this workspace never targets the Superstar account.
+
+Budget (2026-12-21): `viking-prod-monthly`, USD 175 per month (about ₹15,000 at ₹85.7/USD), email
+alerts to the owner at 67% (≈₹10,000), 83% (≈₹12,500) and 100% (≈₹15,000) of actual spend, plus a
+forecast-to-exceed alert. Alerts notify only; nothing is switched off.
+
+Root password for the management account: set by the owner on 2026-12-21.
+
+### Decision — fleet owners (vendors) inside a tenant, 2026-12-21
+
+From a customer conversation: the transport company operates trucks that individuals and firms
+hand over to it, leasing them under the company. The platform is therefore three-level:
+platform → company (tenant) → fleet owner (vendor). Implemented in Phase 1:
+
+- `fleet_owner` table per tenant (name, type, PAN, GSTIN, contact, status); `vehicle.owner_id`
+  with a database rule that company-owned trucks have no owner and leased / third-party trucks must.
+- Vendor-portal logins (`app_user.fleet_owner_id`, built-in `FLEET_OWNER` role), created only from
+  the fleet owner record. Restrictive row-level security confines them to their own owner record and
+  trucks and hides the company's customers, users and audit log, even if a broader role were granted.
+- Deferred to the finance phase: lease terms, owner settlements / payouts, and vendor views of trips.
+
+Phase 1 status: code complete and tested locally (29 tests, including deliberate-breakage checks of the
+isolation rules). **Deployed 2026-12-22** to Viking-Prod as stack `VikingPlatform` (ap-south-1):
+
+| Output | Value |
+|---|---|
+| API | https://api.viking.xolnet.in (health 200; unauthenticated 401) |
+| Web | https://viking.xolnet.in (CloudFront + WAF `viking-web`; no web app uploaded yet, so 403) |
+| Cognito user pool / web client | `ap-south-1_WtsF4mMzU` / `2arek1c24btvjpd5esijqgdu` |
+| Database | RDS PostgreSQL 17, db.t4g.small, private; migrations 0001 and 0002 applied by the deploy trigger |
+| Web bucket / distribution | `vikingplatform-webbucket12880f5b-atgot8r3qfgg` / `E250L032L06PXS` |
+
+Verified after deployment: the API Lambda reaches PostgreSQL with IAM authentication and verified TLS,
+row-level security applies (platform tenant list empty; unknown company refused).
+
+Deployment notes: the first two attempts failed (Cognito client write attributes; a WAF description
+character) and were cleaned up. The organization SCP blocks CloudFormation in us-east-1, so the CloudFront
+certificate and WAF ACL are created from the Mumbai stack through the ACM and WAF APIs.
+
+Platform admin login created 2026-12-22: the owner's Gmail address in user pool `ap-south-1_WtsF4mMzU`,
+group `platform-admin`, status FORCE_CHANGE_PASSWORD (temporary password emailed by Cognito; it expires
+after 7 days and can be re-sent with `admin-create-user --message-action RESEND`).
+
+### Progress log
+
+| Date | Delivered |
+|---|---|
+| 2026-12-22 | Web app live at https://viking.xolnet.in: Cognito sign-in (first-login password, TOTP codes, password reset), platform console (onboard / suspend companies), company workspace (overview, vehicles and documents, fleet owners with vendor logins, customers, people, roles matrix, audit trail), vendor portal (own trucks and trips only). CloudFront security headers (strict CSP, HSTS, frame denial). |
+| 2026-12-22 | Phase 2 started: trip management (migration 0003). Booking with multi-stop routes and monthly trip numbers; assignment that refuses busy or off-road trucks, trucks with expired insurance / fitness / PUC / permit, busy crew, and people without the driver role; the full lifecycle from the spec with crew-only operational stages; vehicle status following the trip; timestamped history; fleet owners see trips on their trucks read-only. 48 automated tests. |
+
+Assumption pending Q4: GPS starts with driver smartphones (spec baseline); dedicated trackers are supported later through IoT Core.
+
+Remaining roadmap (spec section 31), in order: GPS ingestion + live map + geofences + alerts (Phase 2), Android/iOS driver app (Phase 2), loading/unloading, ePOD, inventory and discrepancies (Phase 3), fuel, expenses, freight engine, invoicing, Tally connector, fleet-owner lease settlements (Phase 4), dashboards, profitability, ROI (Phase 5), security and load testing, pilot (Phase 6).
+
+Open items: architecture questions Q3–Q8 (owner).
+
+---
+
+## 1. Requirement review — gaps, conflicts and decisions proposed
+
+| # | Issue found in the spec | Proposed resolution |
+|---|---|---|
+| G1 | **VPC Lambdas without NAT cannot reach SQS, SES, Cognito, Secrets Manager or EventBridge** (no free gateway endpoint for these; interface endpoints cost roughly ₹650+/month each). | Use only the two free gateway endpoints. VPC Lambdas authenticate to PostgreSQL with **IAM database authentication** (token is signed locally — no network call, no Secrets Manager). For async handoff they write to a **DynamoDB outbox table** through the free gateway endpoint; **DynamoDB Streams** triggers non-VPC Lambdas that call SES, SQS, Location, WhatsApp, Tally. This is the transactional-outbox pattern and satisfies "no lost or duplicated transactions". |
+| G2 | Outbox must be atomic with the PostgreSQL transaction, but DynamoDB is a different store. | Outbox row is written **in PostgreSQL inside the business transaction**; a relay step in the same Lambda (and a 1-minute sweeper) copies unsent rows to the DynamoDB outbox with a conditional write keyed by event ID. Consumers are idempotent. |
+| G3 | "NestJS **or** lightweight handlers". NestJS cold starts on Lambda are 1–2 s+ and conflict with the P95 < 1 s target. | **Lightweight handlers** (Hono router + Zod validation + zod-openapi) around plain TypeScript domain modules. OpenAPI/Swagger is generated from the Zod schemas. |
+| G4 | "Prisma **or** Drizzle". Prisma's engine adds bundle size and cold-start cost; PostGIS support is weak. | **Drizzle ORM** + `postgres.js`, one connection per Lambda container, reserved concurrency cap. Drizzle Kit migrations. RDS Proxy only if load tests show exhaustion. |
+| G5 | Tenant isolation is required "across all databases" but the mechanism is not specified. | Shared schema, `tenant_id` on every table, **PostgreSQL Row-Level Security** enforced with `SET LOCAL app.tenant_id` per transaction, plus composite foreign keys `(tenant_id, id)` so a row can never reference another tenant's row. DynamoDB keys are tenant-prefixed; S3 keys are tenant-prefixed and only reachable by signed URL. |
+| G6 | GPS write volume vs. WebSocket cost: 2.16 M points/month fanned out to every open dashboard is where the ₹1,800 WebSocket line can grow. | Managers subscribe per tenant/viewport; broadcasts are coalesced (latest position per vehicle, max one message per vehicle per 5 s per connection, batched into one frame). |
+| G7 | "Reverse geocoding must not be called for every update" but "current address" must be shown. | Address is resolved on demand (marker click, stop events, POD, fuel entry) and cached by geohash-7 cell. |
+| G8 | iOS background location: Apple may reject or throttle continuous tracking; Android OEM battery managers (Xiaomi, Oppo, Vivo, Realme) kill background services. | Foreground service with persistent notification on Android, "Always" permission + significant-change fallback on iOS, in-app OEM battery-whitelist guidance, and "last heard" staleness shown on the map. Dedicated GPS hardware remains the fallback for vehicles where phones are unreliable. |
+| G9 | Statutory items (GST on GTA services, RCM, e-invoicing, e-way bill) change. Rates were restructured in September 2025. | All tax rates and rules are tenant configuration, not code. **A chartered accountant must validate the rule set before go-live** (spec §16 already requires this). E-invoice IRN and e-way bill need a GSP/ASP provider — a paid third party. |
+| G10 | Cognito "₹0" assumes email/TOTP MFA. SMS OTP is billed per message and needs DLT registration in India. | Default MFA = TOTP for staff; drivers log in with phone number + OTP only if you accept SMS cost, otherwise employee ID + PIN with device binding. **Needs your decision (Q7).** |
+| G11 | "Do not build dummy dashboards or simulated integrations" vs. integrations that need credentials you have not supplied yet (WhatsApp, SMS, payment gateway, e-invoice GSP, Tally). | Each integration is built behind a port/adapter interface and is shipped **disabled until real credentials are configured**. No fake success responses. |
+| G12 | Customer-owned cargo vs. company stock (spec §10) needs separate ledgers. | `stock_ledger.ownership` = `COMPANY` or `CUSTODY`, with custody stock excluded from valuation and from company P&L. |
+| G13 | Savings dashboard must avoid double counting and use an approved baseline. | Each savings entry has a single category, a source record (trip, fuel txn, claim, invoice) and a status `ESTIMATED → VALIDATED → VERIFIED`. A source record can back only one entry (unique constraint). Baselines are versioned and approved by the Company Admin; comparisons are normalised per km. |
+| G14 | The scope (26 deliverables, web + two mobile apps + Tally connector) is a multi-month programme, not a single delivery. | Built and accepted **phase by phase** per §31, each phase with working frontend, backend, migrations and tests. See roadmap in §8. |
+| G15 | Single-AZ RDS means a zone failure stops business APIs (GPS ingestion on DynamoDB keeps working). | Accepted initially per spec; mobile apps queue offline; documented RTO ≈ 30–60 min via point-in-time restore. Multi-AZ is a config flag. |
+
+---
+
+## 2. Business clarification questions
+
+Answers to **Q1–Q8 are needed before Phase 1 starts**; the rest can wait until their phase.
+
+| # | Question | Why it matters |
+|---|---|---|
+| Q1 | Which AWS account do we use? (see §0) | Blocks all infrastructure work. |
+| Q2 | Product/brand name and domain (e.g. `app.<domain>`, `track.<domain>`)? Is the domain already in Route 53 or elsewhere? | DNS, certificates, email sender identity. |
+| Q3 | Who is the first tenant (the 50-truck company)? Own trucks only, or third-party/market vehicles too? | Vendor settlement and trip costing design. |
+| Q4 | Tracking source at launch: driver smartphones only, or do the trucks already have GPS devices? Which make/model/protocol? | Decides whether IoT Core is in Phase 2 or deferred. |
+| Q5 | Exact TallyPrime version/release, single- or multi-user, and is Tally on a local PC or a cloud/RDP host? | Connector design (XML over HTTP port 9000 vs. file exchange). |
+| Q6 | Which system is the source of truth for ledgers and invoices — Viking or Tally? | Proposed: Viking owns invoices, receipts and trip expenses; Tally owns chart of accounts and final books. |
+| Q7 | Driver login method: phone OTP (SMS cost + DLT registration) or employee ID + PIN? | Cognito configuration and running cost. |
+| Q8 | Do you have Apple Developer (₹8,700/yr approx.) and Google Play Console accounts, under which legal entity? | Mobile build signing and store listing. |
+| Q9 | WhatsApp Business API provider (Meta Cloud API direct, or a BSP such as Gupshup/Interakt)? SMS provider? | Notification adapters. |
+| Q10 | Payment gateway (Razorpay, PayU, Cashfree)? | Invoice payment links. |
+| Q11 | Is the first tenant above the e-invoicing turnover threshold? Is e-way bill generation in scope? | GSP integration is a paid dependency. |
+| Q12 | Typical freight model today: per trip, per tonne, per km, or contract rate cards? | Freight engine defaults. |
+| Q13 | Fuel: cash/UPI by drivers, fuel cards (which issuer), or own pump/bowser? | Fuel module flows and anomaly rules. |
+| Q14 | Subscription model for the SaaS: per truck per month? Plans and limits? | Super-admin billing module. |
+| Q15 | Data retention expectations for GPS history, photos and financial records? | S3 lifecycle and DynamoDB TTL. Proposed: GPS 90 days hot + 3 years archive; financial records 8 years. |
+| Q16 | Is employee consent for location tracking covered in employment terms? | DPDP Act 2023 compliance — consent notice and purpose limitation in the app. |
+| Q17 | Languages at launch: English, Hindi, Odia — who supplies/reviews Hindi and Odia translations? | Driver-app usability. |
+
+---
+
+## 3. Third-party dependencies requiring credentials, licences or hardware
+
+| Dependency | Needed for | Owner | Cost outside AWS |
+|---|---|---|---|
+| Dedicated AWS account + domain | Everything | You | Domain renewal |
+| Apple Developer Program, Google Play Console | Mobile distribution | You | Annual / one-time fee |
+| Firebase Cloud Messaging + APNs key | Push notifications | You (free tier) | None |
+| TallyPrime licence + a Windows PC that stays on | Accounting sync | Tenant | Existing licence |
+| WhatsApp Business API, SMS gateway + DLT templates | Alerts, invoice sharing | You/tenant | Per message |
+| Payment gateway merchant account | Online collections | Tenant | Per transaction |
+| E-invoice / e-way bill GSP | Statutory documents | Tenant | Per document / subscription |
+| GPS trackers, fuel sensors, SIMs (optional) | Hardware telemetry | Tenant | Hardware + SIM |
+| Chartered accountant review | Tax rule validation | Tenant | Professional fee |
+| GitHub organization/repository | Source and CI/CD | You | Free/Team plan |
+
+---
+
+## 4. Architecture
+
+Your diagram (`Architecture.png`) is adopted as the baseline. The refinements are the VPC split,
+the outbox path and the real-time fan-out.
+
+```mermaid
+flowchart TB
+  subgraph Clients
+    WEB[React web app<br/>admin, manager, accountant, customer]
+    MOB[React Native app<br/>driver, helper, manager]
+    HW[GPS hardware / fuel sensors<br/>optional]
+    TALLY[Tally local agent<br/>Windows service, outbound HTTPS only]
+  end
+
+  subgraph Edge
+    CF[CloudFront + WAF]
+    S3WEB[(S3 web bundle)]
+    COG[Cognito user pool<br/>MFA, custom claims: tenant, role]
+  end
+
+  subgraph API
+    HTTP[API Gateway HTTP API<br/>JWT authorizer, throttling]
+    WS[API Gateway WebSocket API]
+    IOT[IoT Core<br/>optional]
+  end
+
+  subgraph NonVPC[Lambda ARM64 - outside VPC]
+    GPSIN[gps-ingest]
+    WSFAN[ws-connect / ws-broadcast]
+    INTEG[integrations: SES, push, WhatsApp,<br/>Location, payment, Tally sync API]
+    JOBS[schedulers, report + PDF workers,<br/>geofence + anomaly evaluators]
+  end
+
+  subgraph VPC[Private VPC - no NAT, no internet]
+    CORE[core-api Lambdas:<br/>tenancy, RBAC, fleet, trips, cargo,<br/>inventory, fuel, maintenance, finance]
+    RDS[(RDS PostgreSQL + PostGIS<br/>private subnets, RLS)]
+    GWE[Gateway endpoints:<br/>S3 + DynamoDB - free]
+  end
+
+  subgraph Data
+    DDB[(DynamoDB on-demand<br/>telemetry, latest position, ws connections,<br/>geofence state, outbox, idempotency)]
+    S3D[(S3 documents, photos, invoices,<br/>GPS archive - SSE-KMS, lifecycle)]
+    SQS[[SQS + DLQs]]
+    EVB[[EventBridge schedules]]
+  end
+
+  WEB --> CF --> S3WEB
+  WEB & MOB -->|HTTPS + JWT| HTTP
+  WEB <-->|WSS + token| WS
+  WEB & MOB -.sign in.-> COG
+  MOB -->|signed URL PUT| S3D
+  HW --> IOT --> GPSIN
+  TALLY -->|poll + ack, scoped token| HTTP
+
+  HTTP --> GPSIN --> DDB
+  HTTP --> CORE --> RDS
+  HTTP --> INTEG
+  WS --> WSFAN
+  DDB -- Streams: position change --> WSFAN --> WS
+  DDB -- Streams: position change --> JOBS
+  CORE --> GWE --> DDB
+  GWE --> S3D
+  DDB -- Streams: outbox --> INTEG
+  INTEG --> SQS --> JOBS
+  EVB --> JOBS
+  JOBS -->|invoke| CORE
+```
+
+Key design rules:
+
+- **Two Lambda groups.** VPC group talks only to RDS, S3 and DynamoDB (through free gateway endpoints).
+  Non-VPC group talks to everything else. Neither group needs a NAT Gateway.
+- **Non-VPC code never opens a database connection.** When a worker needs relational data it invokes a
+  core-api Lambda (direct Lambda invoke works from outside the VPC into a VPC function).
+- **GPS path never touches PostgreSQL**: `gps-ingest` validates the JWT claims, de-duplicates on
+  `(vehicle, device timestamp)` with a conditional put, updates the latest-position item, and returns.
+  Batches of up to 50 points per request are accepted (offline sync).
+- **Real time**: DynamoDB Streams on the latest-position table drives WebSocket broadcast and the
+  geofence/overspeed/stoppage evaluators. Target: ingestion-to-dashboard under 5 s P95.
+- **Staleness is explicit**: every position carries device time, server time, accuracy and source
+  (`PHONE`, `DEVICE`, `MANUAL`). The UI renders live / delayed / stale / last-known distinctly.
+- **Authorization** is enforced in a shared middleware in every handler: JWT → tenant → role →
+  permission → row scope (branch, own trips). The frontend only hides what the backend already denies.
+
+### DynamoDB tables
+
+| Table | PK | SK | Notes |
+|---|---|---|---|
+| `telemetry` | `T#<tenant>#V#<vehicle>#D#<yyyymmdd>` | `<deviceTs>#<seq>` | TTL 90 days; daily export to S3 Parquet (zstd) |
+| `vehicle_state` | `T#<tenant>` | `V#<vehicle>` | Latest position, motion state, trip, ETA; stream enabled |
+| `ws_connections` | `T#<tenant>` | `C#<connectionId>` | Role, allowed branches, viewport; TTL 2 h |
+| `geofence_state` | `T#<tenant>#V#<vehicle>` | `G#<geofence>` | Inside/outside, entered at |
+| `outbox` | `T#<tenant>` | `E#<eventId>` | Stream → integrations; TTL 7 days |
+| `idempotency` | `T#<tenant>#K#<key>` | — | Request hash + response; TTL 24 h |
+| `alert_dedup` | `T#<tenant>#<rule>#<subject>` | — | Throttling window; TTL |
+
+---
+
+## 5. Database ERD (PostgreSQL)
+
+Every table carries `id uuid`, `tenant_id`, `created_at`, `created_by`, `updated_at`, `version`
+(optimistic lock) and, where deletion is allowed at all, `deleted_at`. Financial and evidence tables
+are append-only: corrections are reversal rows, never updates. The full column-level schema is delivered
+as Drizzle migrations in Phase 1; the diagram shows entities and relationships.
+
+```mermaid
+erDiagram
+  TENANT ||--o{ BRANCH : has
+  TENANT ||--o{ APP_USER : has
+  TENANT ||--o{ ROLE : defines
+  TENANT ||--|| TENANT_SUBSCRIPTION : on
+  SUBSCRIPTION_PLAN ||--o{ TENANT_SUBSCRIPTION : priced_by
+  ROLE ||--o{ ROLE_PERMISSION : grants
+  PERMISSION ||--o{ ROLE_PERMISSION : in
+  APP_USER ||--o{ USER_ROLE : holds
+  ROLE ||--o{ USER_ROLE : assigned
+  APP_USER ||--o| EMPLOYEE : is
+  BRANCH ||--o{ EMPLOYEE : employs
+  BRANCH ||--o{ WAREHOUSE : operates
+  EMPLOYEE ||--o{ EMPLOYEE_DOCUMENT : holds
+  EMPLOYEE ||--o{ ATTENDANCE : logs
+  EMPLOYEE ||--o{ LEAVE_REQUEST : requests
+
+  BRANCH ||--o{ VEHICLE : bases
+  VEHICLE ||--o{ VEHICLE_DOCUMENT : has
+  VEHICLE ||--o{ VEHICLE_ASSIGNMENT : crewed_by
+  EMPLOYEE ||--o{ VEHICLE_ASSIGNMENT : on
+  VEHICLE ||--o{ TRACKING_DEVICE : fitted
+  VEHICLE ||--o{ MAINTENANCE_SCHEDULE : planned
+  VEHICLE ||--o{ MAINTENANCE_ORDER : serviced
+  VEHICLE ||--o{ INCIDENT : suffers
+  VEHICLE ||--o{ TYRE : mounts
+  VENDOR ||--o{ MAINTENANCE_ORDER : performs
+
+  CUSTOMER ||--o{ CUSTOMER_ADDRESS : has
+  CUSTOMER ||--o{ FREIGHT_CONTRACT : agrees
+  FREIGHT_CONTRACT ||--o{ RATE_CARD_LINE : prices
+  CUSTOMER ||--o{ QUOTATION : receives
+  CUSTOMER ||--o{ BOOKING : places
+  QUOTATION ||--o| BOOKING : becomes
+  BOOKING ||--o{ CONSIGNMENT : contains
+  CONSIGNMENT ||--o{ CONSIGNMENT_ITEM : lists
+  PRODUCT ||--o{ CONSIGNMENT_ITEM : of
+
+  TRIP ||--o{ TRIP_STOP : visits
+  TRIP ||--o{ TRIP_CONSIGNMENT : carries
+  CONSIGNMENT ||--o{ TRIP_CONSIGNMENT : moved_on
+  VEHICLE ||--o{ TRIP : runs
+  EMPLOYEE ||--o{ TRIP_CREW : crews
+  TRIP ||--o{ TRIP_CREW : has
+  TRIP ||--o{ TRIP_STATUS_HISTORY : audited
+  TRIP ||--o{ GEOFENCE_EVENT : raises
+  GEOFENCE ||--o{ GEOFENCE_EVENT : at
+  TRIP ||--o{ EXPENSE : incurs
+  TRIP ||--o{ FUEL_TRANSACTION : fuels
+  VEHICLE ||--o{ FUEL_TRANSACTION : consumes
+  VENDOR ||--o{ FUEL_TRANSACTION : sells
+  FUEL_TRANSACTION ||--o{ ANOMALY_CASE : flags
+
+  TRIP_STOP ||--o{ LOADING_RECORD : at
+  LOADING_RECORD ||--o{ LOADING_ITEM : lists
+  TRIP_STOP ||--o{ UNLOADING_RECORD : at
+  UNLOADING_RECORD ||--o{ UNLOADING_ITEM : lists
+  CONSIGNMENT ||--o| PROOF_OF_DELIVERY : proven_by
+  UNLOADING_RECORD ||--o| PROOF_OF_DELIVERY : produces
+  CONSIGNMENT ||--o{ DISCREPANCY_CASE : disputed
+  DISCREPANCY_CASE ||--o{ CASE_EVENT : tracks
+  EVIDENCE_FILE }o--|| TENANT : belongs
+
+  PRODUCT_CATEGORY ||--o{ PRODUCT : groups
+  WAREHOUSE ||--o{ STORAGE_LOCATION : contains
+  PRODUCT ||--o{ STOCK_LEDGER : moves
+  WAREHOUSE ||--o{ STOCK_LEDGER : at
+  STOCK_LEDGER }o--o| TRIP : for
+  PRODUCT ||--o{ STOCK_RESERVATION : reserved
+  WAREHOUSE ||--o{ STOCK_AUDIT : counted
+  STOCK_AUDIT ||--o{ STOCK_ADJUSTMENT : results
+
+  CUSTOMER ||--o{ INVOICE : billed
+  INVOICE ||--o{ INVOICE_LINE : has
+  INVOICE_LINE }o--o| TRIP : for
+  INVOICE ||--o{ CREDIT_DEBIT_NOTE : adjusted
+  CUSTOMER ||--o{ PAYMENT : pays
+  PAYMENT ||--o{ PAYMENT_ALLOCATION : splits
+  INVOICE ||--o{ PAYMENT_ALLOCATION : settles
+  VENDOR ||--o{ VENDOR_BILL : bills
+  VENDOR_BILL ||--o{ VENDOR_PAYMENT : paid
+  NUMBER_SERIES ||--o{ INVOICE : numbers
+  TAX_RULE }o--|| TENANT : configured
+
+  TENANT ||--o| TALLY_CONFIG : configures
+  TALLY_CONFIG ||--o{ TALLY_MAPPING : maps
+  TALLY_CONFIG ||--o{ TALLY_SYNC_JOB : runs
+  TALLY_SYNC_JOB ||--o{ TALLY_SYNC_ITEM : contains
+
+  TENANT ||--o{ LEAKAGE_FINDING : detects
+  LEAKAGE_FINDING }o--o| TRIP : about
+  TENANT ||--o{ SAVINGS_BASELINE : approves
+  SAVINGS_BASELINE ||--o{ SAVINGS_MEASUREMENT : compared
+  TENANT ||--o{ ROI_SCENARIO : models
+
+  TENANT ||--o{ APPROVAL_REQUEST : routes
+  APPROVAL_REQUEST ||--o{ APPROVAL_STEP : steps
+  TENANT ||--o{ NOTIFICATION_RULE : sets
+  NOTIFICATION_RULE ||--o{ NOTIFICATION : emits
+  TENANT ||--o{ AUDIT_LOG : records
+  TENANT ||--o{ OUTBOX_EVENT : queues
+```
+
+Integrity controls built into the schema:
+
+- **RLS on every tenant table**; application role has no `BYPASSRLS`; a separate migration role owns DDL.
+- **Idempotency**: `idempotency_key` unique per tenant on stock ledger, payments, fuel transactions,
+  expenses, loading/unloading records and POD — an offline device that retries cannot double-post.
+- **Stock**: balances are derived from `stock_ledger`; a per-(warehouse, product, batch) balance row is
+  updated in the same transaction with `CHECK (qty_on_hand >= 0)` unless an approved override exists.
+- **Invoices**: gapless numbering per tenant, series and financial year using a locked counter row;
+  issued invoices are immutable; changes only through credit/debit notes.
+- **Audit**: `audit_log` is append-only (no UPDATE/DELETE grants) and hash-chained per tenant
+  (`hash = sha256(prev_hash || row)`), making tampering evident.
+- **Evidence**: `evidence_file` stores S3 key, SHA-256, capture time, GPS and device; the bucket has
+  versioning and Object Lock (governance mode) for POD and claim photographs.
+- **Trip state machine**: transitions are validated server-side against an allowed-transition table;
+  every change writes `trip_status_history` with actor, time, position and reason.
+
+---
+
+## 6. Repository structure
+
+Monorepo, pnpm workspaces + Turborepo, TypeScript throughout.
+
+```
+viking/
+├─ apps/
+│  ├─ web/                  React + Vite + Tailwind + shadcn/ui + TanStack Query + MapLibre
+│  ├─ mobile/               React Native (bare), background location, SQLite (op-sqlite + SQLCipher)
+│  ├─ api/                  Lambda handlers (Hono), grouped: core/ (VPC) and edge/ (non-VPC)
+│  └─ tally-agent/          Windows service (Node, packaged), outbound-only sync agent
+├─ packages/
+│  ├─ domain/               Pure business logic per module (no AWS, no HTTP) — unit tested
+│  │  ├─ tenancy/ rbac/ fleet/ trips/ cargo/ inventory/ fuel/ maintenance/
+│  │  ├─ workforce/ crm/ freight/ invoicing/ accounting/ leakage/ savings/ notifications/
+│  ├─ db/                   Drizzle schema, migrations, RLS policies, seed data
+│  ├─ contracts/            Zod schemas shared by API, web and mobile; OpenAPI generation
+│  ├─ telemetry/            DynamoDB access, GPS validation, geofence maths
+│  ├─ ui/                   Shared design tokens and components
+│  ├─ i18n/                 en, hi, or message catalogues
+│  └─ config/               eslint, tsconfig, test presets
+├─ infra/                   AWS CDK (TypeScript): network, data, auth, api, realtime, web, observability, budgets
+├─ tests/
+│  ├─ e2e/                  Playwright (web), Maestro (mobile)
+│  ├─ load/                 k6 scenarios (100 trucks, dashboards, reports)
+│  └─ security/             cross-tenant and access-control suites
+├─ docs/                    BRD, SRS, HLD, LLD, runbooks, manuals, traceability matrix
+└─ .github/workflows/       ci, deploy-dev, deploy-staging, deploy-prod, security-scan
+```
+
+Infrastructure as Code: **AWS CDK** (same language as the application; one toolchain).
+Environments: `dev` (scale-to-zero where possible, RDS stopped out of hours), `staging` (created for test
+cycles and destroyed), `prod`.
+
+---
+
+## 7. Module-wise UI/UX design
+
+Design language: dense, calm enterprise UI; one status colour system shared by web and mobile
+(grey = planned, blue = in progress, amber = attention, red = exception, green = complete); light and
+dark themes; tenant logo and accent colour; keyboard-first tables; every list has saved filters and export.
+
+### Web (desktop first, responsive to tablet)
+
+| Area | Screens | Key interactions |
+|---|---|---|
+| Control centre | Executive dashboard | KPI tiles with drill-down, period compare, exception queue ("needs your attention") |
+| Live fleet | Full-screen map + vehicle list | Clustered markers that move in place, staleness badges, geofences, route playback scrubber, SOS banner |
+| Trips | Kanban by lifecycle stage · calendar · table | Drag to assign truck/crew, timeline with audit trail, cost and margin panel |
+| Bookings | Quotations, bookings, recurring templates | Freight auto-calculated from contract; convert quotation → booking → trip |
+| Cargo | Loading, unloading, POD review, discrepancy cases | Side-by-side loaded vs. unloaded reconciliation, photo viewer with map pin, approve/reject |
+| Inventory | Products, warehouses, ledger, transfers, audits | Scan-to-find, stock card per product, adjustment approvals |
+| Fleet | Vehicles, documents, maintenance board, tyres | Expiry timeline, "blocked from assignment" flag, downtime log |
+| Fuel | Entries, approvals, analytics, anomaly cases | Receipt image + map + odometer chain on one screen; variance by vehicle/driver |
+| Workforce | Employees, attendance, leave, scorecards | Explainable score breakdown (each factor with its data) |
+| Customers & vendors | Profiles, contracts, rate cards, outstanding | Credit-limit warnings at booking time |
+| Finance | Invoices, notes, receipts, ageing, P&L views | Invoice builder from verified PODs, bulk consolidated invoicing |
+| Revenue protection | Leakage findings | Identified → validated → recovered pipeline with amounts |
+| Tally | Mapping, sync runs, errors, reconciliation | Retry, per-voucher status, agent heartbeat |
+| Savings & ROI | Calculator, baseline, verified vs. estimated | Low/base/high scenarios; export to PDF |
+| Approvals & alerts | Unified inbox, notification rules | Approve from list; escalation settings |
+| Administration | Users, roles, permission matrix, branches, settings, audit log | Role editor with per-module permission grid |
+| Platform (super admin) | Tenants, plans, usage, health, security events | Onboard, suspend, usage and cost per tenant |
+| Customer portal | Requests, shipments, invoices, POD | Public tracking link (signed, expiring, read-only) |
+
+### Mobile
+
+| Role | Home | Flows |
+|---|---|---|
+| Driver | Today's trip card with one large primary action (Start · Arrived · Start loading · …) | Trip steps, navigation hand-off, fuel entry (photo → amount → odometer), expenses, POD (photos, signature), breakdown, SOS (press and hold). Input is locked while the vehicle is moving above a speed threshold, except SOS. |
+| Helper | Assigned trip | Count verification, discrepancy report with photo |
+| Manager | Exceptions and approvals | Loading/unloading with barcode scan, approvals, live map, reassign |
+
+All mobile actions work offline: they are written to an encrypted SQLite outbox with an idempotency key
+and synced when connectivity returns; photos upload in the background straight to S3.
+
+Clickable wireframes are produced at the start of each phase for the modules in that phase.
+
+---
+
+## 8. Implementation roadmap and dependencies
+
+| Phase | Scope | Depends on | Exit criteria |
+|---|---|---|---|
+| 0. Approval | This package, answers to Q1–Q8, AWS account ready | — | Architecture signed off |
+| 1. Foundation | Monorepo, CDK baseline (network, RDS, Cognito, API, web hosting, budgets), schema + RLS, tenancy, RBAC, users, branches, vehicles + documents, customers, audit log, CI/CD | Phase 0 | Cross-tenant test suite green; a tenant can be onboarded and manage vehicles end to end |
+| 2. Fleet operations | Mobile app shell, background GPS, ingestion, live map, trips and lifecycle, geofences, alerts and notification engine | 1 | 100-truck load test meets GPS targets |
+| 3. Cargo & inventory | Products, warehouses, stock ledger, loading/unloading, photos, scanning, ePOD, discrepancy workflow | 2 | Reconciliation and offline sync tests green |
+| 4. Financial controls | Fuel + anomalies, expenses and approvals, freight engine, invoicing, payments, leakage detection, Tally agent | 3, Q5, Q6, CA review | No duplicate financial postings under concurrency tests; Tally round-trip on the client's version |
+| 5. Business intelligence | Executive dashboards, profitability, scorecards, savings measurement, ROI calculator, async reports | 4 | Figures reconcile to ledgers |
+| 6. Production readiness | Security test, load test, restore drill, cost review, UAT, pilot 5–10 trucks, rollout to 50 | 5 | Acceptance criteria in §10 met; residual risks documented |
+
+The requirements traceability matrix (requirement → module → API → entity → test) is created in Phase 1
+and extended every phase.
+
+---
+
+## 9. AWS sizing and cost (50 trucks)
+
+Region: `ap-south-1` (Mumbai); `us-east-1` only for CloudFront certificate and WAF. Figures are
+planning estimates at roughly ₹85–90/USD, exclude GST, and **must be re-priced with the AWS Pricing
+Calculator once the account exists** — they are not quotes.
+
+| Component | Sizing | Spec estimate | Review comment |
+|---|---|---:|---|
+| Lambda | ARM64, 256–512 MB, ~4–5 M invocations | ₹900 | Reasonable; likely lower. |
+| HTTP API | ~4–5 M requests (GPS batched 2–4 points/request reduces this) | ₹400 | Reasonable. |
+| WebSocket API | ~20 manager connections, coalesced broadcasts | ₹1,800 | Depends entirely on fan-out discipline (G6); could be well under ₹1,000 or exceed ₹3,000 without coalescing. |
+| RDS PostgreSQL | db.t4g.small, 50 GB gp3, Single-AZ, 7-day PITR | ₹3,430 | Reasonable. A 1-year reserved instance cuts roughly 30%. |
+| DynamoDB | ~2.2 M telemetry writes + state updates + streams | ₹600 | Reasonable. |
+| CloudFront, WAF, DNS | 1 web ACL, 3–4 managed rule groups, 1 hosted zone | ₹1,380 | WAF is mostly fixed cost; reasonable. |
+| S3 | ~100 GB growing ~10 GB/month, lifecycle to IA/Glacier | ₹500 | Reasonable in year 1. |
+| Location Service | Map tiles for dashboards, on-demand geocode/route | ₹1,800 | Most variable line; depends on dashboard hours. MapLibre with an alternative tile source is a fallback. |
+| Cognito | ~215 MAU | ₹0 | True for password/TOTP; SMS OTP is extra (G10). |
+| SQS, EventBridge, SES | Low volume | ₹350 | Reasonable. |
+| CloudWatch, KMS | 14-day log retention, sampled debug logs, 2–3 CMKs | ₹700 | Needs log discipline to hold. |
+| AWS Backup, misc. | Extra snapshots, data transfer | ₹600 | Reasonable. |
+| **Total** | | **₹12,460** | Plausible; planning budget **₹15,000** stands. |
+
+Not included (as the spec says): non-production environments (target under ₹2,500/month with RDS
+stopped out of hours), domain, SMS/WhatsApp, payment gateway, e-invoice GSP, store fees, hardware, SIMs.
+
+Cost guardrails delivered in Phase 1: AWS Budgets alerts at ₹10,000 / ₹12,500 / ₹15,000, Cost Anomaly
+Detection, cost-allocation tags (`project=viking`, `env`, `module`), per-tenant usage metering
+(GPS points, storage bytes, API calls, messages). Budget actions only notify — they never switch off
+tracking or SOS.
+
+Scaling path: 500 trucks ≈ db.t4g.medium + Multi-AZ, DynamoDB and Lambda scale linearly with usage;
+1,000+ trucks ≈ consider RDS Proxy, read replica for reporting, and provisioned DynamoDB capacity.
+
+---
+
+## 10. Acceptance criteria
+
+**Functional** — each requirement in the traceability matrix has at least one automated test; the 16
+functional areas in spec §30 pass end to end on staging with real (not simulated) integrations enabled
+for those the client has provided credentials for.
+
+**Performance** (agreed test workload: 100 trucks at 30 s, 20 dashboard users, 1 year of seeded data)
+
+| Metric | Target |
+|---|---|
+| GPS ingestion → dashboard | ≤ 5 s P95 |
+| Standard API response | ≤ 1 s P95 |
+| Acknowledged GPS points lost | 0 |
+| Duplicate approved stock or financial postings | 0 (under concurrent retry test) |
+| 24 h GPS history query for one vehicle | ≤ 2 s |
+| Offline device (8 h of data) full sync | Completes without loss or duplicates |
+| Large report | Generated asynchronously; user notified; no API timeout |
+| Database restore drill | Successful PITR restore, documented time |
+
+**Security** — automated cross-tenant suite (every endpoint called with another tenant's token and IDs
+must return 403/404); RBAC matrix test per role; WebSocket subscription authorization test; signed-URL
+expiry and scope test; OWASP ASVS L2 checklist; dependency and IaC scanning clean of high/critical
+findings; MFA enforced for admin and accountant roles; no secrets in the repository.
+
+**Failure scenarios** — all eleven scenarios in spec §30 executed with documented expected behaviour.
+
+---
+
+## 11. Risks and cost-escalation scenarios
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Phone-based background GPS unreliable on some Android OEMs / iOS | High | Tracking gaps | Foreground service, health heartbeat, stale indicators, hardware tracker option |
+| WebSocket or Location Service usage higher than planned | Medium | +₹2–5k/month | Coalescing, viewport subscriptions, tile caching within terms, usage alarms |
+| CloudWatch log volume | Medium | +₹1–3k/month | Structured logs at INFO, sampling, 14-day retention |
+| Need for VPC interface endpoints or NAT creeps in | Medium | +₹700 to ₹3,500/month | Outbox pattern (G1); any exception documented and costed |
+| Lambda → RDS connection exhaustion on bursts | Medium | API errors | Reserved concurrency on core-api, single connection per container, RDS Proxy as costed fallback (~₹2,000/month) |
+| Single-AZ RDS outage | Low | Business APIs down (GPS continues) | Offline-first mobile, PITR, Multi-AZ switch |
+| Tally version/connectivity differences | Medium | Phase 4 delay | Confirm version early (Q5); XML import/export fallback |
+| Statutory rules change or are misapplied | Medium | Compliance exposure | Rules as configuration; CA sign-off before go-live |
+| Employee location privacy complaints | Medium | Legal/HR | Tracking only on duty/trip, in-app disclosure and consent record, access logging of who viewed location |
+| App Store rejection for background location | Medium | iOS delay | Clear purpose strings, on-trip-only tracking, review notes |
+| Photo storage growth | Medium | S3 cost rises over years | On-device compression, lifecycle tiers, tenant storage quotas |
+| Scope breadth | High | Schedule | Strict phase gates; no module starts before the previous one is accepted |
+
+---
+
+## 12. Approvals requested
+
+1. AWS account approach (§0).
+2. Technology decisions G1–G5 (outbox via DynamoDB Streams, lightweight handlers, Drizzle, RLS).
+3. Answers to Q1–Q8.
+4. Roadmap and phase gates (§8).
+5. Acceptance criteria (§10).

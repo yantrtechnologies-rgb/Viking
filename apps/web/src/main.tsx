@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Amplify } from 'aws-amplify';
+import { signOut } from 'aws-amplify/auth';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import './index.css';
+import { Shell } from './components/Shell';
+import { ErrorNote, Loading } from './components/ui';
+import { ApiError } from './lib/api';
+import { loadConfig } from './lib/config';
+import { SessionProvider, useMe } from './lib/session';
+import { Customers } from './pages/Customers';
+import { FleetOwnerDetail, FleetOwners } from './pages/FleetOwners';
+import { Login } from './pages/Login';
+import { Audit, Overview } from './pages/Overview';
+import { People, Roles } from './pages/People';
+import { Platform } from './pages/Platform';
+import { TripDetailPage, Trips } from './pages/Trips';
+import { VehicleDetail, Vehicles } from './pages/Vehicles';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (n, err) => n < 2 && !(err instanceof ApiError && err.status < 500),
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+const companyRouter = createBrowserRouter([
+  {
+    element: <Shell />,
+    children: [
+      { path: '/', element: <Overview /> },
+      { path: '/trips', element: <Trips /> },
+      { path: '/trips/:id', element: <TripDetailPage /> },
+      { path: '/vehicles', element: <Vehicles /> },
+      { path: '/vehicles/:id', element: <VehicleDetail /> },
+      { path: '/fleet-owners', element: <FleetOwners /> },
+      { path: '/fleet-owners/:id', element: <FleetOwnerDetail /> },
+      { path: '/customers', element: <Customers /> },
+      { path: '/people', element: <People /> },
+      { path: '/roles', element: <Roles /> },
+      { path: '/audit', element: <Audit /> },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+]);
+
+const vendorRouter = createBrowserRouter([
+  {
+    element: <Shell />,
+    children: [
+      { path: '/trips', element: <Trips /> },
+      { path: '/trips/:id', element: <TripDetailPage /> },
+      { path: '/vehicles', element: <Vehicles /> },
+      { path: '/vehicles/:id', element: <VehicleDetail /> },
+      { path: '/fleet-owners', element: <FleetOwners /> },
+      { path: '/fleet-owners/:id', element: <FleetOwnerDetail /> },
+      { path: '*', element: <Navigate to="/vehicles" replace /> },
+    ],
+  },
+]);
+
+const platformRouter = createBrowserRouter([
+  {
+    element: <Shell />,
+    children: [
+      { path: '/platform', element: <Platform /> },
+      { path: '*', element: <Navigate to="/platform" replace /> },
+    ],
+  },
+]);
+
+function Root() {
+  const me = useMe();
+  if (me.isLoading) return <Loading label="Opening Viking" />;
+  if (me.error) {
+    const err = me.error;
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      return (
+        <div className="mx-auto flex max-w-[460px] flex-col gap-4 px-6 py-20">
+          <h1 className="text-[24px] font-semibold">You can't open Viking with this account</h1>
+          <ErrorNote error={err} />
+          <button className="self-start text-route underline" onClick={() => signOut().then(() => location.assign('/'))}>
+            Sign in with a different account
+          </button>
+        </div>
+      );
+    }
+    return <ErrorNote error={err} />;
+  }
+  if (!me.data) return <Login />;
+  const router = me.data.tenantId ? (me.data.fleetOwnerId ? vendorRouter : companyRouter) : platformRouter;
+  return (
+    <SessionProvider me={me.data}>
+      <RouterProvider router={router} />
+    </SessionProvider>
+  );
+}
+
+const root = createRoot(document.getElementById('root')!);
+loadConfig()
+  .then((cfg) => {
+    Amplify.configure({ Auth: { Cognito: { userPoolId: cfg.userPoolId, userPoolClientId: cfg.userPoolClientId } } });
+    root.render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <Root />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+  })
+  .catch((err: Error) => root.render(<ErrorNote error={err} />));

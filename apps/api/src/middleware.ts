@@ -1,0 +1,112 @@
+import { and, eq, isNull } from 'drizzle-orm';
+import { createMiddleware } from 'hono/factory';
+import { schema, withScope, type RequestScope } from '@viking/db';
+import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, isPermission, type Permission } from '@viking/domain';
+import { PLATFORM_ADMIN_GROUP, type AppEnv, type Deps, type Principal } from './context.js';
+
+/**
+ * Resolves the caller from verified token claims and loads their permissions from the
+ * database. Roles live in PostgreSQL (tenant-customisable), so a permission change takes
+ * effect on the next request without waiting for tokens to expire.
+ */
+export function authenticate(deps: Deps) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    c.set('deps', deps);
+    const claims = deps.getClaims(c);
+    if (!claims) throw new AppError('UNAUTHENTICATED', 'Sign in required');
+
+    const platformAdmin = claims.groups.includes(PLATFORM_ADMIN_GROUP);
+    if (!claims.tenantId) {
+      if (!platformAdmin) throw new AppError('FORBIDDEN', 'No company is linked to this account');
+      c.set('principal', {
+        sub: claims.sub,
+        platformAdmin,
+        tenantId: null,
+        userId: null,
+        fleetOwnerId: null,
+        permissions: new Set(),
+      });
+      return next();
+    }
+
+    const tenantId = claims.tenantId;
+    const principal = await withScope(deps.db, { tenantId }, async (tx): Promise<Principal> => {
+      const [t] = await tx.select().from(schema.tenant).where(eq(schema.tenant.id, tenantId));
+      if (!t) throw new AppError('FORBIDDEN', 'Company not found');
+      if (t.status !== 'ACTIVE') throw new AppError('TENANT_SUSPENDED', 'This company account is suspended');
+
+      let [user] = await tx.select().from(schema.appUser).where(eq(schema.appUser.cognitoSub, claims.sub));
+      if (!user && claims.email) {
+        // First sign-in of an invited user: link the Cognito identity to the invitation.
+        [user] = await tx
+          .update(schema.appUser)
+          .set({ cognitoSub: claims.sub, status: 'ACTIVE', updatedAt: new Date() })
+          .where(
+            and(
+              eq(schema.appUser.email, claims.email.toLowerCase()),
+              eq(schema.appUser.status, 'INVITED'),
+              isNull(schema.appUser.cognitoSub),
+            ),
+          )
+          .returning();
+      }
+      if (!user) throw new AppError('FORBIDDEN', 'No user record for this account in this company');
+      if (user.status === 'DISABLED') throw new AppError('FORBIDDEN', 'This user is disabled');
+
+      const rows = await tx
+        .select({ code: schema.rolePermission.permissionCode })
+        .from(schema.userRole)
+        .innerJoin(
+          schema.rolePermission,
+          and(
+            eq(schema.rolePermission.roleId, schema.userRole.roleId),
+            eq(schema.rolePermission.tenantId, schema.userRole.tenantId),
+          ),
+        )
+        .where(eq(schema.userRole.userId, user.id));
+      const permissions = new Set<Permission>(rows.map((r) => r.code).filter(isPermission));
+      return { sub: claims.sub, platformAdmin, tenantId, userId: user.id, fleetOwnerId: user.fleetOwnerId, permissions };
+    });
+    c.set('principal', principal);
+    return next();
+  });
+}
+
+/** The most a vendor login can ever do, whatever roles it was given by mistake. */
+const VENDOR_CEILING: ReadonlySet<Permission> = new Set(
+  DEFAULT_ROLES.find((r) => r.name === FLEET_OWNER_ROLE)?.permissions ?? [],
+);
+
+export function requirePermission(permission: Permission) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const p = c.get('principal');
+    if (!p.tenantId || !p.permissions.has(permission)) {
+      throw new AppError('FORBIDDEN', `Missing permission ${permission}`);
+    }
+    if (p.fleetOwnerId && !VENDOR_CEILING.has(permission)) {
+      throw new AppError('FORBIDDEN', 'Not available in the vendor portal');
+    }
+    return next();
+  });
+}
+
+export const requirePlatformAdmin = createMiddleware<AppEnv>(async (c, next) => {
+  if (!c.get('principal').platformAdmin) throw new AppError('FORBIDDEN', 'Platform administrators only');
+  return next();
+});
+
+/** Tenant id of the caller; every tenant route is mounted behind requirePermission. */
+export function tenantOf(p: Principal): string {
+  if (!p.tenantId) throw new AppError('FORBIDDEN', 'No company context');
+  return p.tenantId;
+}
+
+/** Row-level-security scope for a tenant request, including vendor confinement. */
+export function scopeOf(p: Principal): RequestScope {
+  return { tenantId: tenantOf(p), fleetOwnerId: p.fleetOwnerId };
+}
+
+/** Operator-only actions (vendor logins never manage other parties' data). */
+export function requireOperator(p: Principal): void {
+  if (p.fleetOwnerId) throw new AppError('FORBIDDEN', 'Not available in the vendor portal');
+}

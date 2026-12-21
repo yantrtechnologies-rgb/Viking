@@ -1,0 +1,26 @@
+{
+  "name": "viking",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Viking - multi-tenant Transportation ERP and Fleet Management SaaS",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "infra"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc -b packages/db packages/domain apps/api",
+    "test": "vitest run",
+    "synth": "npm run synth -w infra"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

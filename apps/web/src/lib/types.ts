@@ -1,0 +1,129 @@
+import type { Permission } from '@viking/domain';
+
+export interface Me {
+  sub: string;
+  platformAdmin: boolean;
+  tenantId: string | null;
+  userId: string | null;
+  fleetOwnerId: string | null;
+  permissions: Permission[];
+  tenantName: string | null;
+  fullName: string | null;
+  email: string | null;
+  fleetOwnerName: string | null;
+}
+
+export interface Tenant {
+  id: string;
+  name: string;
+  slug: string;
+  status: 'ACTIVE' | 'SUSPENDED';
+  fleetLimit: number;
+  createdAt: string;
+}
+
+export interface Branch {
+  id: string;
+  code: string;
+  name: string;
+  address: string | null;
+  gstin: string | null;
+}
+
+export type VehicleStatus =
+  | 'AVAILABLE'
+  | 'ASSIGNED'
+  | 'LOADING'
+  | 'IN_TRANSIT'
+  | 'UNLOADING'
+  | 'UNDER_MAINTENANCE'
+  | 'BREAKDOWN'
+  | 'INACTIVE';
+
+export interface Vehicle {
+  id: string;
+  branchId: string;
+  ownerId: string | null;
+  registrationNo: string;
+  vehicleType: string;
+  make: string | null;
+  model: string | null;
+  capacityKg: number | null;
+  fuelTankLitres: number | null;
+  expectedKmpl: number | null;
+  ownership: 'OWNED' | 'LEASED' | 'THIRD_PARTY';
+  odometerKm: number;
+  status: VehicleStatus;
+  version: number;
+}
+
+export interface VehicleDocument {
+  id: string;
+  docType: string;
+  docNumber: string | null;
+  validFrom: string | null;
+  validTo: string;
+}
+
+export interface ExpiringDocument {
+  documentId: string;
+  vehicleId: string;
+  registrationNo: string;
+  docType: string;
+  validTo: string;
+}
+
+export interface FleetOwner {
+  id: string;
+  name: string;
+  ownerType: 'INDIVIDUAL' | 'FIRM' | 'COMPANY';
+  pan: string | null;
+  gstin: string | null;
+  phone: string;
+  email: string | null;
+  address: string | null;
+  status: 'ACTIVE' | 'INACTIVE';
+  version: number;
+  vehicleCount?: number;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  gstin: string | null;
+  billingAddress: string | null;
+  phone: string | null;
+  email: string | null;
+  paymentTermsDays: number;
+  creditLimit: number | null;
+  status: string;
+  version: number;
+}
+
+export interface Role {
+  id: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  permissions: Permission[];
+}
+
+export interface AppUser {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  branchId: string | null;
+  status: 'INVITED' | 'ACTIVE' | 'DISABLED';
+  roles: string[];
+}
+
+export interface AuditEntry {
+  id: number;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  actorUserId: string | null;
+  after: unknown;
+  createdAt: string;
+}

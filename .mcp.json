@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "aws-mcp": {
+      "command": "C:\\Users\\Victory\\.local\\bin\\uvx.exe",
+      "args": [
+        "mcp-proxy-for-aws@latest",
+        "https://aws-mcp.us-east-1.api.aws/mcp",
+        "--metadata",
+        "INSTALL_SOURCE=aws-cli",
+        "AWS_REGION=ap-south-1"
+      ],
+      "env": {
+        "AWS_MCP_PROXY_PROFILES": "viking"
+      }
+    }
+  }
+}

@@ -1,0 +1,68 @@
+# Viking — Transportation ERP and Fleet Management SaaS
+
+Multi-tenant platform for transport companies, hosted on AWS (account **Viking-Prod
+`147053416259`**, region **ap-south-1 Mumbai**), served at **https://viking.xolnet.in** and
+**https://api.viking.xolnet.in**. Design and decisions: [docs/00-pre-development-package.md](docs/00-pre-development-package.md).
+
+## Tenancy model ("SaaS within SaaS")
+
+| Level | Who | Sees |
+|---|---|---|
+| Platform | Xolnet super admins (Cognito group `platform-admin`) | Onboards and suspends companies |
+| Company (tenant) | Transport company staff: admin, manager, accountant, driver, helper | Only their company's data (PostgreSQL row-level security on `app.tenant_id`) |
+| Fleet owner (vendor) | People or firms who hand trucks to the company, which leases and operates them | Only their own record and trucks (restrictive row-level security on `app.fleet_owner_id`), never the company's customers, users or audit trail |
+
+## Repository
+
+```
+packages/domain   permissions, default roles, validation (GSTIN, PAN, registration numbers)
+packages/db       SQL migrations (schema + row-level security), Drizzle schema, audit hash chain
+apps/api          Hono API + AWS Lambda handlers (api, migrate, migrate orchestrator, identity worker, outbox sweeper)
+infra             AWS CDK: one stack, VikingPlatform (ap-south-1); it creates the CloudFront certificate and WAF in us-east-1 through the ACM/WAF APIs
+```
+
+## Local development
+
+Requires Node.js 22 or later. No database or Docker needed: tests run a real PostgreSQL engine in-process (PGlite) as the restricted application role.
+
+```powershell
+npm install
+npm test             # API + tenant isolation + vendor confinement + RBAC + audit tests
+npm run typecheck
+npm run synth        # build CloudFormation templates and Lambda bundles (no AWS access needed)
+```
+
+## Deploying
+
+Always use the `viking` AWS profile. The default profile points at another project's account.
+
+```powershell
+aws login --profile viking            # choose the "Viking-Prod" card in the browser; lasts 12 hours
+```
+
+The organization's region policy blocks CloudFormation in us-east-1, so only Mumbai is bootstrapped and the single stack creates the us-east-1 certificate and WAF through the ACM and WAF APIs (both allowed there).
+
+CDK reads credentials from the environment, exported from the `viking` profile (Git Bash shown; the account check stops you deploying into the wrong account):
+
+```bash
+eval "$(aws configure export-credentials --profile viking --format env)"; unset AWS_PROFILE
+test "$(aws sts get-caller-identity --query Account --output text)" = "147053416259" && echo OK
+cd infra
+npx cdk bootstrap aws://147053416259/ap-south-1      # first time only
+npx cdk deploy VikingPlatform
+```
+
+Database migrations run automatically during every deployment (`MigrateOnDeploy` trigger); a failed migration fails the deployment. Migration files are append-only: never edit one that has been applied, add a new numbered file.
+
+### After the first deployment
+
+1. Create the first platform admin in Cognito (user pool `viking-users`), add them to the `platform-admin` group.
+2. Onboard a company with `POST /v1/platform/tenants`; its admin receives a Cognito invitation email.
+
+## Architecture rules (enforced by the code and templates)
+
+- No NAT gateway, EC2, load balancer or interface endpoints. VPC Lambdas reach only RDS and, through free gateway endpoints, S3 and DynamoDB.
+- The API connects to PostgreSQL as `viking_app` with IAM authentication (no stored password), TLS verified against the RDS CA.
+- Every tenant table has row-level security forced on; composite foreign keys `(tenant_id, id)` prevent cross-tenant references.
+- The audit log is append-only for the application and hash-chained; `GET /v1/audit` reports whether the chain is intact.
+- External effects (Cognito invitations now; email, WhatsApp, Tally later) go through the transactional outbox → DynamoDB stream → non-VPC workers.

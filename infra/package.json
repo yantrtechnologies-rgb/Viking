@@ -1,0 +1,21 @@
+{
+  "name": "@viking/infra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "synth": "cdk synth --quiet",
+    "diff": "cdk diff",
+    "deploy": "cdk deploy --all"
+  },
+  "dependencies": {
+    "@aws-sdk/client-wafv2": "^3.1194.0",
+    "@types/aws-lambda": "^8.10.166",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "aws-cdk": "^2.1151.0",
+    "esbuild": "^0.28.2"
+  }
+}

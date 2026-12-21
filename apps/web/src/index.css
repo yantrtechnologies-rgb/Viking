@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+@import '@fontsource/barlow/400.css';
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow-semi-condensed/600.css';
+@import '@fontsource/barlow-semi-condensed/700.css';
+
+/*
+ * Viking palette: Indian highway-sign green for actions, marigold truck paint for
+ * attention, ink and cool paper for the working surface. Status colours are fixed
+ * across every screen (spec: grey planned, blue in progress, amber attention,
+ * red exception, green complete).
+ */
+@theme {
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-plate: 'Barlow Semi Condensed', 'Barlow', sans-serif;
+
+  --color-ink: #1c2533;
+  --color-ink-soft: #3a4556;
+  --color-muted: #66707f;
+  --color-paper: #f5f6f4;
+  --color-surface: #ffffff;
+  --color-rule: #d8dcd6;
+  --color-rule-soft: #e9ece7;
+
+  --color-route: #1e5b3f;
+  --color-route-dark: #164630;
+  --color-route-tint: #e3efe8;
+  --color-marigold: #e3a21a;
+  --color-marigold-tint: #fbf0d6;
+  --color-signal: #b83a26;
+  --color-signal-tint: #f8e3df;
+  --color-transit: #2c5e9e;
+  --color-transit-tint: #e2ebf6;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-paper);
+    font-feature-settings: 'tnum' 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-marigold);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

@@ -1,0 +1,105 @@
+/**
+ * Permission catalog and default role templates.
+ *
+ * Permissions are global codes; roles are per tenant and can be customised by the
+ * Company Admin. Every check happens on the backend (spec section 4): the web and
+ * mobile apps only hide what the API already refuses.
+ */
+
+export const PERMISSIONS = {
+  'branch:read': 'View branches and warehouses',
+  'branch:write': 'Create and edit branches and warehouses',
+  'vehicle:read': 'View vehicles and their documents',
+  'vehicle:write': 'Create and edit vehicles and their documents',
+  'vehicle:delete': 'Deactivate vehicles',
+  'fleet_owner:read': 'View fleet owners (vendors)',
+  'fleet_owner:write': 'Onboard and edit fleet owners and their logins',
+  'device:write': 'Register and retire GPS trackers on vehicles',
+  'trip:read': 'View all trips',
+  'trip:write': 'Create, plan, assign and cancel trips',
+  'trip:progress': 'Move assigned trips through their stages (drivers see only their own trips)',
+  'customer:read': 'View customers',
+  'customer:write': 'Create and edit customers',
+  'user:read': 'View users',
+  'user:write': 'Invite users and change their roles',
+  'role:read': 'View roles and permissions',
+  'role:write': 'Create and edit roles',
+  'audit:read': 'Read the audit log',
+} as const;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+
+export function isPermission(value: string): value is Permission {
+  return Object.hasOwn(PERMISSIONS, value);
+}
+
+export const COMPANY_ADMIN_ROLE = 'COMPANY_ADMIN';
+export const FLEET_OWNER_ROLE = 'FLEET_OWNER';
+
+/** Roles created for every new tenant. System roles (admin, vendor) cannot be edited. */
+export const DEFAULT_ROLES: ReadonlyArray<{
+  name: string;
+  description: string;
+  isSystem: boolean;
+  permissions: readonly Permission[];
+}> = [
+  {
+    name: COMPANY_ADMIN_ROLE,
+    description: 'Business owner / company administrator',
+    isSystem: true,
+    permissions: ALL_PERMISSIONS,
+  },
+  {
+    name: 'MANAGER',
+    description: 'Operations manager',
+    isSystem: false,
+    permissions: [
+      'branch:read',
+      'vehicle:read',
+      'vehicle:write',
+      'fleet_owner:read',
+      'fleet_owner:write',
+      'device:write',
+      'trip:read',
+      'trip:write',
+      'trip:progress',
+      'customer:read',
+      'customer:write',
+      'user:read',
+    ],
+  },
+  {
+    name: 'ACCOUNTANT',
+    description: 'Accounts and invoicing',
+    isSystem: false,
+    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'customer:read', 'customer:write'],
+  },
+  {
+    // Vendor portal. The database confines these users to their own fleet owner's
+    // trucks (restrictive RLS on app.fleet_owner_id), whatever roles they hold.
+    name: FLEET_OWNER_ROLE,
+    description: 'Fleet owner / vendor who supplies trucks (vendor portal)',
+    isSystem: true,
+    permissions: ['vehicle:read', 'fleet_owner:read', 'trip:read'],
+  },
+  {
+    name: 'DRIVER',
+    description: 'Driver (mobile app)',
+    isSystem: false,
+    permissions: ['vehicle:read', 'trip:progress'],
+  },
+  {
+    name: 'HELPER',
+    description: 'Helper (mobile app)',
+    isSystem: false,
+    permissions: ['vehicle:read', 'trip:progress'],
+  },
+  {
+    name: 'CUSTOMER',
+    description: 'Customer portal user',
+    isSystem: false,
+    permissions: [],
+  },
+];

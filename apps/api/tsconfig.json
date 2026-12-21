@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist", "types": ["node"], "noEmit": false },
+  "include": ["src", "test"],
+  "references": [{ "path": "../../packages/db" }, { "path": "../../packages/domain" }]
+}

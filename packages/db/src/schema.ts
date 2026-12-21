@@ -1,0 +1,265 @@
+/**
+ * Drizzle table definitions used for typed queries. The DDL itself (including row-level
+ * security, grants and checks) lives in ../migrations/*.sql and is the source of truth.
+ */
+import {
+  bigint,
+  boolean,
+  date,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+export const tenant = pgTable('tenant', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull(),
+  status: text('status').notNull().default('ACTIVE'),
+  fleetLimit: integer('fleet_limit').notNull().default(50),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const permission = pgTable('permission', {
+  code: text('code').primaryKey(),
+  description: text('description').notNull(),
+});
+
+export const branch = pgTable('branch', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  address: text('address'),
+  gstin: text('gstin'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const fleetOwner = pgTable('fleet_owner', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  name: text('name').notNull(),
+  ownerType: text('owner_type').notNull().default('INDIVIDUAL'),
+  pan: text('pan'),
+  gstin: text('gstin'),
+  phone: text('phone').notNull(),
+  email: text('email'),
+  address: text('address'),
+  status: text('status').notNull().default('ACTIVE'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const appUser = pgTable('app_user', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  cognitoSub: text('cognito_sub'),
+  email: text('email').notNull(),
+  fullName: text('full_name').notNull(),
+  phone: text('phone'),
+  branchId: uuid('branch_id'),
+  fleetOwnerId: uuid('fleet_owner_id'),
+  status: text('status').notNull().default('INVITED'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const role = pgTable('role', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  isSystem: boolean('is_system').notNull().default(false),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const rolePermission = pgTable(
+  'role_permission',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    roleId: uuid('role_id').notNull(),
+    permissionCode: text('permission_code').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.roleId, t.permissionCode] })],
+);
+
+export const userRole = pgTable(
+  'user_role',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    roleId: uuid('role_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.roleId] })],
+);
+
+export const vehicle = pgTable('vehicle', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  branchId: uuid('branch_id').notNull(),
+  ownerId: uuid('owner_id'),
+  registrationNo: text('registration_no').notNull(),
+  vehicleType: text('vehicle_type').notNull(),
+  make: text('make'),
+  model: text('model'),
+  capacityKg: numeric('capacity_kg', { mode: 'number' }),
+  fuelTankLitres: numeric('fuel_tank_litres', { mode: 'number' }),
+  expectedKmpl: numeric('expected_kmpl', { mode: 'number' }),
+  ownership: text('ownership').notNull().default('OWNED'),
+  engineNo: text('engine_no'),
+  chassisNo: text('chassis_no'),
+  odometerKm: numeric('odometer_km', { mode: 'number' }).notNull().default(0),
+  status: text('status').notNull().default('AVAILABLE'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const vehicleDocument = pgTable('vehicle_document', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  docType: text('doc_type').notNull(),
+  docNumber: text('doc_number'),
+  validFrom: date('valid_from'),
+  validTo: date('valid_to').notNull(),
+  s3Key: text('s3_key'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const customer = pgTable('customer', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  name: text('name').notNull(),
+  gstin: text('gstin'),
+  billingAddress: text('billing_address'),
+  phone: text('phone'),
+  email: text('email'),
+  paymentTermsDays: integer('payment_terms_days').notNull().default(30),
+  creditLimit: numeric('credit_limit', { mode: 'number' }),
+  status: text('status').notNull().default('ACTIVE'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const auditLog = pgTable('audit_log', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: uuid('tenant_id').notNull(),
+  actorUserId: uuid('actor_user_id'),
+  action: text('action').notNull(),
+  entity: text('entity').notNull(),
+  entityId: text('entity_id'),
+  before: jsonb('before'),
+  after: jsonb('after'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  prevHash: text('prev_hash'),
+  hash: text('hash').notNull(),
+});
+
+export const outboxEvent = pgTable('outbox_event', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  type: text('type').notNull(),
+  payload: jsonb('payload').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  relayedAt: ts('relayed_at'),
+});
+
+// ---------------------------------------------------------------- Phase 2: trips
+export const tripCounter = pgTable(
+  'trip_counter',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    period: text('period').notNull(),
+    lastValue: integer('last_value').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.period] })],
+);
+
+export const trip = pgTable('trip', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripNo: text('trip_no').notNull(),
+  customerId: uuid('customer_id'),
+  vehicleId: uuid('vehicle_id'),
+  ownerId: uuid('owner_id'),
+  status: text('status').notNull().default('BOOKED'),
+  tripType: text('trip_type').notNull().default('DELIVERY'),
+  goodsSummary: text('goods_summary'),
+  freightAmount: numeric('freight_amount', { mode: 'number' }),
+  plannedStart: ts('planned_start'),
+  plannedEnd: ts('planned_end'),
+  actualStart: ts('actual_start'),
+  actualEnd: ts('actual_end'),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const tripStop = pgTable('trip_stop', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  seq: integer('seq').notNull(),
+  kind: text('kind').notNull(),
+  name: text('name').notNull(),
+  address: text('address'),
+  lat: numeric('lat', { mode: 'number' }),
+  lng: numeric('lng', { mode: 'number' }),
+  plannedAt: ts('planned_at'),
+  arrivedAt: ts('arrived_at'),
+  departedAt: ts('departed_at'),
+});
+
+export const tripCrew = pgTable(
+  'trip_crew',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    tripId: uuid('trip_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    crewRole: text('crew_role').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.tripId, t.userId] })],
+);
+
+export const tripStatusHistory = pgTable('trip_status_history', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  fromStatus: text('from_status'),
+  toStatus: text('to_status').notNull(),
+  actorUserId: uuid('actor_user_id'),
+  note: text('note'),
+  lat: numeric('lat', { mode: 'number' }),
+  lng: numeric('lng', { mode: 'number' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------- Phase 2: GPS devices
+export const gpsDevice = pgTable('gps_device', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  deviceId: text('device_id').notNull(),
+  protocol: text('protocol').notNull(),
+  label: text('label'),
+  tokenHash: text('token_hash').notNull(),
+  status: text('status').notNull().default('ACTIVE'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  retiredAt: ts('retired_at'),
+});

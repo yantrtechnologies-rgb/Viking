@@ -1,0 +1,473 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnStage, CorsHttpMethod, DomainName, HttpApi, HttpMethod, HttpNoneAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { Certificate, CertificateValidation, DnsValidatedCertificate } from 'aws-cdk-lib/aws-certificatemanager';
+import {
+  AllowedMethods,
+  Distribution,
+  HeadersFrameOption,
+  HeadersReferrerPolicy,
+  HttpVersion,
+  PriceClass,
+  ResponseHeadersPolicy,
+  ViewerProtocolPolicy,
+} from 'aws-cdk-lib/aws-cloudfront';
+import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
+import {
+  AccountRecovery,
+  ClientAttributes,
+  Mfa,
+  StringAttribute,
+  UserPool,
+  UserPoolClient,
+  CfnUserPoolGroup,
+} from 'aws-cdk-lib/aws-cognito';
+import { AttributeType, BillingMode, StreamViewType, Table, TableEncryption } from 'aws-cdk-lib/aws-dynamodb';
+import {
+  GatewayVpcEndpointAwsService,
+  InstanceClass,
+  InstanceSize,
+  InstanceType,
+  SecurityGroup,
+  SubnetType,
+  Vpc,
+} from 'aws-cdk-lib/aws-ec2';
+import { Rule, Schedule } from 'aws-cdk-lib/aws-events';
+import { LambdaFunction } from 'aws-cdk-lib/aws-events-targets';
+import { Architecture, Runtime, StartingPosition } from 'aws-cdk-lib/aws-lambda';
+import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
+import { NodejsFunction, OutputFormat, type NodejsFunctionProps } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import {
+  Credentials,
+  DatabaseInstance,
+  DatabaseInstanceEngine,
+  PostgresEngineVersion,
+  StorageType,
+} from 'aws-cdk-lib/aws-rds';
+import { ARecord, AaaaRecord, HostedZone, RecordTarget } from 'aws-cdk-lib/aws-route53';
+import { ApiGatewayv2DomainProperties, CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
+import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
+import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
+import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
+import { Trigger } from 'aws-cdk-lib/triggers';
+import { CustomResource } from 'aws-cdk-lib';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { Provider } from 'aws-cdk-lib/custom-resources';
+import type { Construct } from 'constructs';
+
+export interface PlatformStackProps extends StackProps {
+  repoRoot: string;
+  domainName: string; // viking.xolnet.in
+  hostedZoneId: string;
+}
+
+const DB_NAME = 'viking';
+const APP_DB_USER = 'viking_app';
+
+/**
+ * Viking production platform in ap-south-1, built to the cost rules in the spec:
+ * no NAT gateway, no load balancer, no EC2. Lambdas that touch PostgreSQL live in isolated
+ * subnets and reach only RDS, S3 and DynamoDB (free gateway endpoints); everything that
+ * talks to the outside world runs outside the VPC and is fed through the outbox.
+ */
+export class PlatformStack extends Stack {
+  constructor(scope: Construct, id: string, props: PlatformStackProps) {
+    super(scope, id, props);
+    const { repoRoot } = props;
+    const apiDomain = `api.${props.domainName}`;
+    const zone = HostedZone.fromHostedZoneAttributes(this, 'Zone', {
+      hostedZoneId: props.hostedZoneId,
+      zoneName: props.domainName,
+    });
+
+    // ---------------------------------------------------------------- network (NAT-free)
+    const vpc = new Vpc(this, 'Vpc', {
+      // Named explicitly so synthesis needs no AWS lookup; RDS needs subnets in two AZs.
+      availabilityZones: ['ap-south-1a', 'ap-south-1b'],
+      natGateways: 0,
+      subnetConfiguration: [{ name: 'private', subnetType: SubnetType.PRIVATE_ISOLATED, cidrMask: 24 }],
+      gatewayEndpoints: {
+        S3: { service: GatewayVpcEndpointAwsService.S3 },
+        DynamoDB: { service: GatewayVpcEndpointAwsService.DYNAMODB },
+      },
+      restrictDefaultSecurityGroup: true,
+    });
+    const isolated = { subnetType: SubnetType.PRIVATE_ISOLATED };
+
+    // ---------------------------------------------------------------- PostgreSQL
+    const dbSg = new SecurityGroup(this, 'DbSecurityGroup', { vpc, allowAllOutbound: false, description: 'Viking RDS' });
+    const db = new DatabaseInstance(this, 'Database', {
+      engine: DatabaseInstanceEngine.postgres({ version: PostgresEngineVersion.VER_17 }),
+      instanceType: InstanceType.of(InstanceClass.T4G, InstanceSize.SMALL),
+      vpc,
+      vpcSubnets: isolated,
+      securityGroups: [dbSg],
+      multiAz: false, // spec: single-AZ initially; switch on when availability requires it
+      databaseName: DB_NAME,
+      credentials: Credentials.fromGeneratedSecret('viking_admin'),
+      iamAuthentication: true,
+      allocatedStorage: 50,
+      maxAllocatedStorage: 200,
+      storageType: StorageType.GP3,
+      storageEncrypted: true,
+      backupRetention: Duration.days(7),
+      deleteAutomatedBackups: false,
+      deletionProtection: true,
+      removalPolicy: RemovalPolicy.SNAPSHOT,
+      publiclyAccessible: false,
+      autoMinorVersionUpgrade: true,
+      cloudwatchLogsExports: ['postgresql'],
+      cloudwatchLogsRetention: RetentionDays.TWO_WEEKS,
+    });
+
+    // ---------------------------------------------------------------- outbox (DynamoDB)
+    const outboxTable = new Table(this, 'OutboxTable', {
+      partitionKey: { name: 'pk', type: AttributeType.STRING },
+      sortKey: { name: 'sk', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      stream: StreamViewType.NEW_IMAGE,
+      timeToLiveAttribute: 'ttl',
+      encryption: TableEncryption.AWS_MANAGED,
+      removalPolicy: RemovalPolicy.DESTROY, // transient: events expire after 7 days
+    });
+
+    // ---------------------------------------------------------------- Cognito
+    const userPool = new UserPool(this, 'UserPool', {
+      userPoolName: 'viking-users',
+      selfSignUpEnabled: false, // users are invited by their company (or by the platform for admins)
+      signInAliases: { email: true },
+      standardAttributes: { email: { required: true, mutable: true }, fullname: { required: false, mutable: true } },
+      customAttributes: { tenant_id: new StringAttribute({ minLen: 36, maxLen: 36, mutable: false }) },
+      mfa: Mfa.OPTIONAL,
+      mfaSecondFactor: { otp: true, sms: false },
+      passwordPolicy: { minLength: 10, requireDigits: true, requireLowercase: true, requireUppercase: true },
+      accountRecovery: AccountRecovery.EMAIL_ONLY,
+      deletionProtection: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const webClient = new UserPoolClient(this, 'WebClient', {
+      userPool,
+      userPoolClientName: 'viking-web',
+      generateSecret: false,
+      authFlows: { userSrp: true },
+      preventUserExistenceErrors: true,
+      idTokenValidity: Duration.hours(1),
+      accessTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(30),
+      // custom:tenant_id is readable but not writable by the client
+      // Required attributes (email) must be writable; custom:tenant_id is deliberately absent.
+      writeAttributes: new ClientAttributes().withStandardAttributes({
+        email: true,
+        fullname: true,
+        phoneNumber: true,
+      }),
+    });
+    new CfnUserPoolGroup(this, 'PlatformAdminGroup', {
+      userPoolId: userPool.userPoolId,
+      groupName: 'platform-admin',
+      description: 'Platform super administrators (onboard companies, suspend accounts)',
+    });
+
+    // ---------------------------------------------------------------- Lambda functions
+    const migrationsDir = join(repoRoot, 'packages/db/migrations');
+    const migrationsHash = createHash('sha256')
+      .update(
+        readdirSync(migrationsDir)
+          .filter((f) => f.endsWith('.sql'))
+          .sort()
+          .map((f) => f + readFileSync(join(migrationsDir, f), 'utf8'))
+          .join('\n'),
+      )
+      .digest('hex')
+      .slice(0, 16);
+
+    const fn = (id: string, entry: string, extra: Partial<NodejsFunctionProps> = {}) =>
+      new NodejsFunction(this, id, {
+        entry: join(repoRoot, 'apps/api/src/aws', entry),
+        handler: 'handler',
+        runtime: Runtime.NODEJS_24_X,
+        architecture: Architecture.ARM_64,
+        memorySize: 512,
+        timeout: Duration.seconds(15),
+        projectRoot: repoRoot,
+        depsLockFilePath: join(repoRoot, 'package-lock.json'),
+        logGroup: new LogGroup(this, `${id}Logs`, {
+          retention: RetentionDays.TWO_WEEKS,
+          removalPolicy: RemovalPolicy.DESTROY,
+        }),
+        ...extra,
+        bundling: {
+          format: OutputFormat.ESM,
+          target: 'node24',
+          minify: true,
+          sourceMap: true,
+          mainFields: ['module', 'main'],
+          externalModules: [],
+          banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+          ...extra.bundling,
+        },
+        environment: { NODE_OPTIONS: '--enable-source-maps', ...extra.environment },
+      });
+
+    const inVpc = (sgName: string) => {
+      const sg = new SecurityGroup(this, sgName, { vpc, allowAllOutbound: true });
+      db.connections.allowDefaultPortFrom(sg);
+      return { vpc, vpcSubnets: isolated, securityGroups: [sg] };
+    };
+
+    const dbEnv = {
+      DB_HOST: db.dbInstanceEndpointAddress,
+      DB_PORT: db.dbInstanceEndpointPort,
+      DB_NAME,
+      DB_USER: APP_DB_USER,
+      NODE_EXTRA_CA_CERTS: '/var/runtime/ca-cert.pem', // RDS CA bundle shipped with the runtime
+    };
+
+    // Core business API (private VPC)
+    const apiFn = fn('CoreApiFunction', 'api.ts', {
+      ...inVpc('CoreApiSg'),
+      environment: { ...dbEnv, OUTBOX_TABLE: outboxTable.tableName },
+    });
+    db.grantConnect(apiFn, APP_DB_USER);
+    outboxTable.grantWriteData(apiFn);
+
+    // Outbox sweeper every 5 minutes (private VPC)
+    const sweeperFn = fn('OutboxSweeperFunction', 'sweeper.ts', {
+      ...inVpc('SweeperSg'),
+      timeout: Duration.seconds(60),
+      environment: { ...dbEnv, OUTBOX_TABLE: outboxTable.tableName },
+    });
+    db.grantConnect(sweeperFn, APP_DB_USER);
+    outboxTable.grantWriteData(sweeperFn);
+    new Rule(this, 'OutboxSweepSchedule', {
+      schedule: Schedule.rate(Duration.minutes(5)),
+      targets: [new LambdaFunction(sweeperFn)],
+    });
+
+    // Migrations: in-VPC runner + non-VPC orchestrator, executed on every deployment
+    const migrateFn = fn('MigrateFunction', 'migrate.ts', {
+      ...inVpc('MigrateSg'),
+      timeout: Duration.minutes(5),
+      environment: { MIGRATIONS_DIR: '/var/task/migrations', NODE_EXTRA_CA_CERTS: '/var/runtime/ca-cert.pem' },
+      bundling: {
+        commandHooks: {
+          beforeInstall: () => [],
+          beforeBundling: () => [],
+          afterBundling: (_input: string, output: string) => [
+            `node -e "require('fs').cpSync(process.argv[1], process.argv[2], {recursive:true})" "${migrationsDir}" "${join(output, 'migrations')}"`,
+          ],
+        },
+      },
+    });
+    const orchestratorFn = fn('MigrateOrchestratorFunction', 'migrateOrchestrator.ts', {
+      timeout: Duration.minutes(6),
+      environment: {
+        DB_SECRET_ARN: db.secret!.secretArn,
+        MIGRATE_FUNCTION: migrateFn.functionName,
+        DB_NAME,
+        MIGRATIONS_HASH: migrationsHash, // a changed migration changes this function, re-running the trigger
+      },
+    });
+    db.secret!.grantRead(orchestratorFn);
+    migrateFn.grantInvoke(orchestratorFn);
+    new Trigger(this, 'MigrateOnDeploy', {
+      handler: orchestratorFn,
+      executeAfter: [db, migrateFn],
+      executeOnHandlerChange: true,
+      timeout: Duration.minutes(6),
+    });
+
+    // Identity worker: outbox stream -> Cognito invitations (outside the VPC)
+    const identityDlq = new Queue(this, 'IdentityWorkerDlq', {
+      retentionPeriod: Duration.days(14),
+      encryption: QueueEncryption.SQS_MANAGED,
+      enforceSSL: true,
+    });
+    const identityFn = fn('IdentityWorkerFunction', 'identityWorker.ts', {
+      environment: { USER_POOL_ID: userPool.userPoolId },
+    });
+    userPool.grant(identityFn, 'cognito-idp:AdminCreateUser');
+    identityFn.addEventSource(
+      new DynamoEventSource(outboxTable, {
+        startingPosition: StartingPosition.TRIM_HORIZON,
+        batchSize: 10,
+        retryAttempts: 5,
+        bisectBatchOnError: true,
+        reportBatchItemFailures: true,
+        onFailure: new SqsDlq(identityDlq),
+      }),
+    );
+
+    // ---------------------------------------------------------------- HTTP API
+    const apiCertificate = new Certificate(this, 'ApiCertificate', {
+      domainName: apiDomain,
+      validation: CertificateValidation.fromDns(zone),
+    });
+    const apiDomainName = new DomainName(this, 'ApiDomainName', { domainName: apiDomain, certificate: apiCertificate });
+    const httpApi = new HttpApi(this, 'HttpApi', {
+      apiName: 'viking-api',
+      defaultDomainMapping: { domainName: apiDomainName },
+      disableExecuteApiEndpoint: true,
+      corsPreflight: {
+        allowOrigins: [`https://${props.domainName}`, 'http://localhost:5173'],
+        allowMethods: [CorsHttpMethod.ANY],
+        allowHeaders: ['authorization', 'content-type', 'idempotency-key'],
+        maxAge: Duration.hours(1),
+      },
+    });
+    (httpApi.defaultStage!.node.defaultChild as CfnStage).defaultRouteSettings = {
+      throttlingBurstLimit: 200,
+      throttlingRateLimit: 100,
+    };
+    const integration = new HttpLambdaIntegration('CoreApiIntegration', apiFn);
+    httpApi.addRoutes({
+      path: '/v1/{proxy+}',
+      methods: [HttpMethod.GET, HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE],
+      integration,
+      authorizer: new HttpJwtAuthorizer(
+        'CognitoAuthorizer',
+        `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`,
+        { jwtAudience: [webClient.userPoolClientId] },
+      ),
+    });
+    httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    new ARecord(this, 'ApiAlias', {
+      zone,
+      recordName: apiDomain,
+      target: RecordTarget.fromAlias(
+        new ApiGatewayv2DomainProperties(apiDomainName.regionalDomainName, apiDomainName.regionalHostedZoneId),
+      ),
+    });
+
+    // ---------------------------------------------------------------- web hosting
+    // CloudFront needs its certificate and WAF ACL in us-east-1. The organization's region
+    // policy blocks CloudFormation there but allows the ACM and WAF APIs, so both are created
+    // from this stack through those APIs rather than through a us-east-1 stack.
+    const webCertificate = new DnsValidatedCertificate(this, 'WebCertificate', {
+      domainName: props.domainName,
+      hostedZone: zone,
+      region: 'us-east-1',
+    });
+    const webAclFn = new NodejsFunction(this, 'WebAclResourceFunction', {
+      entry: join(repoRoot, 'infra/lambda/cloudfront-web-acl.ts'),
+      handler: 'handler',
+      runtime: Runtime.NODEJS_24_X,
+      architecture: Architecture.ARM_64,
+      timeout: Duration.minutes(2),
+      projectRoot: repoRoot,
+      depsLockFilePath: join(repoRoot, 'package-lock.json'),
+      logGroup: new LogGroup(this, 'WebAclResourceLogs', { retention: RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      bundling: { format: OutputFormat.ESM, target: 'node24', minify: true, externalModules: [],
+        banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" },
+    });
+    webAclFn.addToRolePolicy(new PolicyStatement({
+      actions: ['wafv2:CreateWebACL', 'wafv2:UpdateWebACL', 'wafv2:DeleteWebACL', 'wafv2:GetWebACL', 'wafv2:ListWebACLs'],
+      resources: ['*'],
+    }));
+    const webAcl = new CustomResource(this, 'WebAcl', {
+      serviceToken: new Provider(this, 'WebAclProvider', { onEventHandler: webAclFn }).serviceToken,
+      properties: { Name: 'viking-web', RateLimit: 2000 },
+    });
+
+    const webBucket = new Bucket(this, 'WebBucket', {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      encryption: BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      versioned: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // Security headers for the web app. connect-src lists exactly where the browser may call:
+    // the Viking API and the Cognito sign-in endpoint for this region.
+    const securityHeaders = new ResponseHeadersPolicy(this, 'WebSecurityHeaders', {
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          override: true,
+          contentSecurityPolicy: [
+            "default-src 'self'",
+            `connect-src 'self' https://${apiDomain} https://cognito-idp.${this.region}.amazonaws.com`,
+            "img-src 'self' data:",
+            "style-src 'self'",
+            "font-src 'self'",
+            "script-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "frame-ancestors 'none'",
+            "form-action 'self'",
+          ].join('; '),
+        },
+        strictTransportSecurity: { override: true, accessControlMaxAge: Duration.days(365), includeSubdomains: true },
+        contentTypeOptions: { override: true },
+        frameOptions: { override: true, frameOption: HeadersFrameOption.DENY },
+        referrerPolicy: { override: true, referrerPolicy: HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN },
+      },
+    });
+    const distribution = new Distribution(this, 'WebDistribution', {
+      defaultBehavior: {
+        origin: S3BucketOrigin.withOriginAccessControl(webBucket),
+        viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
+        responseHeadersPolicy: securityHeaders,
+      },
+      defaultRootObject: 'index.html',
+      errorResponses: [
+        { httpStatus: 403, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: Duration.seconds(0) },
+        { httpStatus: 404, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: Duration.seconds(0) },
+      ],
+      domainNames: [props.domainName],
+      certificate: webCertificate,
+      webAclId: webAcl.getAttString('Arn'),
+      priceClass: PriceClass.PRICE_CLASS_200, // includes India edge locations
+      httpVersion: HttpVersion.HTTP2_AND_3,
+    });
+    for (const [id, Rec] of [
+      ['WebAliasA', ARecord],
+      ['WebAliasAaaa', AaaaRecord],
+    ] as const) {
+      new Rec(this, id, { zone, target: RecordTarget.fromAlias(new CloudFrontTarget(distribution)) });
+    }
+
+    // Web app files. Hashed assets are cached for a year; index.html and the runtime
+    // config.json are always revalidated so a deployment is visible immediately.
+    const webDist = join(repoRoot, 'apps/web/dist');
+    if (!existsSync(join(webDist, 'index.html'))) {
+      throw new Error('apps/web/dist is missing. Run "npm run build -w @viking/web" before synth or deploy.');
+    }
+    const assets = new BucketDeployment(this, 'WebAssets', {
+      destinationBucket: webBucket,
+      sources: [Source.asset(webDist, { exclude: ['index.html', 'config.json', '*.map'] })],
+      cacheControl: [CacheControl.fromString('public, max-age=31536000, immutable')],
+      prune: false,
+      memoryLimit: 512,
+    });
+    const shell = new BucketDeployment(this, 'WebShell', {
+      destinationBucket: webBucket,
+      sources: [
+        Source.asset(webDist, { exclude: ['assets', 'assets/**', 'config.json', '*.map'] }),
+        Source.jsonData('config.json', {
+          apiUrl: `https://${apiDomain}`,
+          userPoolId: userPool.userPoolId,
+          userPoolClientId: webClient.userPoolClientId,
+        }),
+      ],
+      cacheControl: [CacheControl.fromString('no-cache')],
+      prune: false,
+      distribution,
+      distributionPaths: ['/index.html', '/config.json', '/'],
+    });
+    shell.node.addDependency(assets);
+
+    // ---------------------------------------------------------------- outputs
+    new CfnOutput(this, 'ApiUrl', { value: `https://${apiDomain}` });
+    new CfnOutput(this, 'WebUrl', { value: `https://${props.domainName}` });
+    new CfnOutput(this, 'WebBucketName', { value: webBucket.bucketName });
+    new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
+    new CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
+    new CfnOutput(this, 'UserPoolClientId', { value: webClient.userPoolClientId });
+    new CfnOutput(this, 'DatabaseEndpoint', { value: db.dbInstanceEndpointAddress });
+  }
+}

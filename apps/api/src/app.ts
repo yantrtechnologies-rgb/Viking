@@ -1,0 +1,59 @@
+import { eq } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { schema, withScope } from '@viking/db';
+import type { AppEnv, Deps } from './context.js';
+import { toResponse } from './http.js';
+import { authenticate } from './middleware.js';
+import { accessRoutes } from './routes/access.js';
+import { branchRoutes } from './routes/branches.js';
+import { customerRoutes } from './routes/customers.js';
+import { fleetOwnerRoutes } from './routes/fleetOwners.js';
+import { tripRoutes } from './routes/trips.js';
+import { trackingRoutes } from './routes/tracking.js';
+import { platformRoutes } from './routes/platform.js';
+import { vehicleRoutes } from './routes/vehicles.js';
+
+export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void = () => undefined) {
+  const app = new Hono<AppEnv>();
+
+  app.onError((err, c) => {
+    const { status, body } = toResponse(err);
+    if (status >= 500) log('unhandled error', { path: c.req.path, err: String((err as Error)?.stack ?? err) });
+    return c.json(body, status as 400);
+  });
+  app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404));
+
+  app.get('/health', (c) => c.json({ ok: true }));
+
+  const v1 = new Hono<AppEnv>();
+  v1.use('*', authenticate(deps));
+  v1.get('/me', async (c) => {
+    const p = c.get('principal');
+    const names = p.tenantId
+      ? await withScope(deps.db, { tenantId: p.tenantId }, async (tx) => {
+          const [t] = await tx.select({ name: schema.tenant.name }).from(schema.tenant).where(eq(schema.tenant.id, p.tenantId!));
+          const [u] = p.userId
+            ? await tx
+                .select({ fullName: schema.appUser.fullName, email: schema.appUser.email })
+                .from(schema.appUser)
+                .where(eq(schema.appUser.id, p.userId))
+            : [];
+          const [o] = p.fleetOwnerId
+            ? await tx.select({ name: schema.fleetOwner.name }).from(schema.fleetOwner).where(eq(schema.fleetOwner.id, p.fleetOwnerId))
+            : [];
+          return { tenantName: t?.name ?? null, fullName: u?.fullName ?? null, email: u?.email ?? null, fleetOwnerName: o?.name ?? null };
+        })
+      : { tenantName: null, fullName: null, email: null, fleetOwnerName: null };
+    return c.json({ ...p, ...names, permissions: [...p.permissions].sort() });
+  });
+  v1.route('/platform', platformRoutes);
+  v1.route('/branches', branchRoutes);
+  v1.route('/vehicles', vehicleRoutes);
+  v1.route('/fleet-owners', fleetOwnerRoutes);
+  v1.route('/trips', tripRoutes);
+  v1.route('/customers', customerRoutes);
+  v1.route('/', trackingRoutes);
+  v1.route('/', accessRoutes);
+  app.route('/v1', v1);
+  return app;
+}

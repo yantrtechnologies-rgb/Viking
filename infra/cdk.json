@@ -1,0 +1,17 @@
+{
+  "app": "npx tsx bin/viking.ts",
+  "requireApproval": "broadening",
+  "context": {
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:target-partitions": [
+      "aws"
+    ],
+    "@aws-cdk/core:defaultCrossStackReferences": "strong",
+    "availability-zones:account=147053416259:region=ap-south-1": [
+      "ap-south-1a",
+      "ap-south-1b",
+      "ap-south-1c"
+    ]
+  }
+}

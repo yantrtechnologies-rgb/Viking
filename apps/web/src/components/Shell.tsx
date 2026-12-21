@@ -1,0 +1,116 @@
+import {
+  Building2,
+  ClipboardList,
+  Gauge,
+  LogOut,
+  ShieldCheck,
+  Truck,
+  UserRoundCog,
+  Users,
+  Handshake,
+  Route,
+  type LucideIcon,
+} from 'lucide-react';
+import { NavLink, Outlet } from 'react-router';
+import type { Permission } from '@viking/domain';
+import { useSession } from '../lib/session';
+import { cn } from './ui';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  permission?: Permission;
+  anyOf?: Permission[];
+  operatorOnly?: boolean;
+}
+
+const companyNav: NavItem[] = [
+  { to: '/', label: 'Overview', icon: Gauge, operatorOnly: true },
+  { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
+  { to: '/vehicles', label: 'Vehicles', icon: Truck, permission: 'vehicle:read' },
+  { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },
+  { to: '/customers', label: 'Customers', icon: Building2, permission: 'customer:read' },
+  { to: '/people', label: 'People', icon: Users, permission: 'user:read' },
+  { to: '/roles', label: 'Roles', icon: UserRoundCog, permission: 'role:read' },
+  { to: '/audit', label: 'Audit trail', icon: ClipboardList, permission: 'audit:read' },
+];
+
+const platformNav: NavItem[] = [{ to: '/platform', label: 'Companies', icon: ShieldCheck }];
+
+export function Shell() {
+  const { me, can, signOut } = useSession();
+  const vendor = Boolean(me.fleetOwnerId);
+  const items = me.tenantId
+    ? companyNav.filter(
+        (i) => (!i.permission || can(i.permission)) && (!i.anyOf || i.anyOf.some(can)) && !(i.operatorOnly && vendor),
+      )
+    : platformNav;
+  const orgName = me.tenantId ? (vendor ? me.fleetOwnerName : me.tenantName) : 'Viking platform';
+  const subtitle = me.tenantId ? (vendor ? `Fleet owner with ${me.tenantName}` : me.fullName) : 'Platform administration';
+
+  return (
+    <div className="flex min-h-dvh">
+      <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col bg-ink text-[#d5dae2] md:flex">
+        <div className="px-5 pb-5 pt-6">
+          <p className="font-plate text-[22px] font-bold tracking-[0.02em] text-white">Viking</p>
+          <p className="mt-3 text-[15px] font-medium leading-snug text-white">{orgName}</p>
+          <p className="text-[13px] text-[#9aa3b0]">{subtitle}</p>
+        </div>
+        <nav className="flex-1 px-3" aria-label="Main">
+          <ul className="flex flex-col gap-0.5">
+            {items.map(({ to, label, icon: Icon }) => (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  end={to === '/'}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-3 rounded-md border-l-[3px] border-transparent px-3 py-2 text-[15px] hover:bg-white/5 hover:text-white',
+                      isActive && 'border-marigold bg-white/[0.07] font-medium text-white',
+                    )
+                  }
+                >
+                  <Icon size={18} strokeWidth={1.75} aria-hidden />
+                  {label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="border-t border-white/10 px-5 py-4">
+          <p className="truncate text-[13px] text-[#9aa3b0]">{me.email ?? 'Signed in'}</p>
+          <button onClick={signOut} className="mt-2 inline-flex items-center gap-2 text-[14px] text-white hover:underline">
+            <LogOut size={15} aria-hidden /> Sign out
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center justify-between border-b border-rule bg-ink px-4 py-3 text-white md:hidden">
+          <span className="font-plate text-[19px] font-bold">Viking</span>
+          <button onClick={signOut} className="text-[14px]">
+            Sign out
+          </button>
+        </div>
+        <nav className="flex gap-1 overflow-x-auto border-b border-rule bg-surface px-3 py-2 md:hidden" aria-label="Main">
+          {items.map(({ to, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              className={({ isActive }) =>
+                cn('whitespace-nowrap rounded px-2.5 py-1 text-[14px]', isActive ? 'bg-route text-white' : 'text-ink-soft')
+              }
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <main className="mx-auto w-full max-w-[1240px] flex-1 px-5 py-8 md:px-10">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}
