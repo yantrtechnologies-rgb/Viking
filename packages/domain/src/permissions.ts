@@ -25,6 +25,9 @@ export const PERMISSIONS = {
   'invoice:write': 'Prepare draft invoices',
   'invoice:issue': 'Issue and cancel invoices, and change billing settings',
   'payment:write': 'Record and reverse customer payments',
+  'settlement:read': 'View fleet-owner settlements',
+  'settlement:write': 'Set lease terms, record advances to fleet owners and prepare settlements',
+  'settlement:approve': 'Approve, pay and cancel fleet-owner settlements (not ones you prepared)',
   'trip:read': 'View all trips',
   'trip:write': 'Create, plan, assign and cancel trips',
   'trip:progress': 'Move assigned trips through their stages (drivers see only their own trips)',
@@ -83,6 +86,8 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'expense:read',
       'invoice:read',
       'invoice:write',
+      'settlement:read',
+      'settlement:write',
       'customer:read',
       'customer:write',
       'user:read',
@@ -92,7 +97,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     name: 'ACCOUNTANT',
     description: 'Accounts and invoicing',
     isSystem: false,
-    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'customer:read', 'customer:write'],
+    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'customer:read', 'customer:write'],
   },
   {
     // Vendor portal. The database confines these users to their own fleet owner's
@@ -100,7 +105,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     name: FLEET_OWNER_ROLE,
     description: 'Fleet owner / vendor who supplies trucks (vendor portal)',
     isSystem: true,
-    permissions: ['vehicle:read', 'fleet_owner:read', 'trip:read', 'integration:write', 'expense:read'],
+    permissions: ['vehicle:read', 'fleet_owner:read', 'trip:read', 'integration:write', 'expense:read', 'settlement:read'],
   },
   {
     name: 'DRIVER',

@@ -18,6 +18,7 @@ import { Connections } from './pages/Connections';
 import { FuelAndExpenses } from './pages/Fuel';
 import { InvoiceDetailPage, Invoices } from './pages/Invoices';
 import { CustomerStatementPage, Receivables } from './pages/Receivables';
+import { SettlementDetailPage, Settlements } from './pages/Settlements';
 import { Login } from './pages/Login';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
@@ -47,6 +48,8 @@ const companyRouter = createBrowserRouter([
       { path: '/invoices/:id', element: <InvoiceDetailPage /> },
       { path: '/receivables', element: <Receivables /> },
       { path: '/receivables/:id', element: <CustomerStatementPage /> },
+      { path: '/settlements', element: <Settlements /> },
+      { path: '/settlements/:id', element: <SettlementDetailPage /> },
       { path: '/trips', element: <Trips /> },
       { path: '/trips/:id', element: <TripDetailPage /> },
       { path: '/vehicles', element: <Vehicles /> },
@@ -75,6 +78,8 @@ const vendorRouter = createBrowserRouter([
       { path: '/costs', element: <FuelAndExpenses /> },
       { path: '/fleet-owners', element: <FleetOwners /> },
       { path: '/fleet-owners/:id', element: <FleetOwnerDetail /> },
+      { path: '/settlements', element: <Settlements /> },
+      { path: '/settlements/:id', element: <SettlementDetailPage /> },
       { path: '*', element: <Navigate to="/vehicles" replace /> },
     ],
   },

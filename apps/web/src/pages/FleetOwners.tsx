@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { LeaseSection } from './Settlements';
 import { Link, useParams } from 'react-router';
 import { api } from '../lib/api';
 import { humanize } from '../lib/format';
@@ -195,6 +196,7 @@ export function FleetOwnerDetail() {
           </Table>
         )}
       </section>
+      <LeaseSection ownerId={id} ownerName={o.name} />
       {inviting ? <InviteVendor ownerId={id} ownerName={o.name} onClose={() => setInviting(false)} /> : null}
     </div>
   );
