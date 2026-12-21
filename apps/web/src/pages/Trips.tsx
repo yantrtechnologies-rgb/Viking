@@ -44,6 +44,9 @@ interface TripDetail {
   tripType: string;
   goodsSummary: string | null;
   freightAmount: number | null;
+  freightSource: 'MANUAL' | 'RATE_CARD';
+  freightDetail: { cardName: string; lane: string; lines: Array<{ label: string; amount: number }>; amount: number } | null;
+  customerId: string | null;
   plannedStart: string | null;
   plannedEnd: string | null;
   actualStart: string | null;
@@ -149,6 +152,19 @@ function BookTrip({ onClose }: { onClose: () => void }) {
     navigate(`/trips/${t.id}`);
   });
   const setStop = (i: number, patch: Partial<StopDraft>) => setStops((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const pickup = stops.find((s) => s.kind === 'PICKUP')?.name.trim() ?? '';
+  const drops = stops.filter((s) => s.kind === 'DELIVERY');
+  const drop = drops.at(-1)?.name.trim() ?? '';
+  const quote = useQuery({
+    queryKey: ['quote', customerId, pickup, drop, drops.length],
+    queryFn: () =>
+      api<{ found: boolean; reason?: string; missing?: string; quote?: { amount: number }; lane?: { cardName: string } }>('/v1/rates/quote', {
+        method: 'POST',
+        body: { customerId, origin: pickup, destination: drop, deliveries: drops.length },
+      }),
+    enabled: tripType === 'DELIVERY' && Boolean(customerId) && pickup.length > 1 && drop.length > 1 && !freight,
+    staleTime: 30_000,
+  });
   const submit = () =>
     save.mutate({
       tripType,
@@ -203,8 +219,18 @@ function BookTrip({ onClose }: { onClose: () => void }) {
           {(id, d) => <Input id={id} aria-describedby={d} value={goodsSummary} onChange={(e) => setGoods(e.target.value)} />}
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Freight (₹)" error={save.errors['freightAmount']}>
-            {(id) => <Input id={id} type="number" min={0} value={freight} onChange={(e) => setFreight(e.target.value)} />}
+          <Field
+            label="Freight (₹)"
+            hint={
+              freight || !quote.data?.found
+                ? undefined
+                : quote.data.quote
+                  ? `Leave empty to use ₹${quote.data.quote.amount.toLocaleString('en-IN')} from ${quote.data.lane!.cardName}.`
+                  : `${quote.data.lane!.cardName} charges by weight; price the trip once the goods are recorded.`
+            }
+            error={save.errors['freightAmount']}
+          >
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" min={0} value={freight} onChange={(e) => setFreight(e.target.value)} />}
           </Field>
           <Field label="Planned start" error={save.errors['plannedStart']}>
             {(id) => <Input id={id} type="datetime-local" value={plannedStart} onChange={(e) => setPlannedStart(e.target.value)} />}
@@ -246,12 +272,15 @@ function BookTrip({ onClose }: { onClose: () => void }) {
   );
 }
 
+const PRICEABLE: TripStatus[] = ['BOOKED', 'ASSIGNED', 'TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'UNLOADING', 'UNLOADED', 'POD_VERIFIED'];
+
 export function TripDetailPage() {
   const { id = '' } = useParams();
   const { can, me } = useSession();
   const trip = useQuery({ queryKey: ['trip', id], queryFn: () => api<TripDetail>(`/v1/trips/${id}`) });
   const [assigning, setAssigning] = useState(false);
   const move = useSave<{ status: TripStatus; version: number }>('POST', `/v1/trips/${id}/status`, [['trip', id], ['trips'], ['vehicles']]);
+  const price = useSave<{ version: number }>('POST', `/v1/trips/${id}/price`, [['trip', id], ['trips']]);
 
   if (trip.isLoading) return <Loading />;
   if (trip.error || !trip.data) return <ErrorNote error={trip.error ?? new Error('Trip not found')} />;
@@ -294,7 +323,7 @@ export function TripDetailPage() {
           ))}
         </div>
       </div>
-      <ErrorNote error={move.error} />
+      <ErrorNote error={move.error ?? price.error} />
 
       <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-8">
@@ -375,6 +404,19 @@ export function TripDetailPage() {
               </div>
             ))}
           </dl>
+          {t.freightDetail ? (
+            <div className="flex flex-col gap-1 text-[14px]">
+              <p className="text-muted">Freight from {t.freightDetail.cardName}, {t.freightDetail.lane}</p>
+              {t.freightDetail.lines.map((l) => (
+                <p key={l.label} className="flex justify-between gap-3"><span>{l.label}</span><span className="tabular-nums">{formatRupees(l.amount)}</span></p>
+              ))}
+            </div>
+          ) : null}
+          {operator && t.customer && can('rate:read') && PRICEABLE.includes(t.status) ? (
+            <Button variant="secondary" className="self-start" busy={price.isPending} onClick={() => price.mutate({ version: t.version })}>
+              {t.freightSource === 'RATE_CARD' ? 'Price again from rate card' : 'Price from rate card'}
+            </Button>
+          ) : null}
         </aside>
       </div>
       {assigning ? <AssignTrip trip={t} onClose={() => setAssigning(false)} /> : null}

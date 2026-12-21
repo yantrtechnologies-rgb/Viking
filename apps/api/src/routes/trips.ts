@@ -17,6 +17,8 @@ import type { AppEnv, Principal } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { requireOperator, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 import { finalizeCargo } from './cargo.js';
+import { freightDetail, quoteFreight } from '../pricing.js';
+import { todayIst } from '../ledger.js';
 
 export const tripRoutes = new Hono<AppEnv>();
 
@@ -101,6 +103,19 @@ tripRoutes.post('/', requirePermission('trip:write'), async (c) => {
       if (assertFound(cust, 'Customer').status !== 'ACTIVE') throw new AppError('VALIDATION', 'This customer is inactive');
     }
     const tripNo = await nextTripNo(tx, tenantId);
+    // No freight entered: take it from the customer's (or the standard) rate card when a lane fits.
+    let priced: { freightAmount: number; rateLaneId: string; freightSource: 'RATE_CARD'; freightDetail: unknown } | null = null;
+    if (input.freightAmount === undefined && input.customerId && input.tripType === 'DELIVERY') {
+      const deliveries = input.stops.filter((s) => s.kind === 'DELIVERY');
+      const r = await quoteFreight(tx, {
+        customerId: input.customerId,
+        origin: input.stops.find((s) => s.kind === 'PICKUP')!.name,
+        destination: deliveries.at(-1)!.name,
+        deliveries: deliveries.length,
+        date: input.plannedStart ? new Date(new Date(input.plannedStart).getTime() + 330 * 60_000).toISOString().slice(0, 10) : todayIst(),
+      });
+      if (r.found && 'quote' in r) priced = { freightAmount: r.quote.amount, rateLaneId: r.lane.id, freightSource: 'RATE_CARD', freightDetail: freightDetail(r) };
+    }
     const [t] = await tx
       .insert(schema.trip)
       .values({
@@ -110,6 +125,7 @@ tripRoutes.post('/', requirePermission('trip:write'), async (c) => {
         customerId: input.customerId,
         goodsSummary: input.goodsSummary,
         freightAmount: input.freightAmount,
+        ...(priced ? { ...priced, freightDetail: priced.freightDetail as never } : {}),
         plannedStart: input.plannedStart ? new Date(input.plannedStart) : undefined,
         plannedEnd: input.plannedEnd ? new Date(input.plannedEnd) : undefined,
         notes: input.notes,
@@ -165,6 +181,8 @@ tripRoutes.get('/:id', async (c) => {
       : [];
     return {
       ...trip,
+      // How the customer's freight was priced is the company's business, not the fleet owner's or crew's.
+      freightDetail: p.permissions.has('trip:write') && !p.fleetOwnerId ? trip.freightDetail : null,
       vehicle: vehicle ?? null,
       customer: customer ?? null,
       stops,

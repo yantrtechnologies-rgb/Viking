@@ -199,6 +199,9 @@ export const trip = pgTable('trip', {
   tripType: text('trip_type').notNull().default('DELIVERY'),
   goodsSummary: text('goods_summary'),
   freightAmount: numeric('freight_amount', { mode: 'number' }),
+  rateLaneId: uuid('rate_lane_id'),
+  freightSource: text('freight_source').notNull().default('MANUAL'),
+  freightDetail: jsonb('freight_detail'),
   plannedStart: ts('planned_start'),
   plannedEnd: ts('planned_end'),
   actualStart: ts('actual_start'),
@@ -677,4 +680,38 @@ export const settlementLine = pgTable('settlement_line', {
   description: text('description').notNull(),
   amount: numeric('amount', { mode: 'number' }).notNull(),
   active: boolean('active').notNull().default(true),
+});
+
+// ---------------------------------------------------------------- Phase 4: rate cards
+export const rateCard = pgTable('rate_card', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  customerId: uuid('customer_id'),
+  name: text('name').notNull(),
+  validFrom: date('valid_from', { mode: 'string' }).notNull(),
+  validTo: date('valid_to', { mode: 'string' }),
+  status: text('status').notNull().default('ACTIVE'),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const rateLane = pgTable('rate_lane', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  rateCardId: uuid('rate_card_id').notNull(),
+  origin: text('origin').notNull(),
+  destination: text('destination').notNull(),
+  originKey: text('origin_key').notNull(),
+  destinationKey: text('destination_key').notNull(),
+  vehicleType: text('vehicle_type'),
+  basis: text('basis').notNull(),
+  rate: numeric('rate', { mode: 'number' }).notNull(),
+  minCharge: numeric('min_charge', { mode: 'number' }),
+  distanceKm: numeric('distance_km', { mode: 'number' }),
+  extraStopCharge: numeric('extra_stop_charge', { mode: 'number' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
 });
