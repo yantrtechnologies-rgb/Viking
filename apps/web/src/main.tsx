@@ -16,6 +16,7 @@ import { LiveMap } from './pages/LiveMap';
 import { Discrepancies } from './pages/Cargo';
 import { Connections } from './pages/Connections';
 import { FuelAndExpenses } from './pages/Fuel';
+import { InvoiceDetailPage, Invoices } from './pages/Invoices';
 import { Login } from './pages/Login';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
@@ -41,6 +42,8 @@ const companyRouter = createBrowserRouter([
       { path: '/connections', element: <Connections /> },
       { path: '/discrepancies', element: <Discrepancies /> },
       { path: '/costs', element: <FuelAndExpenses /> },
+      { path: '/invoices', element: <Invoices /> },
+      { path: '/invoices/:id', element: <InvoiceDetailPage /> },
       { path: '/trips', element: <Trips /> },
       { path: '/trips/:id', element: <TripDetailPage /> },
       { path: '/vehicles', element: <Vehicles /> },

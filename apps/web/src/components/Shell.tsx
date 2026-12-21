@@ -2,6 +2,7 @@ import {
   Building2,
   ClipboardList,
   Fuel,
+  ReceiptIndianRupee,
   Gauge,
   LogOut,
   ShieldCheck,
@@ -36,6 +37,7 @@ const companyNav: NavItem[] = [
   { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
   { to: '/discrepancies', label: 'Discrepancies', icon: PackageX, permission: 'pod:verify' },
   { to: '/costs', label: 'Fuel and expenses', icon: Fuel, anyOf: ['expense:read', 'expense:write'] },
+  { to: '/invoices', label: 'Invoices', icon: ReceiptIndianRupee, permission: 'invoice:read', operatorOnly: true },
   { to: '/vehicles', label: 'Vehicles', icon: Truck, permission: 'vehicle:read' },
   { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },
   { to: '/customers', label: 'Customers', icon: Building2, permission: 'customer:read' },
@@ -59,7 +61,7 @@ export function Shell() {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col bg-ink text-[#d5dae2] md:flex">
+      <aside className="sticky top-0 hidden h-dvh print:!hidden w-[248px] shrink-0 flex-col bg-ink text-[#d5dae2] md:flex">
         <div className="px-5 pb-5 pt-6">
           <p className="font-plate text-[22px] font-bold tracking-[0.02em] text-white">Viking</p>
           <p className="mt-3 text-[15px] font-medium leading-snug text-white">{orgName}</p>
@@ -95,13 +97,13 @@ export function Shell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between border-b border-rule bg-ink px-4 py-3 text-white md:hidden">
+        <div className="flex items-center justify-between border-b border-rule bg-ink px-4 py-3 text-white md:hidden print:!hidden">
           <span className="font-plate text-[19px] font-bold">Viking</span>
           <button onClick={signOut} className="text-[14px]">
             Sign out
           </button>
         </div>
-        <nav className="flex gap-1 overflow-x-auto border-b border-rule bg-surface px-3 py-2 md:hidden" aria-label="Main">
+        <nav className="flex gap-1 overflow-x-auto border-b border-rule bg-surface px-3 py-2 md:hidden print:!hidden" aria-label="Main">
           {items.map(({ to, label }) => (
             <NavLink
               key={to}
@@ -115,7 +117,7 @@ export function Shell() {
             </NavLink>
           ))}
         </nav>
-        <main className="mx-auto w-full max-w-[1240px] flex-1 px-5 py-8 md:px-10">
+        <main className="mx-auto w-full max-w-[1240px] flex-1 px-5 py-8 md:px-10 print:max-w-none print:p-0">
           <Outlet />
         </main>
       </div>

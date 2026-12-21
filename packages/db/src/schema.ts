@@ -456,3 +456,89 @@ export const expense = pgTable('expense', {
   createdAt: ts('created_at').notNull().defaultNow(),
   version: integer('version').notNull().default(1),
 });
+
+// ---------------------------------------------------------------- Phase 4: invoicing
+export const billingSettings = pgTable('billing_settings', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  legalName: text('legal_name').notNull(),
+  gstRegime: text('gst_regime').notNull(),
+  gstRate: numeric('gst_rate', { mode: 'number' }).notNull(),
+  sacCode: text('sac_code').notNull(),
+  invoicePrefix: text('invoice_prefix').notNull(),
+  pan: text('pan'),
+  bankName: text('bank_name'),
+  bankAccountNo: text('bank_account_no'),
+  bankIfsc: text('bank_ifsc'),
+  terms: text('terms'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const invoiceSeries = pgTable('invoice_series', {
+  tenantId: uuid('tenant_id').notNull(),
+  prefix: text('prefix').notNull(),
+  fy: text('fy').notNull(),
+  lastNo: integer('last_no').notNull().default(0),
+});
+
+export const invoice = pgTable('invoice', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  invoiceNo: text('invoice_no'),
+  status: text('status').notNull().default('DRAFT'),
+  customerId: uuid('customer_id').notNull(),
+  branchId: uuid('branch_id').notNull(),
+  invoiceDate: date('invoice_date', { mode: 'string' }).notNull(),
+  dueDate: date('due_date', { mode: 'string' }).notNull(),
+  includeCharges: boolean('include_charges').notNull().default(true),
+  gstRegime: text('gst_regime').notNull(),
+  gstRate: numeric('gst_rate', { mode: 'number' }).notNull(),
+  reverseCharge: boolean('reverse_charge').notNull(),
+  interState: boolean('inter_state').notNull(),
+  supplierState: text('supplier_state'),
+  placeOfSupply: text('place_of_supply'),
+  taxableValue: numeric('taxable_value', { mode: 'number' }).notNull().default(0),
+  cgst: numeric('cgst', { mode: 'number' }).notNull().default(0),
+  sgst: numeric('sgst', { mode: 'number' }).notNull().default(0),
+  igst: numeric('igst', { mode: 'number' }).notNull().default(0),
+  taxOnReverseCharge: numeric('tax_on_reverse_charge', { mode: 'number' }).notNull().default(0),
+  roundOff: numeric('round_off', { mode: 'number' }).notNull().default(0),
+  total: numeric('total', { mode: 'number' }).notNull().default(0),
+  amountInWords: text('amount_in_words'),
+  supplier: jsonb('supplier'),
+  buyer: jsonb('buyer'),
+  notes: text('notes'),
+  cancelReason: text('cancel_reason'),
+  createdBy: uuid('created_by'),
+  issuedBy: uuid('issued_by'),
+  issuedAt: ts('issued_at'),
+  cancelledBy: uuid('cancelled_by'),
+  cancelledAt: ts('cancelled_at'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const invoiceLine = pgTable('invoice_line', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  invoiceId: uuid('invoice_id').notNull(),
+  seq: integer('seq').notNull(),
+  tripId: uuid('trip_id'),
+  expenseId: uuid('expense_id'),
+  kind: text('kind').notNull(),
+  description: text('description').notNull(),
+  sacCode: text('sac_code').notNull(),
+  taxableValue: numeric('taxable_value', { mode: 'number' }).notNull(),
+  gstRate: numeric('gst_rate', { mode: 'number' }).notNull(),
+  cgst: numeric('cgst', { mode: 'number' }).notNull().default(0),
+  sgst: numeric('sgst', { mode: 'number' }).notNull().default(0),
+  igst: numeric('igst', { mode: 'number' }).notNull().default(0),
+});
+
+export const invoiceTrip = pgTable('invoice_trip', {
+  tenantId: uuid('tenant_id').notNull(),
+  invoiceId: uuid('invoice_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  active: boolean('active').notNull().default(true),
+});

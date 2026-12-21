@@ -5,3 +5,4 @@ export * from './tracking.js';
 export * from './integrations.js';
 export * from './cargo.js';
 export * from './fuel.js';
+export * from './billing.js';

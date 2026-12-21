@@ -20,6 +20,9 @@ export const fuelRoutes = new Hono<AppEnv>();
 /** Rounds half away from zero (Math.round rounds -0.5 up to 0). */
 const roundHalfAway = (x: number, dp: number) => (Math.sign(x) * Math.round(Math.abs(x) * 10 ** dp)) / 10 ** dp;
 
+/** Calendar date in India for a moment in time (the period filters are Indian dates). */
+const istDate = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+
 const ACTIVE_TRIP = ['ASSIGNED', 'TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'UNLOADING', 'UNLOADED'];
 
 function need(p: Principal, perm: 'expense:write' | 'expense:approve' | 'expense:read') {
@@ -151,7 +154,7 @@ fuelRoutes.get('/fuel/summary', async (c) => {
   need(p, 'expense:read');
   const q = z
     .object({ from: z.iso.date(), to: z.iso.date() })
-    .safeParse({ from: c.req.query('from') ?? new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10), to: c.req.query('to') ?? new Date().toISOString().slice(0, 10) });
+    .safeParse({ from: c.req.query('from') ?? istDate(Date.now() - 30 * 86_400_000), to: c.req.query('to') ?? istDate(Date.now()) });
   if (!q.success) throw new AppError('VALIDATION', 'from and to must be dates');
   const from = new Date(`${q.data.from}T00:00:00+05:30`);
   const to = new Date(`${q.data.to}T23:59:59+05:30`);

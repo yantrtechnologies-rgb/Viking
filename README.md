@@ -42,14 +42,17 @@ aws login --profile viking            # choose the "Viking-Prod" card in the bro
 
 The organization's region policy blocks CloudFormation in us-east-1, so only Mumbai is bootstrapped and the single stack creates the us-east-1 certificate and WAF through the ACM and WAF APIs (both allowed there).
 
-CDK reads credentials from the environment, exported from the `viking` profile (Git Bash shown; the account check stops you deploying into the wrong account):
+The sign-in hands out keys that last about 15 minutes and are refreshed on demand. A deployment can take longer than that, so give CDK a profile that asks for fresh keys whenever it needs them, rather than exporting one set of keys (Git Bash shown; the account check stops you deploying into the wrong account):
 
 ```bash
-eval "$(aws configure export-credentials --profile viking --format env)"; unset AWS_PROFILE
+# once: a profile that fetches fresh keys from the viking sign-in
+printf '\n[profile viking-cdk]\nregion = ap-south-1\ncredential_process = aws configure export-credentials --profile viking --format process\n' >> ~/.aws/config
+
+export AWS_PROFILE=viking-cdk
 test "$(aws sts get-caller-identity --query Account --output text)" = "147053416259" && echo OK
 cd infra
 npx cdk bootstrap aws://147053416259/ap-south-1      # first time only
-npx cdk deploy VikingPlatform
+npx cdk deploy VikingPlatform --profile viking-cdk
 ```
 
 Database migrations run automatically during every deployment (`MigrateOnDeploy` trigger); a failed migration fails the deployment. Migration files are append-only: never edit one that has been applied, add a new numbered file.

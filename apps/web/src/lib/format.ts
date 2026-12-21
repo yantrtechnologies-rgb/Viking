@@ -11,6 +11,9 @@ const rupeeFmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: '
 export const formatDate = (iso: string | null | undefined) => (iso ? dateFmt.format(new Date(iso)) : '');
 export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
 export const formatNumber = (n: number | null | undefined) => (n == null ? '' : numberFmt.format(n));
+const moneyFmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Rupees to the paisa without the symbol, for invoices: 73,500.00 */
+export const formatMoney = (n: number | null | undefined) => (n == null ? '' : moneyFmt.format(n));
 export const formatRupees = (n: number | null | undefined) => (n == null ? '' : rupeeFmt.format(n));
 
 export function daysUntil(isoDate: string): number {

@@ -28,6 +28,7 @@ export interface Branch {
   name: string;
   address: string | null;
   gstin: string | null;
+  version: number;
 }
 
 export type VehicleStatus =

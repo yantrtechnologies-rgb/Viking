@@ -201,8 +201,10 @@ function ExpenseList({ status, tripId }: { status: string; tripId?: string }) {
 }
 
 function Mileage() {
-  const today = new Date().toISOString().slice(0, 10);
-  const [from, setFrom] = useState(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
+  // Local calendar dates (the browser's own day, not UTC).
+  const localDate = (ms: number) => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const today = localDate(Date.now());
+  const [from, setFrom] = useState(localDate(Date.now() - 30 * 86_400_000));
   const [to, setTo] = useState(today);
   const q = useQuery({ queryKey: ['fuel-summary', from, to], queryFn: () => api<{ items: SummaryRow[] }>(`/v1/fuel/summary?from=${from}&to=${to}`) });
   return (
