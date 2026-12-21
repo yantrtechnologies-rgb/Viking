@@ -13,6 +13,8 @@ import { SessionProvider, useMe } from './lib/session';
 import { Customers } from './pages/Customers';
 import { FleetOwnerDetail, FleetOwners } from './pages/FleetOwners';
 import { LiveMap } from './pages/LiveMap';
+import { Discrepancies } from './pages/Cargo';
+import { Connections } from './pages/Connections';
 import { Login } from './pages/Login';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
@@ -35,6 +37,8 @@ const companyRouter = createBrowserRouter([
     children: [
       { path: '/', element: <Overview /> },
       { path: '/map', element: <LiveMap /> },
+      { path: '/connections', element: <Connections /> },
+      { path: '/discrepancies', element: <Discrepancies /> },
       { path: '/trips', element: <Trips /> },
       { path: '/trips/:id', element: <TripDetailPage /> },
       { path: '/vehicles', element: <Vehicles /> },
@@ -55,6 +59,7 @@ const vendorRouter = createBrowserRouter([
     element: <Shell />,
     children: [
       { path: '/map', element: <LiveMap /> },
+      { path: '/connections', element: <Connections /> },
       { path: '/trips', element: <Trips /> },
       { path: '/trips/:id', element: <TripDetailPage /> },
       { path: '/vehicles', element: <Vehicles /> },

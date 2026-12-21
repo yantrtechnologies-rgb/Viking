@@ -54,9 +54,20 @@ export interface TrackingStore {
   trail(tenantId: string, vehicleId: string, fromIso: string, toIso: string): Promise<TrailPoint[]>;
 }
 
+/** Photos, signatures and documents in S3, reached with short-lived signed URLs only. */
+export interface EvidenceStore {
+  uploadUrl(key: string, contentType: string, sizeBytes: number): Promise<string>;
+  downloadUrl(key: string): Promise<string>;
+}
+
 export interface Deps {
   db: Database;
+  evidence?: EvidenceStore;
   tracking?: TrackingStore;
+  /** PEM public key used to seal provider API keys (the private half lives only with the poller). */
+  sealKey?: string;
+  /** Last ingestion result for an integration, from the tracking table. */
+  integrationHealth?: (integrationId: string) => Promise<unknown>;
   /** Extracts verified claims from the request; null means unauthenticated. */
   getClaims: (raw: unknown) => Claims | null;
   outbox?: OutboxPublisher;

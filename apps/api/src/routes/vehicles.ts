@@ -1,7 +1,7 @@
 import { and, asc, count, eq, lte, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { schema, withScope, writeAudit } from '@viking/db';
+import { enqueueEvent, schema, withScope, writeAudit } from '@viking/db';
 import { AppError, vehicleDocumentSchema, vehicleSchema, vehicleUpdateSchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -51,6 +51,14 @@ vehicleRoutes.post('/', requirePermission('vehicle:write'), async (c) => {
     }
     const [v] = await tx.insert(schema.vehicle).values({ tenantId, ...input }).returning();
     const created = assertFound(v, 'Vehicle');
+    // Lets GPS connections match this truck by registration or chassis number.
+    await enqueueEvent(tx, tenantId, 'vehicle.indexed', {
+      tenantId,
+      vehicleId: created.id,
+      ownerId: created.ownerId,
+      registrationNo: created.registrationNo,
+      chassisNo: created.chassisNo,
+    });
     await writeAudit(tx, {
       tenantId,
       actorUserId: p.userId,
@@ -125,6 +133,16 @@ vehicleRoutes.patch('/:id', requirePermission('vehicle:write'), async (c) => {
       .where(and(eq(schema.vehicle.id, id), eq(schema.vehicle.version, version)))
       .returning();
     if (!v) throw new AppError('CONFLICT', 'This vehicle was changed by someone else; reload and try again');
+    if ('chassisNo' in changes || 'ownerId' in changes) {
+      await enqueueEvent(tx, tenantId, 'vehicle.indexed', {
+        tenantId,
+        vehicleId: v.id,
+        ownerId: v.ownerId,
+        registrationNo: v.registrationNo,
+        chassisNo: v.chassisNo,
+        previousChassisNo: before!.chassisNo,
+      });
+    }
     await writeAudit(tx, {
       tenantId,
       actorUserId: p.userId,

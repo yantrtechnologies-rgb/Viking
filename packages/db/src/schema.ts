@@ -263,3 +263,139 @@ export const gpsDevice = pgTable('gps_device', {
   createdAt: ts('created_at').notNull().defaultNow(),
   retiredAt: ts('retired_at'),
 });
+
+export const gpsIntegration = pgTable('gps_integration', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  fleetOwnerId: uuid('fleet_owner_id'),
+  name: text('name').notNull(),
+  provider: text('provider').notNull(),
+  kind: text('kind').notNull(),
+  mapping: jsonb('mapping').notNull(),
+  pullConfig: jsonb('pull_config'),
+  secretSealed: text('secret_sealed'),
+  tokenHash: text('token_hash'),
+  status: text('status').notNull().default('ACTIVE'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+// ---------------------------------------------------------------- Phase 3: cargo and proof of delivery
+export const tripItem = pgTable('trip_item', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  stopId: uuid('stop_id'),
+  description: text('description').notNull(),
+  sku: text('sku'),
+  hsnCode: text('hsn_code'),
+  uom: text('uom').notNull().default('NOS'),
+  quantity: numeric('quantity', { mode: 'number' }).notNull(),
+  packages: integer('packages'),
+  weightKg: numeric('weight_kg', { mode: 'number' }),
+  declaredValue: numeric('declared_value', { mode: 'number' }),
+  fragile: boolean('fragile').notNull().default(false),
+  hazardous: boolean('hazardous').notNull().default(false),
+  handlingNotes: text('handling_notes'),
+  ownership: text('ownership').notNull().default('CUSTOMER_CUSTODY'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const cargoEvent = pgTable('cargo_event', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  stopId: uuid('stop_id'),
+  kind: text('kind').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  recordedBy: uuid('recorded_by'),
+  recordedAt: ts('recorded_at').notNull().defaultNow(),
+  lat: numeric('lat', { mode: 'number' }),
+  lng: numeric('lng', { mode: 'number' }),
+  driverAcknowledgedBy: uuid('driver_acknowledged_by'),
+  recipientName: text('recipient_name'),
+  recipientPhone: text('recipient_phone'),
+  remarks: text('remarks'),
+});
+
+export const cargoEventLine = pgTable(
+  'cargo_event_line',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    eventId: uuid('event_id').notNull(),
+    tripItemId: uuid('trip_item_id').notNull(),
+    qtyGood: numeric('qty_good', { mode: 'number' }).notNull().default(0),
+    qtyDamaged: numeric('qty_damaged', { mode: 'number' }).notNull().default(0),
+    qtyRejected: numeric('qty_rejected', { mode: 'number' }).notNull().default(0),
+    conditionNote: text('condition_note'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.eventId, t.tripItemId] })],
+);
+
+export const evidenceFile = pgTable('evidence_file', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  kind: text('kind').notNull(),
+  s3Key: text('s3_key').notNull(),
+  sha256: text('sha256'),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes'),
+  capturedAt: ts('captured_at'),
+  lat: numeric('lat', { mode: 'number' }),
+  lng: numeric('lng', { mode: 'number' }),
+  uploadedBy: uuid('uploaded_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const cargoEventEvidence = pgTable(
+  'cargo_event_evidence',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    eventId: uuid('event_id').notNull(),
+    evidenceId: uuid('evidence_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.eventId, t.evidenceId] })],
+);
+
+export const discrepancyCase = pgTable('discrepancy_case', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  tripItemId: uuid('trip_item_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  kind: text('kind').notNull(),
+  quantity: numeric('quantity', { mode: 'number' }).notNull(),
+  valueEstimate: numeric('value_estimate', { mode: 'number' }),
+  status: text('status').notNull().default('OPEN'),
+  ownerUserId: uuid('owner_user_id'),
+  resolution: text('resolution'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  resolvedAt: ts('resolved_at'),
+  resolvedBy: uuid('resolved_by'),
+  version: integer('version').notNull().default(1),
+});
+
+export const discrepancyNote = pgTable('discrepancy_note', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: uuid('tenant_id').notNull(),
+  caseId: uuid('case_id').notNull(),
+  authorId: uuid('author_id'),
+  note: text('note').notNull(),
+  statusTo: text('status_to'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const proofOfDelivery = pgTable('proof_of_delivery', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  unloadingEventId: uuid('unloading_event_id').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  verifiedBy: uuid('verified_by'),
+  verifiedAt: ts('verified_at'),
+  note: text('note'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});

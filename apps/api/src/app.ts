@@ -10,6 +10,8 @@ import { customerRoutes } from './routes/customers.js';
 import { fleetOwnerRoutes } from './routes/fleetOwners.js';
 import { tripRoutes } from './routes/trips.js';
 import { trackingRoutes } from './routes/tracking.js';
+import { integrationRoutes } from './routes/integrations.js';
+import { cargoRoutes } from './routes/cargo.js';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -53,6 +55,8 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/trips', tripRoutes);
   v1.route('/customers', customerRoutes);
   v1.route('/', trackingRoutes);
+  v1.route('/', integrationRoutes);
+  v1.route('/', cargoRoutes);
   v1.route('/', accessRoutes);
   app.route('/v1', v1);
   return app;

@@ -5,7 +5,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
 import type { DynamoDBBatchResponse, DynamoDBStreamEvent } from 'aws-lambda';
-import { keys } from '@viking/domain';
+import { integrationKeys, keys } from '@viking/domain';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const TABLE = process.env.TRACKING_TABLE as string;
@@ -26,9 +26,23 @@ export async function handler(event: DynamoDBStreamEvent): Promise<DynamoDBBatch
     if (record.eventName !== 'INSERT') continue;
     const img = record.dynamodb?.NewImage;
     const type = img?.type?.S;
-    if (type !== 'device.registered' && type !== 'device.retired') continue;
-    const p = JSON.parse(img?.payload?.S ?? '{}') as DevicePayload;
+    if (!type || !['device.registered', 'device.retired', 'integration.upserted', 'vehicle.indexed'].includes(type)) continue;
+    const p = JSON.parse(img?.payload?.S ?? '{}') as DevicePayload & Record<string, any>;
     try {
+      if (type === 'integration.upserted') {
+        await ddb.send(new PutCommand({ TableName: TABLE, Item: { ...integrationKeys.integration(p.id), kind: 'INTEGRATION', ...p, updatedAt: new Date().toISOString() } }));
+        console.log(JSON.stringify({ level: 'info', msg: type, integration: p.id }));
+        continue;
+      }
+      if (type === 'vehicle.indexed') {
+        const ref = { kind: 'VEHICLE_INDEX', vehicleId: p.vehicleId, ownerId: p.ownerId ?? null };
+        await ddb.send(new PutCommand({ TableName: TABLE, Item: { ...integrationKeys.vehicleIndex(p.tenantId, 'REGISTRATION', String(p.registrationNo)), ...ref } }));
+        if (p.chassisNo) await ddb.send(new PutCommand({ TableName: TABLE, Item: { ...integrationKeys.vehicleIndex(p.tenantId, 'CHASSIS', p.chassisNo), ...ref } }));
+        if (p.previousChassisNo && p.previousChassisNo !== p.chassisNo) {
+          await ddb.send(new DeleteCommand({ TableName: TABLE, Key: integrationKeys.vehicleIndex(p.tenantId, 'CHASSIS', p.previousChassisNo) }));
+        }
+        continue;
+      }
       if (type === 'device.registered') {
         await ddb.send(
           new PutCommand({

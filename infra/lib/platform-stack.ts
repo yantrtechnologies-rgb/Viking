@@ -60,9 +60,10 @@ import {
 } from 'aws-cdk-lib/aws-rds';
 import { ARecord, AaaaRecord, HostedZone, RecordTarget } from 'aws-cdk-lib/aws-route53';
 import { ApiGatewayv2DomainProperties, CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
-import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
+import { BlockPublicAccess, Bucket, BucketEncryption, HttpMethods, StorageClass } from 'aws-cdk-lib/aws-s3';
 import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
 import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
+import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Trigger } from 'aws-cdk-lib/triggers';
 import { CustomResource } from 'aws-cdk-lib';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
@@ -273,6 +274,31 @@ export class PlatformStack extends Stack {
     });
     db.grantConnect(apiFn, APP_DB_USER);
     outboxTable.grantWriteData(apiFn);
+
+    // Evidence: loading / delivery photos, signatures, documents. Versioned, private,
+    // reached only through short-lived signed links; older files move to cheaper storage.
+    const evidenceBucket = new Bucket(this, 'EvidenceBucket', {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      encryption: BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      versioned: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+      cors: [
+        {
+          allowedMethods: [HttpMethods.PUT, HttpMethods.GET],
+          allowedOrigins: [`https://${props.domainName}`, 'http://localhost:5173'],
+          allowedHeaders: ['content-type', 'content-length'],
+          maxAge: 3600,
+        },
+      ],
+      lifecycleRules: [
+        { transitions: [{ storageClass: StorageClass.INFREQUENT_ACCESS, transitionAfter: Duration.days(90) }] },
+        { noncurrentVersionExpiration: Duration.days(365) },
+      ],
+    });
+    evidenceBucket.grantPut(apiFn);
+    evidenceBucket.grantRead(apiFn);
+    apiFn.addEnvironment('EVIDENCE_BUCKET', evidenceBucket.bucketName);
     trackingTable.grantReadData(apiFn);
     telemetryTable.grantReadData(apiFn);
 
@@ -361,7 +387,11 @@ export class PlatformStack extends Stack {
         bisectBatchOnError: true,
         reportBatchItemFailures: true,
         onFailure: new SqsDlq(trackingDlq),
-        filters: [FilterCriteria.filter({ dynamodb: { NewImage: { type: { S: FilterRule.beginsWith('device.') } } } })],
+        filters: [
+          FilterCriteria.filter({ dynamodb: { NewImage: { type: { S: FilterRule.beginsWith('device.') } } } }),
+          FilterCriteria.filter({ dynamodb: { NewImage: { type: { S: FilterRule.beginsWith('integration.') } } } }),
+          FilterCriteria.filter({ dynamodb: { NewImage: { type: { S: ['vehicle.indexed'] } } } }),
+        ],
       }),
     );
 
@@ -373,6 +403,47 @@ export class PlatformStack extends Stack {
     });
     trackingTable.grantReadWriteData(gpsIngestFn);
     telemetryTable.grantWriteData(gpsIngestFn);
+
+    // Key pair that seals provider API keys: the API encrypts with the public half (no
+    // AWS call from inside the VPC); only the poller can read the private half.
+    const sealSecret = new Secret(this, 'IntegrationSealKey', {
+      description: 'Viking: private key that opens GPS provider API keys',
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const sealFn = new NodejsFunction(this, 'SealKeyPairFunction', {
+      entry: join(repoRoot, 'infra/lambda/seal-keypair.ts'),
+      handler: 'handler',
+      runtime: Runtime.NODEJS_24_X,
+      architecture: Architecture.ARM_64,
+      timeout: Duration.minutes(1),
+      projectRoot: repoRoot,
+      depsLockFilePath: join(repoRoot, 'package-lock.json'),
+      logGroup: new LogGroup(this, 'SealKeyPairLogs', { retention: RetentionDays.TWO_WEEKS, removalPolicy: RemovalPolicy.DESTROY }),
+      bundling: { format: OutputFormat.ESM, target: 'node24', minify: true, externalModules: [],
+        banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" },
+    });
+    sealSecret.grantRead(sealFn);
+    sealSecret.grantWrite(sealFn);
+    const sealKeyPair = new CustomResource(this, 'SealKeyPair', {
+      serviceToken: new Provider(this, 'SealKeyPairProvider', { onEventHandler: sealFn }).serviceToken,
+      properties: { SecretArn: sealSecret.secretArn },
+    });
+    apiFn.addEnvironment('SEAL_PUBLIC_KEY', sealKeyPair.getAttString('PublicKey'));
+
+    // Poller for provider APIs (Tata Fleet Edge, GPS vendor platforms), every minute.
+    const pollerFn = fn('GpsPollerFunction', 'gpsPoller.ts', {
+      memorySize: 512,
+      timeout: Duration.seconds(55),
+      environment: {
+        TRACKING_TABLE: trackingTable.tableName,
+        TELEMETRY_TABLE: telemetryTable.tableName,
+        SEAL_SECRET_ARN: sealSecret.secretArn,
+      },
+    });
+    trackingTable.grantReadWriteData(pollerFn);
+    telemetryTable.grantWriteData(pollerFn);
+    sealSecret.grantRead(pollerFn);
+    new Rule(this, 'GpsPollSchedule', { schedule: Schedule.rate(Duration.minutes(1)), targets: [new LambdaFunction(pollerFn)] });
 
     // ---------------------------------------------------------------- HTTP API
     const apiCertificate = new Certificate(this, 'ApiCertificate', {
@@ -412,6 +483,7 @@ export class PlatformStack extends Stack {
     httpApi.addRoutes({ path: '/gps/osmand', methods: [HttpMethod.GET, HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
     httpApi.addRoutes({ path: '/gps/traccar', methods: [HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
     httpApi.addRoutes({ path: '/gps/devices/{deviceId}/points', methods: [HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
+    httpApi.addRoutes({ path: '/gps/hooks/{integrationId}', methods: [HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
 
     // ---------------------------------------------------------------- live positions (WebSocket)
     const wsAuthFn = fn('WsAuthorizerFunction', 'wsAuthorizer.ts', {
@@ -529,8 +601,8 @@ export class PlatformStack extends Stack {
           override: true,
           contentSecurityPolicy: [
             "default-src 'self'",
-            `connect-src 'self' https://${apiDomain} https://cognito-idp.${this.region}.amazonaws.com ${wsApi.apiEndpoint} https://maps.geo.${this.region}.amazonaws.com`,
-            `img-src 'self' data: blob: https://maps.geo.${this.region}.amazonaws.com`,
+            `connect-src 'self' https://${apiDomain} https://cognito-idp.${this.region}.amazonaws.com ${wsApi.apiEndpoint} https://maps.geo.${this.region}.amazonaws.com https://${evidenceBucket.bucketRegionalDomainName}`,
+            `img-src 'self' data: blob: https://maps.geo.${this.region}.amazonaws.com https://${evidenceBucket.bucketRegionalDomainName}`,
             "worker-src blob:",
             "child-src blob:",
             "style-src 'self'",

@@ -71,7 +71,16 @@ Fleet owners' trucks carry dedicated GPS hardware. Register each tracker on its 
 
 Each fix is stored for 90 days (DynamoDB, deduplicated on device time), the truck's latest position updates only when a newer fix arrives, and screens on the live map receive changes over a WebSocket within about a second. Positions older than 2 minutes show as delayed, older than 15 minutes as last known; fixes rougher than 200 m are flagged. Fixes from the future, older than 7 days, or at 0,0 are rejected.
 
-MQTT trackers through AWS IoT Core can be added once the device model is known.
+### GPS connections (provider clouds)
+
+Under **GPS connections** a company (or a fleet owner, for their own trucks) can connect any telematics source that is not a directly registered tracker:
+
+- **Provider API, polled every minute**: truck makers' telematics such as Tata Motors Fleet Edge (request API access for your fleet from Tata), or a GPS vendor platform's live-location API. The API key is sealed with a public key inside the private network; only the poller, outside it, can open it.
+- **Provider webhook**: the provider (or an AIS-140 gateway) posts each position to `https://api.viking.xolnet.in/gps/hooks/<connection id>?token=<token>`.
+
+Each connection has a field mapping (where the truck identifier, latitude, longitude, time, speed and heading are in the provider's JSON), checked against a pasted sample before going live. Trucks are matched by registration number, chassis number or device id.
+
+MQTT trackers through AWS IoT Core can be added once a device model needs it.
 
 ## Architecture rules (enforced by the code and templates)
 

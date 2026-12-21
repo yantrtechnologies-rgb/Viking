@@ -171,6 +171,23 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
   const q = params(event);
   const token = event.headers?.['x-device-token'] ?? q.token;
 
+  // Provider webhooks: /gps/hooks/{integrationId}?token=...
+  const hook = path.match(/^\/gps\/hooks\/([0-9a-f-]{36})$/);
+  if (hook) {
+    const { loadIntegration, ingestPayload, recordHealth } = await import('./integrationIngest.js');
+    const integration = await loadIntegration(hook[1]!);
+    const hookToken = event.headers?.['x-viking-token'] ?? q.token;
+    if (!integration || integration.kind !== 'PUSH_WEBHOOK' || !integration.tokenHash || !tokenMatches(hookToken, integration.tokenHash)) {
+      return json(401, { error: 'UNAUTHENTICATED', message: 'Unknown connection or wrong token' });
+    }
+    if (integration.status !== 'ACTIVE') return json(409, { error: 'PAUSED', message: 'This connection is paused in Viking' });
+    const payload = body(event);
+    if (payload === undefined) return json(400, { error: 'VALIDATION', message: 'Body must be JSON' });
+    const outcome = await ingestPayload(integration, payload);
+    await recordHealth(integration.id, { ok: true, ...outcome });
+    return json(200, { ok: true, ...outcome });
+  }
+
   let deviceId: string | undefined;
   let rawPoints: unknown[];
   if (path === '/gps/osmand') {

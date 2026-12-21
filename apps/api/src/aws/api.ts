@@ -6,7 +6,13 @@ import { createApp } from '../app.js';
 import { claimsFromApiGateway } from './claims.js';
 import { appDatabase } from './db.js';
 import { dynamoOutbox } from './outbox.js';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { integrationKeys } from '@viking/domain';
 import { dynamoTrackingStore } from './trackingStore.js';
+import { s3EvidenceStore } from './evidenceStore.js';
+
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 const log = (msg: string, data?: unknown) => console.error(JSON.stringify({ level: 'error', msg, data }));
 
@@ -15,6 +21,13 @@ const app = createApp(
     db: appDatabase(),
     outbox: dynamoOutbox(process.env.OUTBOX_TABLE as string),
     tracking: dynamoTrackingStore(process.env.TRACKING_TABLE as string, process.env.TELEMETRY_TABLE as string),
+    sealKey: process.env.SEAL_PUBLIC_KEY,
+    evidence: s3EvidenceStore(process.env.EVIDENCE_BUCKET as string),
+    integrationHealth: async (id) => {
+      const res = await ddb.send(new GetCommand({ TableName: process.env.TRACKING_TABLE, Key: integrationKeys.integration(id) }));
+      const i = res.Item;
+      return i ? { lastRunAt: i.lastRunAt, lastOk: i.lastOk, lastError: i.lastError, lastStored: i.lastStored, lastReceived: i.lastReceived, lastUnmatched: i.lastUnmatched } : null;
+    },
     getClaims: (c) => {
       const event = (c as Context<{ Bindings: { event: APIGatewayProxyEventV2WithJWTAuthorizer } }>).env?.event;
       return claimsFromApiGateway(event?.requestContext?.authorizer?.jwt?.claims as Record<string, unknown>);
