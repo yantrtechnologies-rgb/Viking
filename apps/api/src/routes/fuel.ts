@@ -300,6 +300,7 @@ fuelRoutes.post('/expenses/:id/decision', async (c) => {
 fuelRoutes.get('/trips/:id/costs', async (c) => {
   const p = c.get('principal');
   need(p, 'expense:read');
+  if (p.fleetOwnerId) throw new AppError('FORBIDDEN', 'Trip margins are not shared with fleet owners');
   const tripId = idParam(c);
   const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     const [t] = await tx.select().from(schema.trip).where(eq(schema.trip.id, tripId));

@@ -15,6 +15,7 @@ import { FleetOwnerDetail, FleetOwners } from './pages/FleetOwners';
 import { LiveMap } from './pages/LiveMap';
 import { Discrepancies } from './pages/Cargo';
 import { Connections } from './pages/Connections';
+import { FuelAndExpenses } from './pages/Fuel';
 import { Login } from './pages/Login';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
@@ -39,6 +40,7 @@ const companyRouter = createBrowserRouter([
       { path: '/map', element: <LiveMap /> },
       { path: '/connections', element: <Connections /> },
       { path: '/discrepancies', element: <Discrepancies /> },
+      { path: '/costs', element: <FuelAndExpenses /> },
       { path: '/trips', element: <Trips /> },
       { path: '/trips/:id', element: <TripDetailPage /> },
       { path: '/vehicles', element: <Vehicles /> },
@@ -64,6 +66,7 @@ const vendorRouter = createBrowserRouter([
       { path: '/trips/:id', element: <TripDetailPage /> },
       { path: '/vehicles', element: <Vehicles /> },
       { path: '/vehicles/:id', element: <VehicleDetail /> },
+      { path: '/costs', element: <FuelAndExpenses /> },
       { path: '/fleet-owners', element: <FleetOwners /> },
       { path: '/fleet-owners/:id', element: <FleetOwnerDetail /> },
       { path: '*', element: <Navigate to="/vehicles" replace /> },

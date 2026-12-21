@@ -129,6 +129,7 @@ describe('expenses and trip profit', () => {
     const list = await ok(h.call('GET', '/v1/fuel', vendor()));
     expect(list.items.every((e: { vehicleId: string }) => e.vehicleId === truck)).toBe(true);
     expect(list.items.length).toBeGreaterThan(0);
+    expect((await h.call('GET', `/v1/trips/${tripId}/costs`, vendor())).status).toBe(403);
     expect((await h.call('POST', '/v1/fuel', vendor(), { idempotencyKey: key(), vehicleId: truck, litres: 10, pricePerLitre: 90, amount: 900, filledAt: hoursAgo(1) })).status).toBe(403);
   });
 

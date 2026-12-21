@@ -1,6 +1,7 @@
 import {
   Building2,
   ClipboardList,
+  Fuel,
   Gauge,
   LogOut,
   ShieldCheck,
@@ -34,6 +35,7 @@ const companyNav: NavItem[] = [
   { to: '/connections', label: 'GPS connections', icon: Satellite, permission: 'integration:write' },
   { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
   { to: '/discrepancies', label: 'Discrepancies', icon: PackageX, permission: 'pod:verify' },
+  { to: '/costs', label: 'Fuel and expenses', icon: Fuel, anyOf: ['expense:read', 'expense:write'] },
   { to: '/vehicles', label: 'Vehicles', icon: Truck, permission: 'vehicle:read' },
   { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },
   { to: '/customers', label: 'Customers', icon: Building2, permission: 'customer:read' },
