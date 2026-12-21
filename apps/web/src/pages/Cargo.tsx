@@ -9,8 +9,17 @@ import { useSave } from '../lib/form';
 import { useSession } from '../lib/session';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td } from '../components/ui';
 
+interface Stop {
+  id: string;
+  seq: number;
+  kind: string;
+  name: string;
+}
+
 interface Item {
   id: string;
+  pickupStopId: string | null;
+  stopId: string | null;
   description: string;
   hsnCode: string | null;
   uom: string;
@@ -122,7 +131,7 @@ function PhotoPicker({ tripId, value, onChange }: { tripId: string; value: strin
   );
 }
 
-export function TripCargo({ tripId, status }: { tripId: string; status: string }) {
+export function TripCargo({ tripId, status, stops }: { tripId: string; status: string; stops: Stop[] }) {
   const { can, me } = useSession();
   const cargo = useQuery({ queryKey: ['cargo', tripId], queryFn: () => api<Cargo>(`/v1/trips/${tripId}/cargo`) });
   const [sheet, setSheet] = useState<'items' | 'load' | 'unload' | null>(null);
@@ -134,6 +143,8 @@ export function TripCargo({ tripId, status }: { tripId: string; status: string }
   const canRecord = can('cargo:write') && !vendor;
   const loadedQty = (itemId: string) =>
     c.events.filter((e) => e.kind === 'LOADING').flatMap((e) => e.lines).filter((l) => l.tripItemId === itemId).reduce((s, l) => s + l.qtyGood + l.qtyDamaged, 0);
+  const deliveredQty = (itemId: string) =>
+    c.events.filter((e) => e.kind === 'UNLOADING').flatMap((e) => e.lines).filter((l) => l.tripItemId === itemId).reduce((s, l) => s + l.qtyGood + l.qtyDamaged + l.qtyRejected, 0);
 
   return (
     <section className="flex flex-col gap-4">
@@ -145,8 +156,12 @@ export function TripCargo({ tripId, status }: { tripId: string; status: string }
               Add goods
             </Button>
           ) : null}
-          {canRecord && c.items.length && ['TRUCK_ARRIVED', 'LOADING', 'LOADED'].includes(status) ? <Button onClick={() => setSheet('load')}>Record loading</Button> : null}
-          {canRecord && ['ARRIVED', 'UNLOADING', 'UNLOADED'].includes(status) && c.events.some((e) => e.kind === 'LOADING') ? (
+          {canRecord && c.items.length && ['TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'UNLOADING'].includes(status) ? (
+            <Button variant={['IN_TRANSIT', 'ARRIVED', 'UNLOADING'].includes(status) ? 'secondary' : 'primary'} onClick={() => setSheet('load')}>
+              Record loading
+            </Button>
+          ) : null}
+          {canRecord && ['IN_TRANSIT', 'ARRIVED', 'UNLOADING', 'UNLOADED'].includes(status) && c.events.some((e) => e.kind === 'LOADING') ? (
             <Button onClick={() => setSheet('unload')}>Record delivery</Button>
           ) : null}
         </div>
@@ -154,14 +169,15 @@ export function TripCargo({ tripId, status }: { tripId: string; status: string }
       {!c.items.length ? (
         <Empty title="No goods recorded">Add what this truck carries, so loading and delivery can be checked against it.</Empty>
       ) : (
-        <Table head={['Goods', 'HSN', 'Booked', 'Loaded', 'Declared value']}>
+        <Table head={['Goods', 'From', 'To', 'Booked', 'Loaded', 'Declared value']}>
           {c.items.map((i) => (
             <tr key={i.id}>
               <Td>
                 {i.description}
                 {i.fragile || i.hazardous ? <span className="ml-2 text-[13px] text-[#8a5a00]">{[i.fragile && 'fragile', i.hazardous && 'hazardous'].filter(Boolean).join(', ')}</span> : null}
               </Td>
-              <Td className="tabular-nums">{i.hsnCode}</Td>
+              <Td className="text-[14px]">{stops.find((s) => s.id === i.pickupStopId)?.name ?? <span className="text-muted">Any pickup</span>}</Td>
+              <Td className="text-[14px]">{stops.find((s) => s.id === i.stopId)?.name ?? <span className="text-muted">Any drop</span>}</Td>
               <Td className="tabular-nums">
                 {formatNumber(i.quantity)} {i.uom.toLowerCase()}
               </Td>
@@ -178,6 +194,7 @@ export function TripCargo({ tripId, status }: { tripId: string; status: string }
             <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-[15px]">
               <span>
                 {e.kind === 'LOADING' ? 'Loaded, confirmed by the driver' : `Delivered to ${e.recipientName}`}
+                {(e as CargoEvent & { stopId?: string | null }).stopId ? <span className="text-muted"> at {stops.find((s) => s.id === (e as CargoEvent & { stopId?: string | null }).stopId)?.name}</span> : null}
                 {e.evidenceIds.length ? <span className="text-muted">, {e.evidenceIds.length} photo{e.evidenceIds.length === 1 ? '' : 's'}</span> : null}
               </span>
               <span className="text-[14px] tabular-nums text-muted">{formatDateTime(e.recordedAt)}</span>
@@ -237,14 +254,28 @@ export function TripCargo({ tripId, status }: { tripId: string; status: string }
       ))}
       <ErrorNote error={pod.error} />
 
-      {sheet === 'items' ? <AddGoods tripId={tripId} onClose={() => setSheet(null)} /> : null}
-      {sheet === 'load' || sheet === 'unload' ? <RecordCargo tripId={tripId} kind={sheet} items={c.items} loadedQty={loadedQty} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'items' ? <AddGoods tripId={tripId} stops={stops} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'load' || sheet === 'unload' ? (
+        <RecordCargo tripId={tripId} kind={sheet} items={c.items} stops={stops} loadedQty={loadedQty} deliveredQty={deliveredQty} onClose={() => setSheet(null)} />
+      ) : null}
     </section>
   );
 }
 
-function AddGoods({ tripId, onClose }: { tripId: string; onClose: () => void }) {
-  const [rows, setRows] = useState([{ description: '', hsnCode: '', uom: 'NOS', quantity: '', declaredValue: '', fragile: false }]);
+function AddGoods({ tripId, stops, onClose }: { tripId: string; stops: Stop[]; onClose: () => void }) {
+  const pickups = stops.filter((s) => s.kind !== 'DELIVERY');
+  const drops = stops.filter((s) => s.kind !== 'PICKUP');
+  const blank = () => ({
+    description: '',
+    hsnCode: '',
+    uom: 'NOS',
+    quantity: '',
+    declaredValue: '',
+    fragile: false,
+    pickupStopId: pickups.length === 1 ? pickups[0]!.id : '',
+    stopId: drops.length === 1 ? drops[0]!.id : '',
+  });
+  const [rows, setRows] = useState([blank()]);
   const save = useSave<object>('POST', `/v1/trips/${tripId}/items`, [['cargo', tripId]], onClose);
   const set = (i: number, patch: Partial<(typeof rows)[number]>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const submit = () =>
@@ -256,6 +287,8 @@ function AddGoods({ tripId, onClose }: { tripId: string; onClose: () => void }) 
         fragile: r.fragile,
         ...(r.hsnCode ? { hsnCode: r.hsnCode } : {}),
         ...(r.declaredValue ? { declaredValue: Number(r.declaredValue) } : {}),
+        ...(r.pickupStopId ? { pickupStopId: r.pickupStopId } : {}),
+        ...(r.stopId ? { stopId: r.stopId } : {}),
       })),
     });
   return (
@@ -269,13 +302,31 @@ function AddGoods({ tripId, onClose }: { tripId: string; onClose: () => void }) 
               <Field label="Unit">{(id) => <Input id={id} value={r.uom} onChange={(e) => set(i, { uom: e.target.value.toUpperCase() })} />}</Field>
               <Field label="HSN" error={save.errors[`items.${i}.hsnCode`]}>{(id) => <Input id={id} inputMode="numeric" value={r.hsnCode} onChange={(e) => set(i, { hsnCode: e.target.value })} />}</Field>
             </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Picked up at">
+                {(id) => (
+                  <Select id={id} value={r.pickupStopId} onChange={(e) => set(i, { pickupStopId: e.target.value })}>
+                    <option value="">Any pickup</option>
+                    {pickups.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Delivered at" hint="Leave as any drop if it is split across drops.">
+                {(id, d) => (
+                  <Select id={id} aria-describedby={d} value={r.stopId} onChange={(e) => set(i, { stopId: e.target.value })}>
+                    <option value="">Any drop</option>
+                    {drops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </Select>
+                )}
+              </Field>
+            </div>
             <Field label="Declared value (₹)">{(id) => <Input id={id} type="number" min={0} value={r.declaredValue} onChange={(e) => set(i, { declaredValue: e.target.value })} />}</Field>
             <label className="flex items-center gap-2 text-[15px]">
               <input type="checkbox" className="accent-[#1e5b3f]" checked={r.fragile} onChange={(e) => set(i, { fragile: e.target.checked })} /> Fragile
             </label>
           </fieldset>
         ))}
-        <Button type="button" variant="ghost" className="self-start" onClick={() => setRows((r) => [...r, { description: '', hsnCode: '', uom: 'NOS', quantity: '', declaredValue: '', fragile: false }])}>
+        <Button type="button" variant="ghost" className="self-start" onClick={() => setRows((r) => [...r, blank()])}>
           Add another line
         </Button>
         <ErrorNote error={save.error} />
@@ -284,12 +335,38 @@ function AddGoods({ tripId, onClose }: { tripId: string; onClose: () => void }) 
   );
 }
 
-function RecordCargo({ tripId, kind, items, loadedQty, onClose }: { tripId: string; kind: 'load' | 'unload'; items: Item[]; loadedQty: (id: string) => number; onClose: () => void }) {
+function RecordCargo({
+  tripId,
+  kind,
+  items,
+  stops,
+  loadedQty,
+  deliveredQty,
+  onClose,
+}: {
+  tripId: string;
+  kind: 'load' | 'unload';
+  items: Item[];
+  stops: Stop[];
+  loadedQty: (id: string) => number;
+  deliveredQty: (id: string) => number;
+  onClose: () => void;
+}) {
   const loading = kind === 'load';
   const [key] = useState(() => crypto.randomUUID());
+  const candidates = stops.filter((s) => (loading ? s.kind !== 'DELIVERY' : s.kind !== 'PICKUP'));
+  const [stopId, setStopId] = useState(candidates.length === 1 ? candidates[0]!.id : '');
+  // Goods that belong at this stop (or have no fixed stop) and still have something to load / deliver.
+  const here = items.filter((i) => {
+    const fixed = loading ? i.pickupStopId : i.stopId;
+    if (stopId && fixed && fixed !== stopId) return false;
+    return loading ? loadedQty(i.id) < i.quantity : loadedQty(i.id) > 0 && deliveredQty(i.id) < loadedQty(i.id);
+  });
+  const remaining = (i: Item) => (loading ? i.quantity - loadedQty(i.id) : loadedQty(i.id) - deliveredQty(i.id));
   const [lines, setLines] = useState(() =>
-    Object.fromEntries(items.map((i) => [i.id, { good: String(loading ? i.quantity : loadedQty(i.id)), damaged: '0', rejected: '0', note: '' }])),
+    Object.fromEntries(items.map((i) => [i.id, { good: String(Math.max(0, loading ? i.quantity - loadedQty(i.id) : loadedQty(i.id) - deliveredQty(i.id))), damaged: '0', rejected: '0', note: '' }])),
   );
+  const [included, setIncluded] = useState<Record<string, boolean>>(() => Object.fromEntries(items.map((i) => [i.id, true])));
   const [photos, setPhotos] = useState<string[]>([]);
   const [recipient, setRecipient] = useState('');
   const [ack, setAck] = useState(false);
@@ -299,9 +376,10 @@ function RecordCargo({ tripId, kind, items, loadedQty, onClose }: { tripId: stri
     save.mutate({
       idempotencyKey: key,
       evidenceIds: photos,
+      ...(stopId ? { stopId } : {}),
       ...where,
       ...(loading ? { driverAcknowledged: ack || undefined } : { recipientName: recipient }),
-      lines: items.map((i) => ({
+      lines: here.filter((i) => included[i.id]).map((i) => ({
         tripItemId: i.id,
         qtyGood: Number(lines[i.id]!.good || 0),
         qtyDamaged: Number(lines[i.id]!.damaged || 0),
@@ -319,7 +397,7 @@ function RecordCargo({ tripId, kind, items, loadedQty, onClose }: { tripId: stri
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button busy={save.isPending} onClick={submit} disabled={loading ? !ack : !recipient.trim()}>
+          <Button busy={save.isPending} onClick={submit} disabled={(candidates.length > 1 && !stopId) || !here.some((i) => included[i.id]) || (loading ? !ack : !recipient.trim())}>
             {loading ? 'Save loading' : 'Save delivery'}
           </Button>
         </>
@@ -331,10 +409,22 @@ function RecordCargo({ tripId, kind, items, loadedQty, onClose }: { tripId: stri
             ? 'Enter what actually went on the truck. Take photos of the load.'
             : 'Enter what the receiver accepted in good condition, what was damaged and what they refused. Anything missing is worked out automatically and opens a case.'}
         </p>
-        {items.map((i) => (
+        {candidates.length > 1 ? (
+          <Field label={loading ? 'Pickup stop' : 'Delivery stop'}>
+            {(id) => (
+              <Select id={id} value={stopId} onChange={(e) => setStopId(e.target.value)}>
+                <option value="">Choose the stop</option>
+                {candidates.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </Select>
+            )}
+          </Field>
+        ) : null}
+        {!here.length ? <p className="text-[15px] text-muted">Nothing left to {loading ? 'load' : 'deliver'} at this stop.</p> : null}
+        {here.map((i) => (
           <fieldset key={i.id} className="flex flex-col gap-2 border-l-[3px] border-rule pl-3">
-            <legend className="text-[15px] font-medium">
-              {i.description} <span className="font-normal text-muted">({loading ? `booked ${formatNumber(i.quantity)}` : `loaded ${formatNumber(loadedQty(i.id))}`} {i.uom.toLowerCase()})</span>
+            <legend className="flex items-center gap-2 text-[15px] font-medium">
+              <input type="checkbox" className="accent-[#1e5b3f]" checked={included[i.id]} onChange={(e) => setIncluded((x) => ({ ...x, [i.id]: e.target.checked }))} aria-label={`Include ${i.description}`} />
+              {i.description} <span className="font-normal text-muted">({formatNumber(remaining(i))} {i.uom.toLowerCase()} {loading ? 'still to load' : 'on the truck'})</span>
             </legend>
             <div className={loading ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
               <Field label="Good">{(id) => <Input id={id} type="number" min={0} step="any" value={lines[i.id]!.good} onChange={(e) => set(i.id, { good: e.target.value })} />}</Field>

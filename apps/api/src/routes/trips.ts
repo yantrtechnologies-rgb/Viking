@@ -16,6 +16,7 @@ import {
 import type { AppEnv, Principal } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { requireOperator, requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { finalizeCargo } from './cargo.js';
 
 export const tripRoutes = new Hono<AppEnv>();
 
@@ -300,6 +301,7 @@ tripRoutes.post('/:id/status', async (c) => {
       })
       .where(eq(schema.trip.id, id))
       .returning();
+    if (input.status === 'UNLOADED') await finalizeCargo(tx, tenantId, id);
     const vehicleStatus = VEHICLE_STATUS_FOR_TRIP[input.status];
     if (vehicleStatus && trip.vehicleId) {
       await tx.update(schema.vehicle).set({ status: vehicleStatus, updatedAt: now }).where(eq(schema.vehicle.id, trip.vehicleId));

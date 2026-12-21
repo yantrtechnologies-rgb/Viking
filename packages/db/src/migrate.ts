@@ -14,8 +14,13 @@ export interface SqlExecutor {
 export interface Migration {
   name: string;
   sql: string;
+  /** SHA-256 of the file with line endings normalised to \n, so a Windows checkout and a Linux checkout agree. */
   checksum: string;
+  /** Checksum of the same text with \r\n line endings, as recorded by older runners on Windows. */
+  legacyChecksum: string;
 }
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export function defaultMigrationsDir(): string {
   return process.env.MIGRATIONS_DIR ?? fileURLToPath(new URL('../migrations', import.meta.url));
@@ -25,8 +30,8 @@ export async function loadMigrations(dir = defaultMigrationsDir()): Promise<Migr
   const files = (await readdir(dir)).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort();
   return Promise.all(
     files.map(async (name) => {
-      const sql = await readFile(join(dir, name), 'utf8');
-      return { name, sql, checksum: createHash('sha256').update(sql).digest('hex') };
+      const sql = (await readFile(join(dir, name), 'utf8')).replace(/\r\n/g, '\n');
+      return { name, sql, checksum: sha256(sql), legacyChecksum: sha256(sql.replace(/\n/g, '\r\n')) };
     }),
   );
 }
@@ -53,6 +58,11 @@ export async function migrate(db: SqlExecutor, migrations: Migration[]): Promise
     for (const m of migrations) {
       const previous = applied.get(m.name);
       if (previous !== undefined) {
+        if (previous === m.legacyChecksum) {
+          // Same content, recorded with Windows line endings: re-stamp with the normalised checksum.
+          await db.query('update schema_migration set checksum = $1 where name = $2', [m.checksum, m.name]);
+          continue;
+        }
         if (previous !== m.checksum) {
           throw new Error(`Migration ${m.name} was modified after it was applied; add a new migration instead.`);
         }

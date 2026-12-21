@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 export const tripItemSchema = z.object({
   description: z.string().trim().min(2).max(200),
+  /** Where the item is picked up and where it is delivered; one loading can feed many drops and vice versa. */
+  pickupStopId: z.uuid().optional(),
   stopId: z.uuid().optional(),
   sku: z.string().trim().max(60).optional(),
   hsnCode: z.string().trim().regex(/^[0-9]{4,8}$/, 'HSN codes have 4 to 8 digits').optional(),
@@ -77,6 +79,44 @@ export const podDecisionSchema = z.object({
 });
 
 export type Discrepancy = { kind: 'SHORTAGE' | 'EXCESS' | 'DAMAGE' | 'REJECTION'; quantity: number };
+
+export interface Handover {
+  good: number;
+  damaged: number;
+  rejected: number;
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * Reconciles one item across every loading and delivery of a trip, so an item can be
+ * loaded at several pickups and delivered in parts at several drops.
+ *
+ * - Damage and refusals are facts of this delivery and are reported straight away.
+ * - Excess is reported as soon as more has been handed over in total than was loaded.
+ * - Shortage is only known once the item's deliveries are complete (its own delivery
+ *   stop, or the trip's last unloading), then whatever is unaccounted for is short.
+ * Quantities already reported in earlier cases are not reported again.
+ */
+export function reconcileItem(input: {
+  loaded: number;
+  deliveredSoFar: Handover[]; // all deliveries of this item including the current one
+  current?: Handover; // the delivery being recorded now, if any
+  deliveryComplete: boolean;
+  alreadyReported: { SHORTAGE: number; EXCESS: number };
+}): Discrepancy[] {
+  const out: Discrepancy[] = [];
+  if (input.current?.damaged) out.push({ kind: 'DAMAGE', quantity: round3(input.current.damaged) });
+  if (input.current?.rejected) out.push({ kind: 'REJECTION', quantity: round3(input.current.rejected) });
+  const accounted = input.deliveredSoFar.reduce((s, d) => s + d.good + d.damaged + d.rejected, 0);
+  const excess = round3(Math.max(0, accounted - input.loaded) - input.alreadyReported.EXCESS);
+  if (excess > 0) out.push({ kind: 'EXCESS', quantity: excess });
+  if (input.deliveryComplete) {
+    const shortage = round3(Math.max(0, input.loaded - accounted) - input.alreadyReported.SHORTAGE);
+    if (shortage > 0) out.push({ kind: 'SHORTAGE', quantity: shortage });
+  }
+  return out;
+}
 
 /**
  * Compares what was loaded with what was handed over for one item. Damaged and rejected

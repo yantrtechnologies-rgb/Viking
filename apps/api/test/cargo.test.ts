@@ -9,6 +9,8 @@ let tripId: string;
 let cementId: string;
 let drumsId: string;
 let ownerId: string;
+let pickupStop: string;
+let dropStop: string;
 const admin = () => user('c-admin', 'ops@mahanadi.test', tenant);
 const driver = () => user('c-driver', 'driver@mahanadi.test', tenant);
 const vendor = () => user('c-vendor', 'owner@sahoo.test', tenant);
@@ -44,6 +46,9 @@ beforeAll(async () => {
     201,
   );
   tripId = trip.id;
+  const stops = (await ok(h.call('GET', `/v1/trips/${tripId}`, admin()))).stops as Array<{ id: string; kind: string }>;
+  pickupStop = stops.find((s) => s.kind === 'PICKUP')!.id;
+  dropStop = stops.find((s) => s.kind === 'DELIVERY')!.id;
   await ok(h.call('POST', `/v1/trips/${tripId}/assign`, admin(), { vehicleId, driverUserId: driverId, version: trip.version }));
 });
 
@@ -52,8 +57,8 @@ describe('goods on a trip', () => {
     const res = await ok(
       h.call('POST', `/v1/trips/${tripId}/items`, admin(), {
         items: [
-          { description: 'Cement, 50 kg bags', hsnCode: '2523', uom: 'BAG', quantity: 100, declaredValue: 40000, weightKg: 5000 },
-          { description: 'Lubricant drums', hsnCode: '2710', uom: 'DRUM', quantity: 10, fragile: true, declaredValue: 25000 },
+          { description: 'Cement, 50 kg bags', hsnCode: '2523', uom: 'BAG', quantity: 100, declaredValue: 40000, weightKg: 5000, pickupStopId: pickupStop, stopId: dropStop },
+          { description: 'Lubricant drums', hsnCode: '2710', uom: 'DRUM', quantity: 10, fragile: true, declaredValue: 25000, pickupStopId: pickupStop, stopId: dropStop },
         ],
       }),
       201,
@@ -113,6 +118,7 @@ describe('unloading, discrepancies and proof of delivery', () => {
     const res = await ok(
       h.call('POST', `/v1/trips/${tripId}/unloading`, driver(), {
         idempotencyKey: 'unload-OD09C4444-0001',
+        stopId: dropStop,
         recipientName: 'Depot store keeper',
         evidenceIds: [await photo()],
         lines: [

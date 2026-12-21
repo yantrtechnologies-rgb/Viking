@@ -10,7 +10,8 @@ import {
   evidenceRequestSchema,
   loadingSchema,
   podDecisionSchema,
-  reconcile,
+  reconcileItem,
+  type Handover,
   tripItemSchema,
   unloadingSchema,
 } from '@viking/domain';
@@ -53,6 +54,77 @@ async function existingEvent(tx: Tx, key: string) {
   return e;
 }
 
+/** Per item: total loaded, every delivery so far, and shortage / excess already reported. */
+async function itemLedger(tx: Tx, tripId: string) {
+  const lines = await tx
+    .select({ line: schema.cargoEventLine, kind: schema.cargoEvent.kind, eventId: schema.cargoEvent.id, at: schema.cargoEvent.recordedAt })
+    .from(schema.cargoEventLine)
+    .innerJoin(schema.cargoEvent, and(eq(schema.cargoEvent.id, schema.cargoEventLine.eventId), eq(schema.cargoEvent.tenantId, schema.cargoEventLine.tenantId)))
+    .where(eq(schema.cargoEvent.tripId, tripId));
+  const cases = await tx
+    .select({ itemId: schema.discrepancyCase.tripItemId, kind: schema.discrepancyCase.kind, qty: schema.discrepancyCase.quantity })
+    .from(schema.discrepancyCase)
+    .where(eq(schema.discrepancyCase.tripId, tripId));
+  return (itemId: string) => {
+    const mine = lines.filter((l) => l.line.tripItemId === itemId);
+    const loads = mine.filter((l) => l.kind === 'LOADING');
+    const drops = mine.filter((l) => l.kind === 'UNLOADING');
+    const reported = (k: string) => cases.filter((c) => c.itemId === itemId && c.kind === k).reduce((s, c) => s + c.qty, 0);
+    return {
+      loaded: loads.reduce((s, l) => s + l.line.qtyGood + l.line.qtyDamaged, 0),
+      hasLoading: loads.length > 0,
+      deliveries: drops.map((d): Handover => ({ good: d.line.qtyGood, damaged: d.line.qtyDamaged, rejected: d.line.qtyRejected })),
+      lastEventId: [...drops, ...loads].sort((a, b) => +b.at - +a.at)[0]?.eventId ?? null,
+      alreadyReported: { SHORTAGE: reported('SHORTAGE'), EXCESS: reported('EXCESS') },
+    };
+  };
+}
+
+async function openCases(tx: Tx, tenantId: string, tripId: string, item: { id: string; quantity: number; declaredValue: number | null }, eventId: string, found: Array<{ kind: string; quantity: number }>) {
+  const unitValue = item.declaredValue ? item.declaredValue / item.quantity : null;
+  const created = [];
+  for (const d of found) {
+    const [cs] = await tx
+      .insert(schema.discrepancyCase)
+      .values({ tenantId, tripId, tripItemId: item.id, eventId, kind: d.kind, quantity: d.quantity, valueEstimate: unitValue !== null ? Math.round(unitValue * d.quantity * 100) / 100 : null })
+      .returning();
+    created.push(cs!);
+  }
+  return created;
+}
+
+/**
+ * Final check when the trip is unloaded: every loaded item whose deliveries were not
+ * already closed off at its own delivery stop is reconciled now, so nothing short goes unnoticed.
+ */
+export async function finalizeCargo(tx: Tx, tenantId: string, tripId: string) {
+  const items = await tx.select().from(schema.tripItem).where(eq(schema.tripItem.tripId, tripId));
+  const ledger = await itemLedger(tx, tripId);
+  const created = [];
+  for (const item of items) {
+    const l = ledger(item.id);
+    if (!l.hasLoading || !l.lastEventId) continue;
+    const found = reconcileItem({ loaded: l.loaded, deliveredSoFar: l.deliveries, deliveryComplete: true, alreadyReported: l.alreadyReported });
+    created.push(...(await openCases(tx, tenantId, tripId, item, l.lastEventId, found)));
+  }
+  if (created.length) {
+    // A delivery with a new case can no longer be verified as it stands.
+    const events = [...new Set(created.map((c) => c.eventId))];
+    await tx
+      .update(schema.proofOfDelivery)
+      .set({ status: 'DISPUTED' })
+      .where(and(inArray(schema.proofOfDelivery.unloadingEventId, events), eq(schema.proofOfDelivery.status, 'PENDING')));
+  }
+  return created;
+}
+
+async function assertStop(tx: Tx, tripId: string, stopId: string | undefined, allowed: string[], label: string) {
+  if (!stopId) return;
+  const [st] = await tx.select({ kind: schema.tripStop.kind }).from(schema.tripStop).where(and(eq(schema.tripStop.id, stopId), eq(schema.tripStop.tripId, tripId)));
+  if (!st) throw new AppError('VALIDATION', `The ${label} stop does not belong to this trip`);
+  if (!allowed.includes(st.kind)) throw new AppError('VALIDATION', `Choose a ${label} stop`);
+}
+
 // ------------------------------------------------------------------ goods on a trip
 cargoRoutes.post('/trips/:id/items', requirePermission('cargo:write'), async (c) => {
   const p = c.get('principal');
@@ -63,10 +135,9 @@ cargoRoutes.post('/trips/:id/items', requirePermission('cargo:write'), async (c)
     const trip = await tripFor(tx, p, tripId, 'write');
     if (!p.permissions.has('trip:write')) throw new AppError('FORBIDDEN', 'Only the office adds goods to a trip');
     if (!['BOOKED', 'ASSIGNED', 'TRUCK_ARRIVED'].includes(trip.status)) throw new AppError('CONFLICT', 'Goods can only be added before loading starts');
-    const stopIds = input.items.map((i) => i.stopId).filter(Boolean) as string[];
-    if (stopIds.length) {
-      const stops = await tx.select({ id: schema.tripStop.id }).from(schema.tripStop).where(and(eq(schema.tripStop.tripId, tripId), inArray(schema.tripStop.id, stopIds)));
-      if (stops.length !== new Set(stopIds).size) throw new AppError('VALIDATION', 'A delivery stop does not belong to this trip');
+    for (const i of input.items) {
+      await assertStop(tx, tripId, i.pickupStopId, ['PICKUP', 'WAYPOINT'], 'pickup');
+      await assertStop(tx, tripId, i.stopId, ['DELIVERY', 'WAYPOINT'], 'delivery');
     }
     const created = await tx.insert(schema.tripItem).values(input.items.map((i) => ({ tenantId, tripId, ...i }))).returning();
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'cargo.items_added', entity: 'trip', entityId: tripId, after: input.items });
@@ -178,9 +249,19 @@ cargoRoutes.post('/trips/:id/loading', requirePermission('cargo:write'), async (
     const trip = await tripFor(tx, p, tripId, 'write');
     const dup = await existingEvent(tx, input.idempotencyKey);
     if (dup) return { event: dup, replay: true };
-    if (!['TRUCK_ARRIVED', 'LOADING', 'LOADED'].includes(trip.status)) throw new AppError('CONFLICT', 'Loading is recorded once the truck has arrived at the pickup');
+    // Multi-stop trips load again at later pickups, so loading is allowed until unloading ends.
+    if (!['TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'UNLOADING'].includes(trip.status)) {
+      throw new AppError('CONFLICT', 'Loading is recorded once the truck has arrived at a pickup');
+    }
+    await assertStop(tx, tripId, input.stopId, ['PICKUP', 'WAYPOINT'], 'pickup');
     const items = await tx.select().from(schema.tripItem).where(eq(schema.tripItem.tripId, tripId));
-    for (const l of input.lines) if (!items.some((i) => i.id === l.tripItemId)) throw new AppError('VALIDATION', 'An item does not belong to this trip');
+    for (const l of input.lines) {
+      const item = items.find((i) => i.id === l.tripItemId);
+      if (!item) throw new AppError('VALIDATION', 'An item does not belong to this trip');
+      if (input.stopId && item.pickupStopId && item.pickupStopId !== input.stopId) {
+        throw new AppError('VALIDATION', `${item.description} is picked up at a different stop`);
+      }
+    }
     const [driver] = await tx.select({ userId: schema.tripCrew.userId }).from(schema.tripCrew).where(and(eq(schema.tripCrew.tripId, tripId), eq(schema.tripCrew.crewRole, 'DRIVER')));
     const [ev] = await tx
       .insert(schema.cargoEvent)
@@ -207,19 +288,16 @@ cargoRoutes.post('/trips/:id/unloading', requirePermission('cargo:write'), async
     const trip = await tripFor(tx, p, tripId, 'write');
     const dup = await existingEvent(tx, input.idempotencyKey);
     if (dup) return { event: dup, discrepancies: [], replay: true };
-    if (!['ARRIVED', 'UNLOADING', 'UNLOADED'].includes(trip.status)) throw new AppError('CONFLICT', 'Unloading is recorded once the truck has arrived at the destination');
+    // Intermediate drops happen while the trip is still on the road.
+    if (!['IN_TRANSIT', 'ARRIVED', 'UNLOADING', 'UNLOADED'].includes(trip.status)) {
+      throw new AppError('CONFLICT', 'Deliveries are recorded once the truck is on its way to the drops');
+    }
+    await assertStop(tx, tripId, input.stopId, ['DELIVERY', 'WAYPOINT'], 'delivery');
     const items = await tx.select().from(schema.tripItem).where(eq(schema.tripItem.tripId, tripId));
-    // Quantity loaded per item, across all loading records for this trip.
-    const loadedRows = await tx
-      .select({ itemId: schema.cargoEventLine.tripItemId, qty: sql<string>`sum(${schema.cargoEventLine.qtyGood} + ${schema.cargoEventLine.qtyDamaged})` })
-      .from(schema.cargoEventLine)
-      .innerJoin(schema.cargoEvent, and(eq(schema.cargoEvent.id, schema.cargoEventLine.eventId), eq(schema.cargoEvent.tenantId, schema.cargoEventLine.tenantId)))
-      .where(and(eq(schema.cargoEvent.tripId, tripId), eq(schema.cargoEvent.kind, 'LOADING')))
-      .groupBy(schema.cargoEventLine.tripItemId);
-    const loaded = new Map(loadedRows.map((r) => [r.itemId, Number(r.qty)]));
+    const before = await itemLedger(tx, tripId);
     for (const l of input.lines) {
       if (!items.some((i) => i.id === l.tripItemId)) throw new AppError('VALIDATION', 'An item does not belong to this trip');
-      if (!loaded.has(l.tripItemId)) throw new AppError('VALIDATION', 'Record the loading of every item before unloading it');
+      if (!before(l.tripItemId).hasLoading) throw new AppError('VALIDATION', 'Record the loading of every item before delivering it');
     }
     const [ev] = await tx
       .insert(schema.cargoEvent)
@@ -232,16 +310,19 @@ cargoRoutes.post('/trips/:id/unloading', requirePermission('cargo:write'), async
     await linkEvidence(tx, tenantId, tripId, event.id, input.evidenceIds);
 
     const found = [];
+    const after = await itemLedger(tx, tripId);
     for (const l of input.lines) {
       const item = items.find((i) => i.id === l.tripItemId)!;
-      const unitValue = item.declaredValue ? item.declaredValue / item.quantity : null;
-      for (const d of reconcile(loaded.get(l.tripItemId)!, { good: l.qtyGood, damaged: l.qtyDamaged, rejected: l.qtyRejected })) {
-        const [cs] = await tx
-          .insert(schema.discrepancyCase)
-          .values({ tenantId, tripId, tripItemId: item.id, eventId: event.id, kind: d.kind, quantity: d.quantity, valueEstimate: unitValue !== null ? Math.round(unitValue * d.quantity * 100) / 100 : null })
-          .returning();
-        found.push(cs!);
-      }
+      const ledger = after(item.id);
+      const d = reconcileItem({
+        loaded: ledger.loaded,
+        deliveredSoFar: ledger.deliveries,
+        current: { good: l.qtyGood, damaged: l.qtyDamaged, rejected: l.qtyRejected },
+        // An item's deliveries are complete at its own delivery stop; otherwise at the end of the trip.
+        deliveryComplete: Boolean(item.stopId && input.stopId && item.stopId === input.stopId),
+        alreadyReported: ledger.alreadyReported,
+      });
+      found.push(...(await openCases(tx, tenantId, tripId, item, event.id, d)));
     }
     await tx.insert(schema.proofOfDelivery).values({ tenantId, tripId, unloadingEventId: event.id, status: found.length ? 'DISPUTED' : 'PENDING' });
     await writeAudit(tx, {
@@ -282,7 +363,11 @@ cargoRoutes.post('/pods/:id/decision', requirePermission('pod:verify'), async (c
         .select({ id: schema.proofOfDelivery.id })
         .from(schema.proofOfDelivery)
         .where(and(eq(schema.proofOfDelivery.tripId, current.tripId), sql`${schema.proofOfDelivery.status} <> 'VERIFIED'`, sql`${schema.proofOfDelivery.id} <> ${id}`));
-      if (trip && trip.status === 'UNLOADED' && !pending.length) {
+      const openOnTrip = await tx
+        .select({ id: schema.discrepancyCase.id })
+        .from(schema.discrepancyCase)
+        .where(and(eq(schema.discrepancyCase.tripId, current.tripId), inArray(schema.discrepancyCase.status, ['OPEN', 'INVESTIGATING'])));
+      if (trip && trip.status === 'UNLOADED' && !pending.length && !openOnTrip.length) {
         await tx.update(schema.trip).set({ status: 'POD_VERIFIED', version: trip.version + 1, updatedAt: new Date() }).where(eq(schema.trip.id, trip.id));
         await tx.insert(schema.tripStatusHistory).values({ tenantId, tripId: trip.id, fromStatus: 'UNLOADED', toStatus: 'POD_VERIFIED', actorUserId: p.userId, note: 'Proof of delivery verified' });
         tripVerified = true;

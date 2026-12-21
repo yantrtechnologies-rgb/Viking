@@ -315,7 +315,7 @@ export function TripDetailPage() {
               ))}
             </ol>
           </section>
-          <TripCargo tripId={t.id} status={t.status} />
+          <TripCargo tripId={t.id} status={t.status} stops={t.stops} />
           <section className="flex flex-col gap-3">
             <h2 className="text-[20px] font-semibold">History</h2>
             <ol className="flex flex-col divide-y divide-rule-soft border-y border-rule">
