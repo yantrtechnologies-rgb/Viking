@@ -19,7 +19,9 @@ import {
 } from '@viking/domain';
 import type { AppEnv, Principal } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
+import { invoiceBalances, paymentState } from '../ledger.js';
 import { scopeOf, tenantOf } from '../middleware.js';
+import { invoiceMoney } from './payments.js';
 
 export const invoiceRoutes = new Hono<AppEnv>();
 
@@ -229,7 +231,7 @@ invoiceRoutes.get('/invoices/billable', async (c) => {
       ? await tx.select().from(schema.expense).where(and(inArray(schema.expense.tripId, ids), eq(schema.expense.recoverable, true)))
       : [];
     const stops = ids.length ? await tx.select().from(schema.tripStop).where(inArray(schema.tripStop.tripId, ids)).orderBy(asc(schema.tripStop.seq)) : [];
-    return trips.map(({ trip, customerName, registrationNo }) => {
+    const rows = trips.map(({ trip, customerName, registrationNo }) => {
       const mine = charges.filter((x) => x.tripId === trip.id);
       const route = stops.filter((s) => s.tripId === trip.id);
       return {
@@ -246,8 +248,18 @@ invoiceRoutes.get('/invoices/billable', async (c) => {
         chargesAwaitingApproval: mine.filter((x) => x.status === 'PENDING').length,
       };
     });
+    // What the customer already owes, to warn before going past the credit limit.
+    let credit: { limit: number | null; outstanding: number } | null = null;
+    if (customerId) {
+      const [cu] = await tx.select().from(schema.customer).where(eq(schema.customer.id, customerId));
+      const issued = await tx.select({ id: schema.invoice.id }).from(schema.invoice).where(and(eq(schema.invoice.customerId, customerId), eq(schema.invoice.status, 'ISSUED')));
+      const balances = await invoiceBalances(tx, issued.map((i) => i.id));
+      const outstanding = Math.round([...balances.values()].reduce((s, x) => s + Math.max(0, x.balance) * 100, 0)) / 100;
+      credit = { limit: cu?.creditLimit ?? null, outstanding };
+    }
+    return { items: rows, credit };
   });
-  return c.json({ items });
+  return c.json(items);
 });
 
 // ------------------------------------------------------------------ drafts
@@ -415,6 +427,10 @@ invoiceRoutes.post('/invoices/:id/cancel', async (c) => {
     const current = await loadInvoice(tx, id, true);
     if (current.status !== 'ISSUED') throw new AppError('CONFLICT', current.status === 'DRAFT' ? 'Discard a draft instead of cancelling it' : 'This invoice is already cancelled');
     if (current.version !== input.version) throw new AppError('CONFLICT', 'This invoice was changed by someone else; reload and try again');
+    const money = await invoiceMoney(tx, id);
+    if (money.allocations.length || money.creditNotes.length) {
+      throw new AppError('CONFLICT', 'This invoice has payments or credit notes against it; reverse the payments, or raise a credit note instead of cancelling');
+    }
     const links = await tx.select().from(schema.invoiceTrip).where(and(eq(schema.invoiceTrip.invoiceId, id), eq(schema.invoiceTrip.active, true)));
     const trips = links.length ? await tx.select().from(schema.trip).where(inArray(schema.trip.id, links.map((l) => l.tripId))).for('update') : [];
     const blocked = trips.find((t) => t.status !== 'INVOICED');
@@ -442,16 +458,21 @@ invoiceRoutes.get('/invoices', async (c) => {
   need(p, 'invoice:read');
   const status = z.enum(['DRAFT', 'ISSUED', 'CANCELLED']).optional().catch(undefined).parse(c.req.query('status'));
   const customerId = z.uuid().optional().catch(undefined).parse(c.req.query('customerId'));
-  const items = await withScope(c.get('deps').db, scopeOf(p), (tx) =>
-    tx
+  const items = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const rows = await tx
       .select({ invoice: schema.invoice, customerName: schema.customer.name })
       .from(schema.invoice)
       .innerJoin(schema.customer, and(eq(schema.customer.id, schema.invoice.customerId), eq(schema.customer.tenantId, schema.invoice.tenantId)))
       .where(and(status ? eq(schema.invoice.status, status) : undefined, customerId ? eq(schema.invoice.customerId, customerId) : undefined))
       .orderBy(desc(schema.invoice.invoiceDate), desc(schema.invoice.createdAt))
-      .limit(300),
-  );
-  return c.json({ items: items.map((r) => ({ ...r.invoice, customerName: r.customerName })) });
+      .limit(300);
+    const balances = await invoiceBalances(tx, rows.map((r) => r.invoice.id));
+    return rows.map((r) => {
+      const b = balances.get(r.invoice.id);
+      return { ...r.invoice, customerName: r.customerName, balance: b?.balance ?? 0, paymentState: paymentState(b, r.invoice.status) };
+    });
+  });
+  return c.json({ items });
 });
 
 invoiceRoutes.get('/invoices/:id', async (c) => {
@@ -476,7 +497,9 @@ invoiceRoutes.get('/invoices/:id', async (c) => {
       supplier = { legalName: s?.legalName, gstin: b?.gstin, branch: b?.name, address: b?.address, pan: s?.pan, bankName: s?.bankName, bankAccountNo: s?.bankAccountNo, bankIfsc: s?.bankIfsc, terms: s?.terms };
       buyer = { name: cu?.name, gstin: cu?.gstin, billingAddress: cu?.billingAddress };
     }
-    return { ...invoice, supplier, buyer, lines, trips };
+    const b = (await invoiceBalances(tx, [id])).get(id);
+    const money = await invoiceMoney(tx, id);
+    return { ...invoice, supplier, buyer, lines, trips, ...money, received: b?.received ?? 0, credited: b?.credited ?? 0, balance: b?.balance ?? 0, paymentState: paymentState(b, invoice.status) };
   });
   return c.json(result);
 });

@@ -24,6 +24,7 @@ export const PERMISSIONS = {
   'invoice:read': 'View invoices',
   'invoice:write': 'Prepare draft invoices',
   'invoice:issue': 'Issue and cancel invoices, and change billing settings',
+  'payment:write': 'Record and reverse customer payments',
   'trip:read': 'View all trips',
   'trip:write': 'Create, plan, assign and cancel trips',
   'trip:progress': 'Move assigned trips through their stages (drivers see only their own trips)',
@@ -91,7 +92,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     name: 'ACCOUNTANT',
     description: 'Accounts and invoicing',
     isSystem: false,
-    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'customer:read', 'customer:write'],
+    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'customer:read', 'customer:write'],
   },
   {
     // Vendor portal. The database confines these users to their own fleet owner's

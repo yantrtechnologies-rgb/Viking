@@ -542,3 +542,56 @@ export const invoiceTrip = pgTable('invoice_trip', {
   tripId: uuid('trip_id').notNull(),
   active: boolean('active').notNull().default(true),
 });
+
+// ---------------------------------------------------------------- Phase 4: payments
+export const payment = pgTable('payment', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  receiptNo: text('receipt_no').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  customerId: uuid('customer_id').notNull(),
+  receivedOn: date('received_on', { mode: 'string' }).notNull(),
+  mode: text('mode').notNull(),
+  reference: text('reference'),
+  amount: numeric('amount', { mode: 'number' }).notNull(),
+  tdsAmount: numeric('tds_amount', { mode: 'number' }).notNull().default(0),
+  status: text('status').notNull().default('RECEIVED'),
+  notes: text('notes'),
+  reverseReason: text('reverse_reason'),
+  reversedBy: uuid('reversed_by'),
+  reversedAt: ts('reversed_at'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const paymentAllocation = pgTable('payment_allocation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  invoiceId: uuid('invoice_id').notNull(),
+  amount: numeric('amount', { mode: 'number' }).notNull(),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const creditNote = pgTable('credit_note', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  creditNoteNo: text('credit_note_no').notNull(),
+  invoiceId: uuid('invoice_id').notNull(),
+  customerId: uuid('customer_id').notNull(),
+  noteDate: date('note_date', { mode: 'string' }).notNull(),
+  reason: text('reason').notNull(),
+  taxableValue: numeric('taxable_value', { mode: 'number' }).notNull(),
+  gstRate: numeric('gst_rate', { mode: 'number' }).notNull(),
+  cgst: numeric('cgst', { mode: 'number' }).notNull().default(0),
+  sgst: numeric('sgst', { mode: 'number' }).notNull().default(0),
+  igst: numeric('igst', { mode: 'number' }).notNull().default(0),
+  taxOnReverseCharge: numeric('tax_on_reverse_charge', { mode: 'number' }).notNull().default(0),
+  roundOff: numeric('round_off', { mode: 'number' }).notNull().default(0),
+  total: numeric('total', { mode: 'number' }).notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});

@@ -9,6 +9,7 @@ import { useSave } from '../lib/form';
 import { useSession } from '../lib/session';
 import type { Branch, Customer } from '../lib/types';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td } from '../components/ui';
+import { CreditNoteSheet, RecordPayment } from './Receivables';
 
 type InvoiceStatus = 'DRAFT' | 'ISSUED' | 'CANCELLED';
 
@@ -24,6 +25,8 @@ interface InvoiceRow {
   total: number;
   reverseCharge: boolean;
   version: number;
+  balance: number;
+  paymentState: 'UNPAID' | 'PART_PAID' | 'PAID' | null;
 }
 
 interface InvoiceLine {
@@ -58,6 +61,10 @@ interface InvoiceDetail extends Omit<InvoiceRow, 'customerName'> {
   buyer: { name?: string; gstin?: string | null; billingAddress?: string | null } | null;
   lines: InvoiceLine[];
   trips: Array<{ id: string; tripNo: string; status: string }>;
+  received: number;
+  credited: number;
+  allocations: Array<{ id: string; paymentId: string; receiptNo: string; receivedOn: string; mode: string; amount: number }>;
+  creditNotes: Array<{ id: string; creditNoteNo: string; noteDate: string; reason: string; taxableValue: number; total: number }>;
 }
 
 interface BillableTrip {
@@ -136,7 +143,7 @@ export function Invoices() {
       {list.isLoading ? <Loading /> : list.error ? <ErrorNote error={list.error} /> : !list.data?.items.length ? (
         <Empty title="No invoices">Trips appear for billing once their proof of delivery is verified.</Empty>
       ) : (
-        <Table head={['Number', 'Date', 'Customer', 'Taxable value', 'Invoice total', 'Due', 'Status']}>
+        <Table head={['Number', 'Date', 'Customer', 'Invoice total', 'Still due', 'Due date', 'Status']}>
           {list.data.items.map((i) => (
             <tr key={i.id} className="cursor-pointer hover:bg-paper/70" onClick={() => navigate(`/invoices/${i.id}`)}>
               <Td>
@@ -144,10 +151,10 @@ export function Invoices() {
               </Td>
               <Td className="tabular-nums">{formatDate(i.invoiceDate)}</Td>
               <Td>{i.customerName}</Td>
-              <Td className="text-right tabular-nums">{formatMoney(i.taxableValue)}</Td>
               <Td className="text-right tabular-nums">{formatMoney(i.total)}</Td>
-              <Td className="tabular-nums">{i.status === 'ISSUED' ? formatDate(i.dueDate) : ''}</Td>
-              <Td><Status value={i.status} tone={tone(i.status)} /></Td>
+              <Td className="text-right tabular-nums">{i.status === 'ISSUED' ? (i.balance > 0 ? formatMoney(i.balance) : '–') : ''}</Td>
+              <Td className={`tabular-nums ${i.status === 'ISSUED' && i.balance > 0 && i.dueDate < localToday() ? 'text-[#a3341f]' : ''}`}>{i.status === 'ISSUED' ? formatDate(i.dueDate) : ''}</Td>
+              <Td>{i.paymentState ? <Status value={i.paymentState} tone={i.paymentState === 'PAID' ? 'done' : i.paymentState === 'PART_PAID' ? 'progress' : 'attention'} /> : <Status value={i.status} tone={tone(i.status)} />}</Td>
             </tr>
           ))}
         </Table>
@@ -168,7 +175,7 @@ function NewInvoice({ onClose }: { onClose: () => void }) {
   const [invoiceDate, setInvoiceDate] = useState(localToday());
   const billable = useQuery({
     queryKey: ['billable', customerId],
-    queryFn: () => api<{ items: BillableTrip[] }>(`/v1/invoices/billable?customerId=${customerId}`),
+    queryFn: () => api<{ items: BillableTrip[]; credit: { limit: number | null; outstanding: number } | null }>(`/v1/invoices/billable?customerId=${customerId}`),
     enabled: Boolean(customerId),
   });
   const save = useSave<object, { id: string }>('POST', '/v1/invoices', [['invoices'], ['billable']], (r) => navigate(`/invoices/${r.id}`));
@@ -240,6 +247,11 @@ function NewInvoice({ onClose }: { onClose: () => void }) {
         {chosen.length ? (
           <p className="text-[15px]">
             {chosen.length} {chosen.length === 1 ? 'trip' : 'trips'}, {formatRupees(estimate)} before GST.
+            {billable.data?.credit?.limit != null && billable.data.credit.outstanding + estimate > billable.data.credit.limit ? (
+              <span className="block text-[14px] text-[#a3341f]">
+                This customer already owes ₹{formatMoney(billable.data.credit.outstanding)}; with this invoice they go past their ₹{formatMoney(billable.data.credit.limit)} credit limit.
+              </span>
+            ) : null}
             {waiting ? <span className="block text-[14px] text-[#8a5a00]">{waiting} billable {waiting === 1 ? 'charge is' : 'charges are'} still waiting for approval and will be left out.</span> : null}
           </p>
         ) : null}
@@ -374,7 +386,7 @@ export function InvoiceDetailPage() {
   const { id } = useParams();
   const { can } = useSession();
   const navigate = useNavigate();
-  const [sheet, setSheet] = useState<'issue' | 'cancel' | 'discard' | null>(null);
+  const [sheet, setSheet] = useState<'issue' | 'cancel' | 'discard' | 'pay' | 'credit' | null>(null);
   const q = useQuery({ queryKey: ['invoice', id], queryFn: () => api<InvoiceDetail>(`/v1/invoices/${id}`) });
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorNote error={q.error} />;
@@ -386,7 +398,9 @@ export function InvoiceDetailPage() {
         <div className="flex flex-wrap gap-2">
           {inv.status === 'DRAFT' && can('invoice:write') ? <Button variant="secondary" onClick={() => setSheet('discard')}>Discard draft</Button> : null}
           {inv.status === 'DRAFT' && can('invoice:issue') ? <Button onClick={() => setSheet('issue')}>Issue invoice</Button> : null}
-          {inv.status === 'ISSUED' && can('invoice:issue') ? <Button variant="secondary" onClick={() => setSheet('cancel')}>Cancel invoice</Button> : null}
+          {inv.status === 'ISSUED' && can('invoice:issue') && !inv.allocations.length && !inv.creditNotes.length ? <Button variant="secondary" onClick={() => setSheet('cancel')}>Cancel invoice</Button> : null}
+          {inv.status === 'ISSUED' && inv.balance > 0 && can('invoice:issue') ? <Button variant="secondary" onClick={() => setSheet('credit')}>Credit note</Button> : null}
+          {inv.status === 'ISSUED' && inv.balance > 0 && can('payment:write') ? <Button variant="secondary" onClick={() => setSheet('pay')}>Record payment</Button> : null}
           {inv.status !== 'DRAFT' ? <Button onClick={() => window.print()}><Printer className="size-4" aria-hidden /> Print or save as PDF</Button> : null}
         </div>
       </div>
@@ -400,13 +414,47 @@ export function InvoiceDetailPage() {
         <p className="rounded-md border border-[#a3341f]/40 bg-[#a3341f]/5 p-3 text-[15px]">Cancelled: {inv.cancelReason}</p>
       ) : null}
       <InvoiceDocument inv={inv} />
+      {inv.status === 'ISSUED' ? <InvoiceMoney inv={inv} /> : null}
       <p className="text-[14px] text-muted print:hidden">
         Trips: {inv.trips.map((t, i) => <span key={t.id}>{i ? ', ' : ''}<Link to={`/trips/${t.id}`} className="tabular-nums text-route hover:underline">{t.tripNo}</Link></span>)}
       </p>
       {sheet === 'issue' ? <IssueSheet inv={inv} onClose={() => setSheet(null)} /> : null}
       {sheet === 'cancel' ? <CancelSheet inv={inv} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'pay' ? <RecordPayment customerId={inv.customerId} invoiceId={inv.id} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'credit' ? <CreditNoteSheet invoiceId={inv.id} invoiceNo={inv.invoiceNo!} balance={inv.balance} gstRate={inv.gstRate} reverseCharge={inv.reverseCharge} onClose={() => setSheet(null)} /> : null}
       {sheet === 'discard' ? <DiscardSheet inv={inv} onClose={() => setSheet(null)} onDone={() => navigate('/invoices')} /> : null}
     </div>
+  );
+}
+
+function InvoiceMoney({ inv }: { inv: InvoiceDetail }) {
+  return (
+    <section className="mx-auto flex w-full max-w-[860px] flex-col gap-3 print:hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="text-[20px] font-semibold">Payments</h2>
+        <p className="text-[15px]">
+          {inv.balance > 0 ? <>Still due <span className="font-semibold tabular-nums">₹{formatMoney(inv.balance)}</span></> : <span className="font-medium text-route">Settled in full</span>}
+        </p>
+      </div>
+      {!inv.allocations.length && !inv.creditNotes.length ? (
+        <p className="text-[15px] text-muted">Nothing received yet.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-rule-soft border-y border-rule text-[15px]">
+          {inv.allocations.map((a) => (
+            <li key={a.id} className="flex justify-between gap-4 py-2">
+              <span>Receipt <span className="tabular-nums">{a.receiptNo}</span>, {formatDate(a.receivedOn)}, {a.mode}</span>
+              <span className="tabular-nums">₹{formatMoney(a.amount)}</span>
+            </li>
+          ))}
+          {inv.creditNotes.map((n) => (
+            <li key={n.id} className="flex justify-between gap-4 py-2">
+              <span>Credit note <span className="tabular-nums">{n.creditNoteNo}</span>, {formatDate(n.noteDate)}: {n.reason}</span>
+              <span className="tabular-nums">₹{formatMoney(n.total)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

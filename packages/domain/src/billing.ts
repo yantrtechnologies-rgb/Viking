@@ -192,3 +192,64 @@ export const GST_STATES: Record<string, string> = {
   '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman and Nicobar Islands',
   '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh', '97': 'Other Territory',
 };
+
+// ------------------------------------------------------------------ payments and credit notes
+export const PAYMENT_MODES = ['NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH', 'OTHER'] as const;
+
+const allocationSchema = z.object({ invoiceId: z.uuid(), amount: z.number().positive().max(1e12) });
+
+export const paymentSchema = z
+  .object({
+    idempotencyKey: z.string().trim().min(8).max(80),
+    customerId: z.uuid(),
+    receivedOn: z.iso.date(),
+    mode: z.enum(PAYMENT_MODES),
+    reference: z.string().trim().max(80).optional(),
+    /** What reached the bank. */
+    amount: z.number().min(0).max(1e12),
+    /** Income tax the customer deducted at source (section 194C); settles invoices like money does. */
+    tdsAmount: z.number().min(0).max(1e12).default(0),
+    /** Explicit split across invoices; without it the money settles the oldest invoices first. */
+    allocations: z.array(allocationSchema).max(200).optional(),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .refine((p) => p.amount + p.tdsAmount > 0, { message: 'Enter the amount received or the TDS deducted', path: ['amount'] })
+  .refine((p) => p.mode !== 'CHEQUE' || (p.reference && p.reference.length > 0), { message: 'Enter the cheque number', path: ['reference'] });
+
+export const allocateSchema = z.object({ allocations: z.array(allocationSchema).min(1).max(200), version: z.number().int().positive() });
+export const reversePaymentSchema = z.object({ reason: z.string().trim().min(5).max(500), version: z.number().int().positive() });
+
+export const creditNoteSchema = z.object({
+  /** Reduction in the taxable value; GST is reduced in the same proportion as the invoice. */
+  taxableValue: z.number().positive().max(1e12),
+  reason: z.string().trim().min(5).max(500),
+  noteDate: z.iso.date().optional(),
+});
+
+/** Splits an amount across open invoices, oldest first. */
+export function allocateOldestFirst(amount: number, open: Array<{ id: string; balance: number }>): Array<{ invoiceId: string; amount: number }> {
+  let left = Math.round(amount * 100);
+  const out: Array<{ invoiceId: string; amount: number }> = [];
+  for (const inv of open) {
+    if (left <= 0) break;
+    const take = Math.min(left, Math.round(inv.balance * 100));
+    if (take > 0) {
+      out.push({ invoiceId: inv.id, amount: take / 100 });
+      left -= take;
+    }
+  }
+  return out;
+}
+
+export const AGEING_BUCKETS = ['current', 'd1_30', 'd31_60', 'd61_90', 'over90'] as const;
+export type AgeingBucket = (typeof AGEING_BUCKETS)[number];
+
+/** Ageing by days past the due date. */
+export function ageingBucket(dueDate: string, asOf: string): AgeingBucket {
+  const days = Math.floor((Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000);
+  if (days <= 0) return 'current';
+  if (days <= 30) return 'd1_30';
+  if (days <= 60) return 'd31_60';
+  if (days <= 90) return 'd61_90';
+  return 'over90';
+}

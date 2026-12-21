@@ -14,6 +14,7 @@ import { integrationRoutes } from './routes/integrations.js';
 import { cargoRoutes } from './routes/cargo.js';
 import { fuelRoutes } from './routes/fuel.js';
 import { invoiceRoutes } from './routes/invoices.js';
+import { paymentRoutes } from './routes/payments.js';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -61,6 +62,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', cargoRoutes);
   v1.route('/', fuelRoutes);
   v1.route('/', invoiceRoutes);
+  v1.route('/', paymentRoutes);
   v1.route('/', accessRoutes);
   app.route('/v1', v1);
   return app;
