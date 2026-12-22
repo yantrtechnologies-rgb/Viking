@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Amplify } from 'aws-amplify';
 import { signOut } from 'aws-amplify/auth';
 import { StrictMode } from 'react';
@@ -33,7 +33,15 @@ import { Platform } from './pages/Platform';
 import { TripDetailPage, Trips } from './pages/Trips';
 import { VehicleDetail, Vehicles } from './pages/Vehicles';
 
-const queryClient = new QueryClient({
+// If the server says two-step sign-in is now required (for example after an update, in a tab
+// that was already open), re-read the profile so the set-up screen takes over.
+const onMfaRequired = (err: unknown) => {
+  if (err instanceof ApiError && err.code === 'MFA_REQUIRED') void queryClient.invalidateQueries({ queryKey: ['me'] });
+};
+
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: onMfaRequired }),
+  mutationCache: new MutationCache({ onError: onMfaRequired }),
   defaultOptions: {
     queries: {
       retry: (n, err) => n < 2 && !(err instanceof ApiError && err.status < 500),
