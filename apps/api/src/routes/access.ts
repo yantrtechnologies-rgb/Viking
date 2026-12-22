@@ -6,6 +6,8 @@ import {
   AppError,
   FLEET_OWNER_ROLE,
   inviteUserSchema,
+  isDriverLogin,
+  MFA_PERMISSIONS,
   PERMISSIONS,
   roleSchema,
   setUserRolesSchema,
@@ -119,6 +121,7 @@ accessRoutes.get('/users', requirePermission('user:read'), async (c) => {
         fullName: schema.appUser.fullName,
         phone: schema.appUser.phone,
         branchId: schema.appUser.branchId,
+        employeeCode: schema.appUser.employeeCode,
         status: schema.appUser.status,
       })
       .from(schema.appUser)
@@ -136,6 +139,7 @@ accessRoutes.post('/users', requirePermission('user:write'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const input = await parseBody(c, inviteUserSchema);
+  if (isDriverLogin(input.email)) throw new AppError('VALIDATION', 'Add drivers and helpers with Add driver: they sign in with an Employee ID and PIN');
   const deps = c.get('deps');
   const row = await withScope(deps.db, scopeOf(c.get('principal')), async (tx) => {
     await assertRolesExist(tx, input.roleIds);
@@ -171,6 +175,14 @@ accessRoutes.put('/users/:id/roles', requirePermission('user:write'), async (c) 
   await withScope(c.get('deps').db, scopeOf(c.get('principal')), async (tx) => {
     await assertOperatorUser(tx, id);
     await assertRolesExist(tx, roleIds);
+    // A PIN login cannot take on roles that need two-step sign-in (money, users).
+    const [target] = await tx.select({ employeeCode: schema.appUser.employeeCode }).from(schema.appUser).where(eq(schema.appUser.id, id));
+    if (target?.employeeCode) {
+      const perms = await tx.select({ code: schema.rolePermission.permissionCode }).from(schema.rolePermission).where(inArray(schema.rolePermission.roleId, roleIds));
+      if (perms.some((p) => (MFA_PERMISSIONS as readonly string[]).includes(p.code))) {
+        throw new AppError('VALIDATION', 'Drivers and helpers sign in with a PIN, so they cannot have roles that handle money or users');
+      }
+    }
     await tx.delete(schema.userRole).where(eq(schema.userRole.userId, id));
     await tx.insert(schema.userRole).values([...new Set(roleIds)].map((roleId) => ({ tenantId, userId: id, roleId })));
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'user.roles_changed', entity: 'app_user', entityId: id, after: { roleIds } });
@@ -205,6 +217,7 @@ accessRoutes.post('/users/:id/invite', requirePermission('user:write'), async (c
   await withScope(deps.db, scopeOf(p), async (tx) => {
     const [u] = await tx.select().from(schema.appUser).where(eq(schema.appUser.id, id));
     const user = assertFound(u, 'User');
+    if (user.employeeCode) throw new AppError('CONFLICT', 'Drivers sign in with their Employee ID and PIN. Give them a new PIN instead.');
     if (user.status !== 'INVITED') throw new AppError('CONFLICT', 'This person has already signed in. If they forgot their password, they can reset it on the sign-in page.');
     await enqueueEvent(tx, tenantId, 'user.reinvited', { userId: user.id, email: user.email, fullName: user.fullName, tenantId });
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'user.reinvited', entity: 'app_user', entityId: id, after: { email: user.email } });

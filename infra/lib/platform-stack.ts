@@ -205,6 +205,27 @@ export class PlatformStack extends Stack {
         phoneNumber: true,
       }),
     });
+    // Driver app: Employee ID + PIN through Cognito's custom challenge only (no passwords,
+    // no SRP), with long sessions so drivers on the road are not signed out.
+    const driverClient = new UserPoolClient(this, 'DriverClient', {
+      userPool,
+      userPoolClientName: 'viking-driver',
+      generateSecret: false,
+      authFlows: { custom: true },
+      preventUserExistenceErrors: true,
+      idTokenValidity: Duration.hours(1),
+      accessTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(90),
+      writeAttributes: new ClientAttributes(),
+    });
+    // PIN hashes, the phone each login is tied to, and lockout state.
+    const driverPinTable = new Table(this, 'DriverPinTable', {
+      partitionKey: { name: 'login', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      encryption: TableEncryption.AWS_MANAGED,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
     new CfnUserPoolGroup(this, 'PlatformAdminGroup', {
       userPoolId: userPool.userPoolId,
       groupName: 'platform-admin',
@@ -303,6 +324,17 @@ export class PlatformStack extends Stack {
     );
     userPool.addTrigger(UserPoolOperation.PRE_TOKEN_GENERATION, preTokenFn);
 
+    // Driver PIN check (custom challenge). Outside the VPC; reads only the PIN table.
+    const driverSignInFn = fn('DriverSignInFunction', 'driverSignIn.ts', {
+      memorySize: 512, // scrypt
+      timeout: Duration.seconds(5),
+      environment: { DRIVER_PIN_TABLE: driverPinTable.tableName },
+    });
+    driverPinTable.grantReadWriteData(driverSignInFn);
+    userPool.addTrigger(UserPoolOperation.DEFINE_AUTH_CHALLENGE, driverSignInFn);
+    userPool.addTrigger(UserPoolOperation.CREATE_AUTH_CHALLENGE, driverSignInFn);
+    userPool.addTrigger(UserPoolOperation.VERIFY_AUTH_CHALLENGE_RESPONSE, driverSignInFn);
+
     const apiFn = fn('CoreApiFunction', 'api.ts', {
       ...inVpc('CoreApiSg'),
       environment: {
@@ -310,12 +342,14 @@ export class PlatformStack extends Stack {
         OUTBOX_TABLE: outboxTable.tableName,
         TRACKING_TABLE: trackingTable.tableName,
         TELEMETRY_TABLE: telemetryTable.tableName,
+        DRIVER_PIN_TABLE: driverPinTable.tableName,
         // Accounts with money or user-management permissions must use two-step sign-in.
         ENFORCE_MFA: 'true',
       },
     });
     db.grantConnect(apiFn, APP_DB_USER);
     outboxTable.grantWriteData(apiFn);
+    driverPinTable.grantWriteData(apiFn); // sets new PINs; never reads them back
 
     // Evidence: loading / delivery photos, signatures, documents. Versioned, private,
     // reached only through short-lived signed links; older files move to cheaper storage.
@@ -414,7 +448,7 @@ export class PlatformStack extends Stack {
     const identityFn = fn('IdentityWorkerFunction', 'identityWorker.ts', {
       environment: { USER_POOL_ID: userPool.userPoolId },
     });
-    userPool.grant(identityFn, 'cognito-idp:AdminCreateUser');
+    userPool.grant(identityFn, 'cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword');
     identityFn.addEventSource(
       new DynamoEventSource(outboxTable, {
         startingPosition: StartingPosition.TRIM_HORIZON,
@@ -550,7 +584,7 @@ export class PlatformStack extends Stack {
       authorizer: new HttpJwtAuthorizer(
         'CognitoAuthorizer',
         `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`,
-        { jwtAudience: [webClient.userPoolClientId] },
+        { jwtAudience: [webClient.userPoolClientId, driverClient.userPoolClientId] },
       ),
     });
     httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
@@ -742,6 +776,7 @@ export class PlatformStack extends Stack {
           apiUrl: `https://${apiDomain}`,
           userPoolId: userPool.userPoolId,
           userPoolClientId: webClient.userPoolClientId,
+          driverClientId: driverClient.userPoolClientId,
           wsUrl: wsStage.url,
           mapStyleUrl,
         }),
@@ -749,7 +784,7 @@ export class PlatformStack extends Stack {
       cacheControl: [CacheControl.fromString('no-cache')],
       prune: false,
       distribution,
-      distributionPaths: ['/index.html', '/config.json', '/'],
+      distributionPaths: ['/index.html', '/config.json', '/', '/sw.js', '/driver.webmanifest'],
     });
     shell.node.addDependency(assets);
 

@@ -63,6 +63,7 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/rate-cards\/:id/, 'rate_card'],
   [/\/rate-lanes\/:id/, 'rate_lane'],
   [/\/settlements\/:id/, 'settlement'],
+  [/\/drivers\/:id/, 'app_user'],
   [/\/trips\/:id/, 'trip'],
   [/\/vehicles\/:id/, 'vehicle'],
   [/\/devices\/:id/, 'gps_device'],

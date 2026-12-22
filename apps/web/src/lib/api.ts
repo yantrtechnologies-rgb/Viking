@@ -12,10 +12,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Where the ID token comes from: the staff app (Amplify) or the driver app (PIN session). */
+let tokenProvider: () => Promise<string | undefined> = async () => (await fetchAuthSession()).tokens?.idToken?.toString();
+export function setTokenProvider(fn: () => Promise<string | undefined>) {
+  tokenProvider = fn;
+}
+
 /** Calls the Viking API with the Cognito ID token (the API's JWT authorizer expects it). */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const session = await fetchAuthSession();
-  const token = session.tokens?.idToken?.toString();
+  const token = await tokenProvider();
   if (!token) throw new ApiError(401, 'UNAUTHENTICATED', 'Your session has ended. Sign in again.');
   const res = await fetch(`${getConfig().apiUrl}${path}`, {
     method: init.method ?? 'GET',

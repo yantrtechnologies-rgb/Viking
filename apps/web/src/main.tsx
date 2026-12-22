@@ -150,8 +150,20 @@ function Root() {
 }
 
 const root = createRoot(document.getElementById('root')!);
+const driverApp = location.pathname === '/driver' || location.pathname.startsWith('/driver/');
 loadConfig()
-  .then((cfg) => {
+  .then(async (cfg) => {
+    if (driverApp) {
+      // The driver app has its own sign-in (Employee ID + PIN) and loads separately.
+      const { DriverApp, installDriverTokens } = await import('./pages/driver/DriverApp');
+      installDriverTokens();
+      root.render(
+        <StrictMode>
+          <DriverApp />
+        </StrictMode>,
+      );
+      return;
+    }
     Amplify.configure({ Auth: { Cognito: { userPoolId: cfg.userPoolId, userPoolClientId: cfg.userPoolClientId } } });
     root.render(
       <StrictMode>

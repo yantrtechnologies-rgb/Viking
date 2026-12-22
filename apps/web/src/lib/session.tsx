@@ -33,13 +33,18 @@ export function useMe() {
   });
 }
 
-export function SessionProvider({ me, children }: { me: Me; children: ReactNode }) {
+export function SessionProvider({ me, children, onSignOut }: { me: Me; children: ReactNode; onSignOut?: () => Promise<void> }) {
   const qc = useQueryClient();
   const set = new Set(me.permissions);
   const value: SessionValue = {
     me,
     can: (p) => set.has(p),
     signOut: async () => {
+      if (onSignOut) {
+        await onSignOut();
+        qc.clear();
+        return;
+      }
       await signOut();
       qc.clear();
       window.location.assign('/');

@@ -71,6 +71,8 @@ export const appUser = pgTable('app_user', {
   phone: text('phone'),
   branchId: uuid('branch_id'),
   fleetOwnerId: uuid('fleet_owner_id'),
+  /** Set for drivers and helpers, who sign in on the driver app with this and a PIN. */
+  employeeCode: text('employee_code'),
   status: text('status').notNull().default('INVITED'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),

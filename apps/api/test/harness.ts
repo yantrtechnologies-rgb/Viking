@@ -15,6 +15,8 @@ export interface Harness {
   trails: Map<string, TrailPoint[]>;
   /** Private half of the sealing key pair (what the poller holds in AWS). */
   sealPrivateKey: string;
+  /** In-memory stand-in for the driver PIN table: login -> PIN hash. */
+  pins: Map<string, string>;
   call: (method: string, path: string, claims: Claims | null, body?: unknown) => Promise<{ status: number; body: any }>;
   /** Runs SQL as the PostgreSQL superuser (bypasses RLS); for setup and tamper tests only. */
   asSuperuser: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -40,6 +42,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
       published.push(...events);
     },
   };
+  const pins = new Map<string, string>();
   const positions = new Map<string, VehiclePosition[]>();
   const trails = new Map<string, TrailPoint[]>();
   const tracking: TrackingStore = {
@@ -58,6 +61,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     outbox,
     tracking,
     sealKey: seal.publicKey,
+    driverPins: { setPin: async (login, hash) => void pins.set(login, hash) },
     evidence: {
       uploadUrl: async (key) => `https://evidence.test/${key}?signature=put`,
       downloadUrl: async (key) => `https://evidence.test/${key}?signature=get`,
@@ -75,6 +79,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     positions,
     trails,
     sealPrivateKey: seal.privateKey,
+    pins,
     call: async (method, path, claims, body) => {
       const res = await app.request(path, {
         method,

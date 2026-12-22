@@ -21,6 +21,7 @@ import { tallyRoutes } from './routes/tally.js';
 import { reportRoutes } from './routes/reports.js';
 import { alertRoutes } from './routes/alerts.js';
 import { savingsRoutes } from './routes/savings.js';
+import { driverRoutes } from './routes/drivers.js';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -42,22 +43,23 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
     const p = c.get('principal');
     const names = p.tenantId
       ? await withScope(deps.db, { tenantId: p.tenantId }, async (tx) => {
-          const [t] = await tx.select({ name: schema.tenant.name }).from(schema.tenant).where(eq(schema.tenant.id, p.tenantId!));
+          const [t] = await tx.select({ name: schema.tenant.name, slug: schema.tenant.slug }).from(schema.tenant).where(eq(schema.tenant.id, p.tenantId!));
           const [u] = p.userId
             ? await tx
-                .select({ fullName: schema.appUser.fullName, email: schema.appUser.email })
+                .select({ fullName: schema.appUser.fullName, email: schema.appUser.email, employeeCode: schema.appUser.employeeCode })
                 .from(schema.appUser)
                 .where(eq(schema.appUser.id, p.userId))
             : [];
           const [o] = p.fleetOwnerId
             ? await tx.select({ name: schema.fleetOwner.name }).from(schema.fleetOwner).where(eq(schema.fleetOwner.id, p.fleetOwnerId))
             : [];
-          return { tenantName: t?.name ?? null, fullName: u?.fullName ?? null, email: u?.email ?? null, fleetOwnerName: o?.name ?? null };
+          return { tenantName: t?.name ?? null, companyCode: t?.slug ?? null, fullName: u?.fullName ?? null, email: u?.employeeCode ? null : (u?.email ?? null), employeeCode: u?.employeeCode ?? null, fleetOwnerName: o?.name ?? null };
         })
-      : { tenantName: null, fullName: null, email: null, fleetOwnerName: null };
+      : { tenantName: null, companyCode: null, fullName: null, email: null, employeeCode: null, fleetOwnerName: null };
     return c.json({ ...p, ...names, permissions: [...p.permissions].sort() });
   });
   v1.route('/platform', platformRoutes);
+  v1.route('/', driverRoutes);
   v1.route('/branches', branchRoutes);
   v1.route('/vehicles', vehicleRoutes);
   v1.route('/fleet-owners', fleetOwnerRoutes);

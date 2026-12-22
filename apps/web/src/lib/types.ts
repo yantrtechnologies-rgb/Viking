@@ -11,6 +11,10 @@ export interface Me {
   fullName: string | null;
   email: string | null;
   fleetOwnerName: string | null;
+  /** The company's code (drivers type it when they sign in). */
+  companyCode?: string | null;
+  /** Set for drivers and helpers. */
+  employeeCode?: string | null;
   /** Must set up two-step sign-in before using Viking. */
   mfaRequired?: boolean;
 }
@@ -119,6 +123,7 @@ export interface AppUser {
   branchId: string | null;
   status: 'INVITED' | 'ACTIVE' | 'DISABLED';
   roles: string[];
+  employeeCode?: string | null;
 }
 
 export interface AuditEntry {

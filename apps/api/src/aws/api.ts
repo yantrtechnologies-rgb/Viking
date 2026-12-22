@@ -11,6 +11,7 @@ import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
 import { integrationKeys } from '@viking/domain';
 import { dynamoTrackingStore } from './trackingStore.js';
 import { s3EvidenceStore } from './evidenceStore.js';
+import { dynamoDriverPinStore } from './driverPinStore.js';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -24,6 +25,7 @@ const app = createApp(
     tracking: dynamoTrackingStore(process.env.TRACKING_TABLE as string, process.env.TELEMETRY_TABLE as string),
     sealKey: process.env.SEAL_PUBLIC_KEY,
     evidence: s3EvidenceStore(process.env.EVIDENCE_BUCKET as string),
+    driverPins: process.env.DRIVER_PIN_TABLE ? dynamoDriverPinStore(process.env.DRIVER_PIN_TABLE) : undefined,
     integrationHealth: async (id) => {
       const res = await ddb.send(new GetCommand({ TableName: process.env.TRACKING_TABLE, Key: integrationKeys.integration(id) }));
       const i = res.Item;

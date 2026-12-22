@@ -113,6 +113,13 @@ export function Login() {
               <p className="mt-6 text-[14px] text-muted">
                 New here? Your company administrator sends you an invitation email with a temporary password.
               </p>
+              <p className="text-[14px] text-muted">
+                Driver or helper?{' '}
+                <a href="/driver" className="text-route underline">
+                  Open the driver app
+                </a>{' '}
+                and sign in with your Employee ID and PIN.
+              </p>
             </form>
           )}
 

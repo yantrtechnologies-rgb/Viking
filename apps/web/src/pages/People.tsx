@@ -43,13 +43,25 @@ export function People() {
   const status = useSave<{ id: string; status: string }>('PATCH', (b) => `/v1/users/${b.id}/status`, [['users']]);
   const [resentTo, setResentTo] = useState<string | null>(null);
   const resend = useSave<{ id: string; email: string }>('POST', (b) => `/v1/users/${b.id}/invite`, [['audit']]);
+  const [addingDriver, setAddingDriver] = useState(false);
+  const [newPinFor, setNewPinFor] = useState<AppUser | null>(null);
+  const [pinCard, setPinCard] = useState<PinCardData | null>(null);
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="People"
-        description="Everyone who signs in for your company, including fleet owner logins."
-        actions={can('user:write') ? <Button onClick={() => setInviting(true)}>Invite someone</Button> : undefined}
+        description="Everyone who signs in for your company: office staff and fleet owners with email, drivers and helpers with an Employee ID and PIN on the driver app."
+        actions={
+          can('user:write') ? (
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setAddingDriver(true)}>
+                Add driver
+              </Button>
+              <Button onClick={() => setInviting(true)}>Invite someone</Button>
+            </div>
+          ) : undefined
+        }
       />
       {users.isLoading ? (
         <Loading />
@@ -58,7 +70,7 @@ export function People() {
       ) : !users.data?.items.length ? (
         <Empty title="Nobody here yet" />
       ) : (
-        <Table head={['Name', 'Email', 'Roles', 'Status', '']}>
+        <Table head={['Name', 'Signs in with', 'Roles', 'Status', '']}>
           {users.data.items.map((u) => {
             const isVendor = u.roles.includes(FLEET_OWNER_ROLE);
             const self = u.id === me.userId;
@@ -68,7 +80,7 @@ export function People() {
                   {u.fullName}
                   {self ? <span className="ml-2 text-[13px] font-normal text-muted">you</span> : null}
                 </Td>
-                <Td>{u.email}</Td>
+                <Td>{u.employeeCode ? <span>Employee ID <span className="font-medium tabular-nums">{u.employeeCode}</span>, driver app</span> : u.email}</Td>
                 <Td>{u.roles.map(humanize).join(', ')}</Td>
                 <Td>
                   <Status value={u.status} />
@@ -76,7 +88,12 @@ export function People() {
                 <Td className="whitespace-nowrap text-right">
                   {can('user:write') && !self ? (
                     <>
-                      {u.status === 'INVITED' ? (
+                      {u.employeeCode && u.status !== 'DISABLED' ? (
+                        <Button variant="ghost" onClick={() => setNewPinFor(u)}>
+                          New PIN
+                        </Button>
+                      ) : null}
+                      {u.status === 'INVITED' && !u.employeeCode ? (
                         <Button
                           variant="ghost"
                           busy={resend.isPending && resend.variables?.id === u.id}
@@ -108,6 +125,26 @@ export function People() {
       <ErrorNote error={status.error} />
       <ErrorNote error={resend.error} />
       {resentTo ? <p className="text-[14px]" role="status">Invitation sent again to {resentTo}, with a new temporary password.</p> : null}
+      {addingDriver ? (
+        <AddDriver
+          onClose={() => setAddingDriver(false)}
+          onDone={(card) => {
+            setAddingDriver(false);
+            setPinCard(card);
+          }}
+        />
+      ) : null}
+      {newPinFor ? (
+        <NewPin
+          user={newPinFor}
+          onClose={() => setNewPinFor(null)}
+          onDone={(card) => {
+            setNewPinFor(null);
+            setPinCard(card);
+          }}
+        />
+      ) : null}
+      {pinCard ? <PinCard card={pinCard} onClose={() => setPinCard(null)} /> : null}
       {inviting && roles.data ? <Invite roles={roles.data.items} onClose={() => setInviting(false)} /> : null}
       {changing && roles.data ? <ChangeRoles user={changing} roles={roles.data.items} onClose={() => setChanging(null)} /> : null}
     </div>
@@ -276,5 +313,135 @@ export function Roles() {
       ) : null}
       <ErrorNote error={save.error} />
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ drivers (Employee ID + PIN)
+interface PinCardData {
+  fullName: string;
+  employeeCode: string;
+  companyCode: string;
+  pin: string;
+  fresh: boolean;
+}
+
+function AddDriver({ onClose, onDone }: { onClose: () => void; onDone: (card: PinCardData) => void }) {
+  const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<{ items: Branch[] }>('/v1/branches') });
+  const f = useFormState({ fullName: '', employeeCode: '', phone: '', crewRole: 'DRIVER', branchId: '' });
+  const save = useSave<object, Omit<PinCardData, 'fresh'>>('POST', '/v1/drivers', [['users'], ['drivers']], (r) => onDone({ ...r, fresh: true }));
+  const submit = () => save.mutate(clean(f.values));
+  return (
+    <Sheet
+      open
+      title="Add driver or helper"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button busy={save.isPending} onClick={submit}>
+            Add and show PIN
+          </Button>
+        </>
+      }
+    >
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <p className="text-[15px] text-muted">
+          Drivers and helpers sign in on the driver app with their Employee ID and a 6-digit PIN. No email is needed. You will see the PIN once, to give to them.
+        </p>
+        <Field label="Full name" error={save.errors['fullName']}>
+          {(id) => <Input id={id} {...f.bind('fullName')} required />}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Employee ID" hint="As on their ID card, for example D-0042." error={save.errors['employeeCode']}>
+            {(id, d) => <Input id={id} aria-describedby={d} {...f.bind('employeeCode')} required />}
+          </Field>
+          <Field label="Works as" error={save.errors['crewRole']}>
+            {(id) => (
+              <Select id={id} {...f.bind('crewRole')}>
+                <option value="DRIVER">Driver</option>
+                <option value="HELPER">Helper</option>
+              </Select>
+            )}
+          </Field>
+        </div>
+        <Field label="Mobile number" hint="Optional. Shown to the office on trips." error={save.errors['phone']}>
+          {(id, d) => <Input id={id} aria-describedby={d} type="tel" inputMode="numeric" {...f.bind('phone')} />}
+        </Field>
+        {branches.data?.items.length ? (
+          <Field label="Branch" error={save.errors['branchId']}>
+            {(id) => (
+              <Select id={id} {...f.bind('branchId')}>
+                <option value="">No branch</option>
+                {branches.data.items.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        ) : null}
+        <ErrorNote error={save.error} />
+      </form>
+    </Sheet>
+  );
+}
+
+function NewPin({ user, onClose, onDone }: { user: AppUser; onClose: () => void; onDone: (card: PinCardData) => void }) {
+  const save = useSave<object, Omit<PinCardData, 'fresh'>>('POST', `/v1/drivers/${user.id}/pin`, [['users'], ['audit']], (r) => onDone({ ...r, fresh: false }));
+  return (
+    <Sheet
+      open
+      title={`New PIN for ${user.fullName}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button busy={save.isPending} onClick={() => save.mutate({})}>
+            Give a new PIN
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-[15px]">
+        <p>Use this when they forgot the PIN, changed or lost their phone, or the login is locked after wrong PINs.</p>
+        <p>The old PIN stops working at once, and the login is freed from the old phone: the next phone that signs in with the new PIN becomes theirs.</p>
+        <ErrorNote error={save.error} />
+      </div>
+    </Sheet>
+  );
+}
+
+function PinCard({ card, onClose }: { card: PinCardData; onClose: () => void }) {
+  const site = `${window.location.origin}/driver`;
+  return (
+    <Sheet
+      open
+      title={card.fresh ? `${card.fullName} can sign in now` : `New PIN for ${card.fullName}`}
+      onClose={onClose}
+      footer={<Button onClick={onClose}>I have noted the PIN</Button>}
+    >
+      <div className="flex flex-col gap-5">
+        <p className="text-[15px]">Give these to {card.fullName}. The PIN is shown only now: Viking keeps no readable copy.</p>
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 border border-ink bg-surface px-5 py-4">
+          <dt className="text-[14px] text-muted">Company code</dt>
+          <dd className="text-[18px] font-medium">{card.companyCode}</dd>
+          <dt className="text-[14px] text-muted">Employee ID</dt>
+          <dd className="text-[18px] font-medium tabular-nums">{card.employeeCode}</dd>
+          <dt className="text-[14px] text-muted">PIN</dt>
+          <dd className="font-plate text-[32px] font-bold tracking-[0.25em] tabular-nums">{card.pin}</dd>
+        </dl>
+        <div className="flex flex-col gap-1.5 text-[15px]">
+          <p className="font-medium">On their phone</p>
+          <p>
+            Open <span className="font-medium">{site}</span> in Chrome, sign in, then tap Add to home screen. The login works only on the first phone that signs in with it.
+          </p>
+        </div>
+      </div>
+    </Sheet>
   );
 }

@@ -64,6 +64,12 @@ export interface EvidenceStore {
   downloadUrl(key: string): Promise<string>;
 }
 
+/** Driver PINs (DynamoDB in AWS, in-memory in tests). Keyed by the hidden login address. */
+export interface DriverPinStore {
+  /** Sets a new PIN hash and clears the phone tie and any lock. */
+  setPin(login: string, pinHash: string): Promise<void>;
+}
+
 export interface Deps {
   db: Database;
   /** Refuse accounts with sensitive permissions until they use two-step sign-in. */
@@ -77,6 +83,7 @@ export interface Deps {
   /** Extracts verified claims from the request; null means unauthenticated. */
   getClaims: (raw: unknown) => Claims | null;
   outbox?: OutboxPublisher;
+  driverPins?: DriverPinStore;
 }
 
 export type AppEnv = {

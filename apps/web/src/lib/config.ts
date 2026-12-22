@@ -6,6 +6,8 @@ export interface AppConfig {
   apiUrl: string;
   userPoolId: string;
   userPoolClientId: string;
+  /** App client for the driver app (Employee ID + PIN). */
+  driverClientId?: string;
   wsUrl: string;
   mapStyleUrl: string;
 }
