@@ -127,6 +127,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/trips/:id/evidence` | cargo:write |
 | `POST /v1/trips/:id/items` | cargo:write |
 | `POST /v1/trips/:id/loading` | cargo:write |
+| `POST /v1/trips/:id/positions` | refused: Only the trip crew can share their location |
 | `POST /v1/trips/:id/price` | trip:write |
 | `POST /v1/trips/:id/status` | trip:write |
 | `POST /v1/trips/:id/unloading` | cargo:write |

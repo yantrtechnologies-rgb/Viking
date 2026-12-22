@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, CloudOff, Fuel, Navigation, ReceiptIndianRupee, RefreshCw } from 'lucide-react';
+import { ChevronLeft, CloudOff, Fuel, LocateFixed, LocateOff, Navigation, ReceiptIndianRupee, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useParams } from 'react-router';
 import { CREW_STAGES, TRIP_TRANSITIONS, type TripStatus } from '@viking/domain';
@@ -8,6 +8,7 @@ import { driverIdToken, driverSignOut, isSignedIn, signIn, SignInError } from '.
 import { formatDateTime, humanize } from '../../lib/format';
 import { SessionProvider, useSession } from '../../lib/session';
 import { enqueueMove, isOffline, useStageQueue } from '../../lib/stageQueue';
+import { usePhoneGps, useKeepScreenOn, type GpsState } from '../../lib/phoneGps';
 import type { Me } from '../../lib/types';
 import { Button, ErrorNote, Field, Input, Loading, Plate, Status, cn } from '../../components/ui';
 import { TripCargo } from '../Cargo';
@@ -166,6 +167,50 @@ function SignIn({ onDone }: { onDone: () => void }) {
   );
 }
 
+const useMyTrips = () =>
+  useQuery({ queryKey: ['driver-trips'], queryFn: () => cached<{ items: TripRow[] }>('trips', '/v1/trips'), refetchInterval: 120_000 });
+
+const GPS_TEXT: Record<GpsState, string> = {
+  off: '',
+  starting: 'Finding your location…',
+  sharing: 'Sharing your location with the office while this trip is under way.',
+  denied: 'Location is blocked. In Chrome, tap the lock icon next to the address, then allow Location.',
+  unavailable: 'Your location is not available. Turn on Location in the phone settings.',
+  tracker: 'The truck’s own GPS tracker is reporting, so your phone’s location is not needed.',
+};
+
+function LocationBar({ trip }: { trip: TripRow }) {
+  const gps = usePhoneGps(trip.id);
+  const [screenOn, setScreenOn] = useState(() => localStorage.getItem('viking.driver.screenOn') === '1');
+  const canKeepOn = useKeepScreenOn(screenOn && gps.state === 'sharing');
+  const problem = gps.state === 'denied' || gps.state === 'unavailable';
+  return (
+    <div role="status" className={cn('flex flex-col gap-1.5 px-4 py-2.5 text-[14px]', problem ? 'bg-signal-tint text-signal' : 'bg-route-tint text-route-dark')}>
+      <span className="flex items-start gap-2">
+        {problem ? <LocateOff className="mt-0.5 size-4 shrink-0" aria-hidden /> : <LocateFixed className="mt-0.5 size-4 shrink-0" aria-hidden />}
+        <span>
+          {GPS_TEXT[gps.state]}
+          {gps.state === 'sharing' && gps.lastSent ? ` Last sent ${gps.lastSent.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}.` : ''}
+          {gps.state === 'sharing' && gps.pending > 5 ? ` ${gps.pending} points waiting for signal.` : ''}
+        </span>
+      </span>
+      {gps.state === 'sharing' && canKeepOn ? (
+        <label className="flex items-center gap-2 pl-6 text-ink">
+          <input
+            type="checkbox"
+            checked={screenOn}
+            onChange={(e) => {
+              setScreenOn(e.target.checked);
+              localStorage.setItem('viking.driver.screenOn', e.target.checked ? '1' : '0');
+            }}
+          />
+          Keep the screen on while driving (location stops when the screen turns off)
+        </label>
+      ) : null}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ layout
 function useInstallPrompt() {
   const [prompt, setPrompt] = useState<(Event & { prompt: () => Promise<void> }) | null>(null);
@@ -187,6 +232,8 @@ function Frame() {
   const [online, setOnline] = useState(navigator.onLine);
   const refresh = useCallback(() => void qc.invalidateQueries(), [qc]);
   const queue = useStageQueue(refresh);
+  const trips = useMyTrips();
+  const underWay = trips.data?.items.find((t) => ACTIVE.includes(t.status));
   useEffect(() => {
     const on = () => setOnline(true);
     const off = () => setOnline(false);
@@ -210,6 +257,7 @@ function Frame() {
           Sign out
         </button>
       </header>
+      {underWay ? <LocationBar trip={underWay} /> : null}
       {!online || queue.items.length ? (
         <div role="status" className="flex items-start gap-2 bg-marigold-tint px-4 py-2.5 text-[14px]">
           <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -246,7 +294,7 @@ function Frame() {
 
 // ------------------------------------------------------------------ my trips
 function MyTrips() {
-  const trips = useQuery({ queryKey: ['driver-trips'], queryFn: () => cached<{ items: TripRow[] }>('trips', '/v1/trips'), refetchInterval: 120_000 });
+  const trips = useMyTrips();
   if (trips.isLoading) return <Loading label="Loading your trips" />;
   if (trips.error) return <ErrorNote error={trips.error} />;
   const items = trips.data?.items ?? [];

@@ -11,7 +11,7 @@ import {
   keys,
   type FieldMapping,
 } from '@viking/domain';
-import { storePoints } from './gpsIngest.js';
+import { storePoints } from './telemetryWriter.js';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const TABLE = process.env.TRACKING_TABLE as string;

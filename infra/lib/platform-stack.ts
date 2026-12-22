@@ -377,6 +377,9 @@ export class PlatformStack extends Stack {
     apiFn.addEnvironment('EVIDENCE_BUCKET', evidenceBucket.bucketName);
     trackingTable.grantReadData(apiFn);
     telemetryTable.grantReadData(apiFn);
+    // Phone GPS from the driver app: fixes into telemetry, latest position into the tracking table.
+    telemetryTable.grantWriteData(apiFn);
+    trackingTable.grantWriteData(apiFn);
 
     // Outbox sweeper every 5 minutes (private VPC)
     const sweeperFn = fn('OutboxSweeperFunction', 'sweeper.ts', {

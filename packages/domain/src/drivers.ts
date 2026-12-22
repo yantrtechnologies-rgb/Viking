@@ -12,6 +12,10 @@ export const PIN_LENGTH = 6;
 /** Wrong PINs in a row before the account is locked for a while. */
 export const MAX_PIN_FAILURES = 5;
 export const PIN_LOCK_MINUTES = 30;
+/** A truck's own tracker wins: phone positions are not used while it reported this recently. */
+export const TRACKER_PRIORITY_MINUTES = 10;
+/** How often the driver app sends the positions it collected. */
+export const PHONE_GPS_SEND_SECONDS = 30;
 
 export const employeeCodeSchema = z
   .string()

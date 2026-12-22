@@ -1,5 +1,5 @@
 import type { Database } from '@viking/db';
-import type { Permission } from '@viking/domain';
+import type { GpsPoint, Permission } from '@viking/domain';
 
 /** Identity claims taken from the verified Cognito ID token (API Gateway JWT authorizer). */
 export interface Claims {
@@ -84,6 +84,8 @@ export interface Deps {
   getClaims: (raw: unknown) => Claims | null;
   outbox?: OutboxPublisher;
   driverPins?: DriverPinStore;
+  /** Writes phone GPS fixes like a tracker's (DynamoDB in AWS, in-memory in tests). */
+  phoneGps?: (target: { tenantId: string; vehicleId: string; ownerId: string | null; userId: string }, points: GpsPoint[]) => Promise<{ stored: number; duplicates: number; rejected: number }>;
 }
 
 export type AppEnv = {

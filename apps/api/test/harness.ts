@@ -62,6 +62,30 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     tracking,
     sealKey: seal.publicKey,
     driverPins: { setPin: async (login, hash) => void pins.set(login, hash) },
+    phoneGps: async (t, points) => {
+      const key = `${t.tenantId}/${t.vehicleId}`;
+      const trail = trails.get(key) ?? [];
+      let stored = 0;
+      let duplicates = 0;
+      for (const pt of points) {
+        const ts = typeof pt.ts === 'number' ? new Date(pt.ts).toISOString() : new Date(pt.ts).toISOString();
+        if (trail.some((x) => x.ts === ts)) {
+          duplicates++;
+          continue;
+        }
+        trail.push({ ts, lat: pt.lat, lng: pt.lng, speed: pt.speed ?? null, accuracy: pt.accuracy ?? null, source: 'PHONE' });
+        stored++;
+      }
+      trail.sort((a, b) => a.ts.localeCompare(b.ts));
+      trails.set(key, trail);
+      const newest = trail.at(-1);
+      if (newest) {
+        const list = (positions.get(t.tenantId) ?? []).filter((x) => x.vehicleId !== t.vehicleId);
+        list.push({ vehicleId: t.vehicleId, lat: newest.lat, lng: newest.lng, accuracy: newest.accuracy, speed: newest.speed, heading: null, deviceTs: newest.ts, receivedAt: new Date().toISOString(), source: 'PHONE', deviceId: `phone:${t.userId}`, ownerId: t.ownerId });
+        positions.set(t.tenantId, list);
+      }
+      return { stored, duplicates, rejected: 0 };
+    },
     evidence: {
       uploadUrl: async (key) => `https://evidence.test/${key}?signature=put`,
       downloadUrl: async (key) => `https://evidence.test/${key}?signature=get`,
