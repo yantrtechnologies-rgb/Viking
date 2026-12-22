@@ -745,3 +745,53 @@ export const tallyExportItem = pgTable('tally_export_item', {
   sourceId: uuid('source_id').notNull(),
   number: text('number').notNull(),
 });
+
+// ---------------------------------------------------------------- Phase 5: savings and ROI
+export const savingsBaseline = pgTable('savings_baseline', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  versionNo: integer('version_no').notNull(),
+  effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
+  metrics: jsonb('metrics').notNull(),
+  status: text('status').notNull().default('DRAFT'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  approvedBy: uuid('approved_by'),
+  approvedAt: ts('approved_at'),
+  version: integer('version').notNull().default(1),
+});
+
+export const savingsEntry = pgTable('savings_entry', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  category: text('category').notNull(),
+  sourceKind: text('source_kind').notNull(),
+  sourceId: uuid('source_id').notNull(),
+  sourcePeriod: text('source_period').notNull().default(''),
+  baselineId: uuid('baseline_id'),
+  amount: numeric('amount', { mode: 'number' }).notNull(),
+  occurredOn: date('occurred_on', { mode: 'string' }).notNull(),
+  basis: text('basis').notNull(),
+  status: text('status').notNull().default('ESTIMATED'),
+  recordedBy: uuid('recorded_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  validatedBy: uuid('validated_by'),
+  validatedAt: ts('validated_at'),
+  verifiedBy: uuid('verified_by'),
+  verifiedAt: ts('verified_at'),
+  rejectedBy: uuid('rejected_by'),
+  rejectedAt: ts('rejected_at'),
+  note: text('note'),
+  version: integer('version').notNull().default(1),
+});
+
+export const roiScenario = pgTable('roi_scenario', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  name: text('name').notNull(),
+  inputs: jsonb('inputs').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});

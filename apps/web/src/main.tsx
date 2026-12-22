@@ -22,6 +22,9 @@ import { SettlementDetailPage, Settlements } from './pages/Settlements';
 import { RateCardPage, RateCards } from './pages/RateCards';
 import { Tally } from './pages/Tally';
 import { Profitability } from './pages/Profitability';
+import { Savings } from './pages/Savings';
+import { Roi } from './pages/Roi';
+import { Scorecards } from './pages/Scorecards';
 import { Login } from './pages/Login';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
@@ -54,6 +57,9 @@ const companyRouter = createBrowserRouter([
       { path: '/rates', element: <RateCards /> },
       { path: '/tally', element: <Tally /> },
       { path: '/profitability', element: <Profitability /> },
+      { path: '/scorecards', element: <Scorecards /> },
+      { path: '/savings', element: <Savings /> },
+      { path: '/roi', element: <Roi /> },
       { path: '/rates/:id', element: <RateCardPage /> },
       { path: '/settlements', element: <Settlements /> },
       { path: '/settlements/:id', element: <SettlementDetailPage /> },

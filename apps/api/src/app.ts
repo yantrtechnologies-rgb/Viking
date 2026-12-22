@@ -19,6 +19,7 @@ import { settlementRoutes } from './routes/settlements.js';
 import { rateRoutes } from './routes/rates.js';
 import { tallyRoutes } from './routes/tally.js';
 import { reportRoutes } from './routes/reports.js';
+import { savingsRoutes } from './routes/savings.js';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -71,6 +72,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', rateRoutes);
   v1.route('/', tallyRoutes);
   v1.route('/', reportRoutes);
+  v1.route('/', savingsRoutes);
   v1.route('/', accessRoutes);
   app.route('/v1', v1);
   return app;

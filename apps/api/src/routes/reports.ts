@@ -1,9 +1,14 @@
-import { and, between, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, between, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema, withScope, type Tx } from '@viking/db';
 import {
   AppError,
+  clampScore,
+  fullToFull,
+  overallScore,
+  ratio,
+  type ScoreFactor,
   REPORT_GROUPS,
   addTo,
   emptyRow,
@@ -289,3 +294,136 @@ reportRoutes.get('/reports/overview', async (c) => {
 function pick(f: Awaited<ReturnType<typeof periodFigures>>) {
   return { tripsDelivered: f.tripsDelivered, revenue: f.revenue, contribution: f.contribution, margin: f.margin, invoiced: f.invoiced, collected: f.collected, fuelSpend: f.fuelSpend };
 }
+
+// ------------------------------------------------------------------ scorecards
+/**
+ * Explainable scorecards: each factor shows its measurement, its 0–100 score and the rule. A
+ * factor with no data is left out and the others are reweighted, so nobody is marked down for
+ * something Viking did not see.
+ */
+reportRoutes.get('/reports/scorecards', async (c) => {
+  const p = c.get('principal');
+  const { from, to } = period(c);
+  const kind = z.enum(['driver', 'vehicle']).catch('driver').parse(c.req.query('kind') ?? 'driver');
+  const start = new Date(`${from}T00:00:00+05:30`);
+  const end = new Date(`${to}T23:59:59.999+05:30`);
+  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const delivered = await tx
+      .select({ id: schema.trip.id, vehicleId: schema.trip.vehicleId, plannedEnd: schema.trip.plannedEnd, actualEnd: schema.trip.actualEnd })
+      .from(schema.trip)
+      .where(and(inArray(schema.trip.status, DELIVERED), sql`${istDate(schema.trip.actualEnd)} between ${from} and ${to}`));
+    const ids = delivered.map((t) => t.id);
+    const disputed = new Set(
+      ids.length ? (await tx.selectDistinct({ tripId: schema.discrepancyCase.tripId }).from(schema.discrepancyCase).where(inArray(schema.discrepancyCase.tripId, ids))).map((d) => d.tripId) : [],
+    );
+    const GRACE = 2 * 3600_000;
+    const onTime = (ts: typeof delivered) => {
+      const planned = ts.filter((t) => t.plannedEnd && t.actualEnd);
+      const ok = planned.filter((t) => t.actualEnd!.getTime() <= t.plannedEnd!.getTime() + GRACE).length;
+      return { ok, of: planned.length };
+    };
+    const cargoFactor = (ts: typeof delivered, weight: number): ScoreFactor => {
+      const clean = ts.filter((t) => !disputed.has(t.id)).length;
+      return { key: 'cargo', label: 'Goods delivered without a discrepancy', value: `${clean} of ${ts.length} trips`, score: ratio(clean, ts.length), weight, rule: 'Share of delivered trips with no shortage, excess or damage reported' };
+    };
+
+    if (kind === 'driver') {
+      const crew = ids.length
+        ? await tx.select({ tripId: schema.tripCrew.tripId, userId: schema.tripCrew.userId }).from(schema.tripCrew).where(and(inArray(schema.tripCrew.tripId, ids), eq(schema.tripCrew.crewRole, 'DRIVER')))
+        : [];
+      const fuel = await tx
+        .select({ by: schema.fuelEntry.recordedBy, status: schema.fuelEntry.status, anomalies: schema.fuelEntry.anomalies })
+        .from(schema.fuelEntry)
+        .where(and(gte(schema.fuelEntry.filledAt, start), lte(schema.fuelEntry.filledAt, end)));
+      const exp = await tx
+        .select({ by: schema.expense.recordedBy, status: schema.expense.status })
+        .from(schema.expense)
+        .where(and(gte(schema.expense.incurredAt, start), lte(schema.expense.incurredAt, end)));
+      const people = new Set([...crew.map((x) => x.userId)]);
+      const driverRole = await tx
+        .select({ userId: schema.userRole.userId })
+        .from(schema.userRole)
+        .innerJoin(schema.role, and(eq(schema.role.id, schema.userRole.roleId), eq(schema.role.tenantId, schema.userRole.tenantId)))
+        .where(eq(schema.role.name, 'DRIVER'));
+      for (const d of driverRole) people.add(d.userId);
+      if (!people.size) return { from, to, kind, items: [] };
+      const users = await tx.select({ id: schema.appUser.id, name: schema.appUser.fullName, email: schema.appUser.email }).from(schema.appUser).where(inArray(schema.appUser.id, [...people]));
+      const items = users.map((u) => {
+        const mine = delivered.filter((t) => crew.some((x) => x.userId === u.id && x.tripId === t.id));
+        const t = onTime(mine);
+        const decided = [...fuel, ...exp].filter((x) => x.by === u.id && x.status !== 'PENDING');
+        const approved = decided.filter((x) => x.status === 'APPROVED').length;
+        const fills = fuel.filter((x) => x.by === u.id);
+        const cleanFills = fills.filter((x) => !(Array.isArray(x.anomalies) && x.anomalies.length)).length;
+        const factors: ScoreFactor[] = [
+          { key: 'onTime', label: 'On-time delivery', value: `${t.ok} of ${t.of} trips with a planned time`, score: ratio(t.ok, t.of), weight: 30, rule: 'Delivered within 2 hours of the planned time' },
+          { key: 'claims', label: 'Fuel and expense claims accepted', value: `${approved} of ${decided.length} decided`, score: ratio(approved, decided.length), weight: 25, rule: 'Share of their claims approved rather than rejected' },
+          cargoFactor(mine, 25),
+          { key: 'fuel', label: 'Fuel fills without warnings', value: `${cleanFills} of ${fills.length} fills`, score: ratio(cleanFills, fills.length), weight: 20, rule: 'Fills not flagged for low mileage, overfilling, odometer or location problems' },
+        ];
+        return { id: u.id, name: u.name ?? u.email, trips: mine.length, score: overallScore(factors), factors };
+      });
+      return { from, to, kind, items: items.filter((i) => i.trips || i.factors.some((f) => f.score !== null)).sort((a, b) => (b.score ?? -1) - (a.score ?? -1)) };
+    }
+
+    // Trucks
+    const vehicles = await tx
+      .select({ id: schema.vehicle.id, reg: schema.vehicle.registrationNo, expectedKmpl: schema.vehicle.expectedKmpl })
+      .from(schema.vehicle)
+      .where(sql`${schema.vehicle.status} <> 'INACTIVE'`);
+    const running = await tx
+      .select({ vehicleId: schema.trip.vehicleId, s: schema.trip.actualStart, e: schema.trip.actualEnd })
+      .from(schema.trip)
+      .where(and(sql`${schema.trip.actualStart} is not null`, lte(schema.trip.actualStart, end), sql`coalesce(${schema.trip.actualEnd}, now()) >= ${start}`));
+    const fills = await tx
+      .select({ vehicleId: schema.fuelEntry.vehicleId, litres: schema.fuelEntry.litres, amount: schema.fuelEntry.amount, odometerKm: schema.fuelEntry.odometerKm, fullTank: schema.fuelEntry.fullTank })
+      .from(schema.fuelEntry)
+      .where(and(eq(schema.fuelEntry.status, 'APPROVED'), gte(schema.fuelEntry.filledAt, start), lte(schema.fuelEntry.filledAt, end)))
+      .orderBy(schema.fuelEntry.filledAt);
+    const money = group(await tripsWithEconomics(tx, from, to), await monthlyHire(tx, from, to), 'vehicle');
+    const nowMs = Date.now();
+    const periodMs = Math.max(1, Math.min(end.getTime(), nowMs) - start.getTime());
+    const items = vehicles.map((v) => {
+      // Time on trips, merged so overlapping trips are not counted twice.
+      const spans = running
+        .filter((r) => r.vehicleId === v.id)
+        .map((r) => [Math.max(r.s!.getTime(), start.getTime()), Math.min((r.e ?? new Date(nowMs)).getTime(), end.getTime(), nowMs)] as const)
+        .filter(([a, b]) => b > a)
+        .sort((a, b) => a[0] - b[0]);
+      let busy = 0;
+      let reach = -Infinity;
+      for (const [a, b] of spans) {
+        const from_ = Math.max(a, reach);
+        if (b > from_) busy += b - from_;
+        reach = Math.max(reach, b);
+      }
+      const util = Math.round((busy / periodMs) * 1000) / 10;
+      const m = fullToFull(fills.filter((f) => f.vehicleId === v.id));
+      const row = money.find((r) => r.key === v.id);
+      const mine = delivered.filter((t) => t.vehicleId === v.id);
+      const factors: ScoreFactor[] = [
+        { key: 'utilisation', label: 'Time on trips', value: `${util}% of the period`, score: clampScore((util / 80) * 100), weight: 30, rule: '80% of the time on trips or more scores full marks' },
+        {
+          key: 'mileage',
+          label: 'Mileage',
+          value: m ? `${m.kmpl} km/l${v.expectedKmpl ? ` against ${v.expectedKmpl} expected` : ''}` : 'Not enough full-tank fills',
+          score: m && v.expectedKmpl ? clampScore((m.kmpl / v.expectedKmpl) * 100) : null,
+          weight: 25,
+          rule: 'Mileage from full-tank fills as a share of the truck’s expected mileage',
+        },
+        {
+          key: 'margin',
+          label: 'Contribution margin',
+          value: row?.margin !== null && row?.margin !== undefined ? `${row.margin}% on ₹${row.revenue}` : 'No revenue',
+          score: row?.margin !== null && row?.margin !== undefined ? clampScore((row.margin / 20) * 100) : null,
+          weight: 30,
+          rule: 'A 20% margin or more scores full marks; a loss scores nothing',
+        },
+        cargoFactor(mine, 15),
+      ];
+      return { id: v.id, name: v.reg, trips: mine.length, score: overallScore(factors), factors };
+    });
+    return { from, to, kind, items: items.sort((a, b) => (b.score ?? -1) - (a.score ?? -1)) };
+  });
+  return c.json(result);
+});
