@@ -20,6 +20,7 @@ import { InvoiceDetailPage, Invoices } from './pages/Invoices';
 import { CustomerStatementPage, Receivables } from './pages/Receivables';
 import { SettlementDetailPage, Settlements } from './pages/Settlements';
 import { RateCardPage, RateCards } from './pages/RateCards';
+import { Tally } from './pages/Tally';
 import { Login } from './pages/Login';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
@@ -50,6 +51,7 @@ const companyRouter = createBrowserRouter([
       { path: '/receivables', element: <Receivables /> },
       { path: '/receivables/:id', element: <CustomerStatementPage /> },
       { path: '/rates', element: <RateCards /> },
+      { path: '/tally', element: <Tally /> },
       { path: '/rates/:id', element: <RateCardPage /> },
       { path: '/settlements', element: <Settlements /> },
       { path: '/settlements/:id', element: <SettlementDetailPage /> },

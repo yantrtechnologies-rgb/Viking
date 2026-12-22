@@ -715,3 +715,33 @@ export const rateLane = pgTable('rate_lane', {
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------- Phase 4: Tally
+export const tallySettings = pgTable('tally_settings', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  settings: jsonb('settings').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const tallyExport = pgTable('tally_export', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  periodFrom: date('period_from', { mode: 'string' }).notNull(),
+  periodTo: date('period_to', { mode: 'string' }).notNull(),
+  kinds: text('kinds').array().notNull(),
+  counts: jsonb('counts').notNull(),
+  mastersXml: text('masters_xml').notNull(),
+  vouchersXml: text('vouchers_xml').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const tallyExportItem = pgTable('tally_export_item', {
+  tenantId: uuid('tenant_id').notNull(),
+  exportId: uuid('export_id').notNull(),
+  kind: text('kind').notNull(),
+  sourceId: uuid('source_id').notNull(),
+  number: text('number').notNull(),
+});

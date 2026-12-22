@@ -1,0 +1,291 @@
+import { and, between, eq, inArray, lte, sql } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { schema, withScope, type Tx } from '@viking/db';
+import {
+  AppError,
+  REPORT_GROUPS,
+  addTo,
+  emptyRow,
+  previousPeriod,
+  proratedMonthly,
+  reportPeriodSchema,
+  tripEconomics,
+  type LeaseForTrip,
+  type ProfitRow,
+  type ReportGroup,
+  type TripEconomics,
+} from '@viking/domain';
+import type { AppEnv } from '../context.js';
+import { invoiceBalances, todayIst } from '../ledger.js';
+import { requirePermission, scopeOf } from '../middleware.js';
+
+export const reportRoutes = new Hono<AppEnv>();
+reportRoutes.use('/reports/*', requirePermission('report:read'));
+reportRoutes.use('/reports/*', async (c, next) => {
+  if (c.get('principal').fleetOwnerId) throw new AppError('FORBIDDEN', 'Not available in the vendor portal');
+  return next();
+});
+
+const istDate = (col: unknown) => sql<string>`((${col}) at time zone 'Asia/Kolkata')::date`;
+const DELIVERED = ['POD_VERIFIED', 'INVOICED', 'PAID', 'CLOSED'];
+
+function period(c: { req: { query: (k: string) => string | undefined } }) {
+  const today = todayIst();
+  const parsed = reportPeriodSchema.safeParse({ from: c.req.query('from') ?? `${today.slice(0, 8)}01`, to: c.req.query('to') ?? today });
+  if (!parsed.success) throw new AppError('VALIDATION', parsed.error.issues[0]?.message ?? 'Choose a valid period');
+  return parsed.data;
+}
+
+interface TripFacts {
+  id: string;
+  tripNo: string;
+  endedOn: string;
+  customerId: string | null;
+  customerName: string | null;
+  vehicleId: string | null;
+  registrationNo: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  lane: string;
+  economics: TripEconomics;
+}
+
+/** Delivered trips in the period with what each earned and cost. */
+async function tripsWithEconomics(tx: Tx, from: string, to: string): Promise<TripFacts[]> {
+  const trips = await tx
+    .select({
+      id: schema.trip.id,
+      tripNo: schema.trip.tripNo,
+      freight: schema.trip.freightAmount,
+      endedOn: istDate(schema.trip.actualEnd),
+      customerId: schema.trip.customerId,
+      customerName: schema.customer.name,
+      vehicleId: schema.trip.vehicleId,
+      registrationNo: schema.vehicle.registrationNo,
+      ownerId: schema.trip.ownerId,
+      ownerName: schema.fleetOwner.name,
+    })
+    .from(schema.trip)
+    .leftJoin(schema.customer, and(eq(schema.customer.id, schema.trip.customerId), eq(schema.customer.tenantId, schema.trip.tenantId)))
+    .leftJoin(schema.vehicle, and(eq(schema.vehicle.id, schema.trip.vehicleId), eq(schema.vehicle.tenantId, schema.trip.tenantId)))
+    .leftJoin(schema.fleetOwner, and(eq(schema.fleetOwner.id, schema.trip.ownerId), eq(schema.fleetOwner.tenantId, schema.trip.tenantId)))
+    .where(and(inArray(schema.trip.status, DELIVERED), sql`${istDate(schema.trip.actualEnd)} between ${from} and ${to}`));
+  if (!trips.length) return [];
+  const ids = trips.map((t) => t.id);
+  const [stops, fuel, expenses, leases, earnings] = await Promise.all([
+    tx.select({ tripId: schema.tripStop.tripId, kind: schema.tripStop.kind, name: schema.tripStop.name, seq: schema.tripStop.seq }).from(schema.tripStop).where(inArray(schema.tripStop.tripId, ids)),
+    tx.select({ tripId: schema.fuelEntry.tripId, amount: schema.fuelEntry.amount }).from(schema.fuelEntry).where(and(inArray(schema.fuelEntry.tripId, ids), eq(schema.fuelEntry.status, 'APPROVED'))),
+    tx
+      .select({ tripId: schema.expense.tripId, amount: schema.expense.amount, category: schema.expense.category, paidBy: schema.expense.paidBy, recoverable: schema.expense.recoverable })
+      .from(schema.expense)
+      .where(and(inArray(schema.expense.tripId, ids), eq(schema.expense.status, 'APPROVED'))),
+    tx.select().from(schema.leaseTerms),
+    tx
+      .select({ tripId: schema.settlementLine.tripId, amount: schema.settlementLine.amount })
+      .from(schema.settlementLine)
+      .innerJoin(schema.settlement, and(eq(schema.settlement.id, schema.settlementLine.settlementId), eq(schema.settlement.tenantId, schema.settlementLine.tenantId)))
+      .where(and(inArray(schema.settlementLine.tripId, ids), eq(schema.settlementLine.kind, 'EARNING'), eq(schema.settlementLine.active, true), inArray(schema.settlement.status, ['APPROVED', 'PAID']))),
+  ]);
+  const lease = new Map(leases.map((l) => [l.ownerId, l]));
+  return trips.map((t) => {
+    const s = stops.filter((x) => x.tripId === t.id).sort((a, b) => a.seq - b.seq);
+    const from_ = s.find((x) => x.kind === 'PICKUP')?.name ?? '?';
+    const to_ = s.filter((x) => x.kind === 'DELIVERY').at(-1)?.name ?? '?';
+    const l = t.ownerId ? lease.get(t.ownerId) : undefined;
+    const earned = earnings.filter((e) => e.tripId === t.id);
+    return {
+      id: t.id,
+      tripNo: t.tripNo,
+      endedOn: String(t.endedOn),
+      customerId: t.customerId,
+      customerName: t.customerName,
+      vehicleId: t.vehicleId,
+      registrationNo: t.registrationNo,
+      ownerId: t.ownerId,
+      ownerName: t.ownerName,
+      lane: `${from_} to ${to_}`,
+      economics: tripEconomics({
+        freight: t.freight,
+        fuel: fuel.filter((f) => f.tripId === t.id),
+        expenses: expenses.filter((e) => e.tripId === t.id),
+        lease: t.ownerId && l ? ({ basis: l.basis, sharePct: l.sharePct, perTripAmount: l.perTripAmount, deductFuel: l.deductFuel, deductCategories: l.deductCategories } as LeaseForTrip) : null,
+        settledEarning: earned.length ? earned.reduce((a, e) => a + e.amount, 0) : null,
+      }),
+    };
+  });
+}
+
+/** Monthly hire for leased trucks in the period, charged to each truck (not to any one trip). */
+async function monthlyHire(tx: Tx, from: string, to: string) {
+  const leases = (await tx.select().from(schema.leaseTerms)).filter((l) => l.basis === 'FIXED_MONTHLY' && l.monthlyRent && l.effectiveFrom <= to);
+  if (!leases.length) return [];
+  const vehicles = await tx
+    .select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo, ownerId: schema.vehicle.ownerId, ownerName: schema.fleetOwner.name })
+    .from(schema.vehicle)
+    .innerJoin(schema.fleetOwner, and(eq(schema.fleetOwner.id, schema.vehicle.ownerId), eq(schema.fleetOwner.tenantId, schema.vehicle.tenantId)))
+    .where(and(inArray(schema.vehicle.ownerId, leases.map((l) => l.ownerId)), sql`${schema.vehicle.status} <> 'INACTIVE'`));
+  return vehicles.map((v) => {
+    const l = leases.find((x) => x.ownerId === v.ownerId)!;
+    const start = l.effectiveFrom > from ? l.effectiveFrom : from;
+    return { ...v, amount: proratedMonthly(l.monthlyRent!, start, to) };
+  });
+}
+
+function group(trips: TripFacts[], hire: Awaited<ReturnType<typeof monthlyHire>>, by: ReportGroup): ProfitRow[] {
+  const rows = new Map<string, ProfitRow>();
+  const row = (key: string, label: string) => rows.get(key) ?? rows.set(key, emptyRow(key, label)).get(key)!;
+  for (const t of trips) {
+    const [key, label] =
+      by === 'trip' ? [t.id, t.tripNo]
+      : by === 'vehicle' ? [t.vehicleId ?? 'none', t.registrationNo ?? 'No truck']
+      : by === 'customer' ? [t.customerId ?? 'none', t.customerName ?? 'No customer']
+      : by === 'owner' ? [t.ownerId ?? 'own', t.ownerName ?? 'Own trucks']
+      : [t.lane.toLowerCase(), t.lane];
+    addTo(row(key, label), t.economics);
+  }
+  if (by === 'vehicle' || by === 'owner') {
+    for (const h of hire) {
+      const r = by === 'vehicle' ? row(h.id, h.registrationNo) : row(h.ownerId!, h.ownerName);
+      addTo(r, { revenue: 0, fuel: 0, expenses: 0, ownerHire: h.amount, recoveries: 0, cost: h.amount, contribution: -h.amount }, false);
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.contribution - a.contribution);
+}
+
+function totalOf(rows: ProfitRow[]) {
+  const total = emptyRow('total', 'Total');
+  for (const r of rows) {
+    addTo(total, { revenue: r.revenue, fuel: r.fuel, expenses: r.expenses, ownerHire: r.ownerHire, recoveries: r.recoveries, cost: r.cost, contribution: r.contribution }, false);
+    total.trips += r.trips;
+    total.estimated += r.estimated;
+    total.missingFreight += r.missingFreight;
+  }
+  return total;
+}
+
+// ------------------------------------------------------------------ profitability
+reportRoutes.get('/reports/profitability', async (c) => {
+  const p = c.get('principal');
+  const { from, to } = period(c);
+  const by = z.enum(REPORT_GROUPS).catch('trip').parse(c.req.query('groupBy') ?? 'trip');
+  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const trips = await tripsWithEconomics(tx, from, to);
+    // Monthly hire belongs to trucks and owners; trip, customer and lane views leave it out, and the total says so.
+    const hire = await monthlyHire(tx, from, to);
+    const rows = group(trips, hire, by);
+    const trip = by === 'trip' ? new Map(trips.map((t) => [t.id, t])) : null;
+    return {
+      from,
+      to,
+      groupBy: by,
+      rows: rows.map((r) => {
+        const t = trip?.get(r.key);
+        return t ? { ...r, endedOn: t.endedOn, customer: t.customerName, registrationNo: t.registrationNo, lane: t.lane } : r;
+      }),
+      total: totalOf(rows),
+      monthlyHireLeftOut: by === 'vehicle' || by === 'owner' ? 0 : hire.reduce((s, h) => s + Math.round(h.amount * 100), 0) / 100,
+    };
+  });
+  return c.json(result);
+});
+
+// ------------------------------------------------------------------ executive overview
+async function periodFigures(tx: Tx, from: string, to: string) {
+  const trips = await tripsWithEconomics(tx, from, to);
+  const hire = await monthlyHire(tx, from, to);
+  const total = totalOf(group(trips, hire, 'owner'));
+  const [inv] = await tx
+    .select({ n: sql<number>`count(*)::int`, total: sql<string>`coalesce(sum(${schema.invoice.total}), 0)` })
+    .from(schema.invoice)
+    .where(and(eq(schema.invoice.status, 'ISSUED'), between(schema.invoice.invoiceDate, from, to)));
+  const [rec] = await tx
+    .select({ amount: sql<string>`coalesce(sum(${schema.payment.amount}), 0)`, tds: sql<string>`coalesce(sum(${schema.payment.tdsAmount}), 0)` })
+    .from(schema.payment)
+    .where(and(eq(schema.payment.status, 'RECEIVED'), between(schema.payment.receivedOn, from, to)));
+  const [fuel] = await tx
+    .select({ litres: sql<string>`coalesce(sum(${schema.fuelEntry.litres}), 0)`, amount: sql<string>`coalesce(sum(${schema.fuelEntry.amount}), 0)` })
+    .from(schema.fuelEntry)
+    .where(and(eq(schema.fuelEntry.status, 'APPROVED'), sql`${istDate(schema.fuelEntry.filledAt)} between ${from} and ${to}`));
+  return {
+    tripsDelivered: trips.length,
+    revenue: total.revenue,
+    cost: total.cost,
+    contribution: total.contribution,
+    margin: total.margin,
+    invoiced: Number(inv?.total ?? 0),
+    invoices: inv?.n ?? 0,
+    collected: Number(rec?.amount ?? 0),
+    tdsDeducted: Number(rec?.tds ?? 0),
+    fuelLitres: Number(fuel?.litres ?? 0),
+    fuelSpend: Number(fuel?.amount ?? 0),
+    estimated: total.estimated,
+    missingFreight: total.missingFreight,
+    topCustomers: group(trips, [], 'customer').slice(0, 5).map((r) => ({ key: r.key, label: r.label, revenue: r.revenue, contribution: r.contribution, margin: r.margin, trips: r.trips })),
+    lossTrips: trips
+      .filter((t) => t.economics.contribution < 0)
+      .sort((a, b) => a.economics.contribution - b.economics.contribution)
+      .slice(0, 5)
+      .map((t) => ({ id: t.id, tripNo: t.tripNo, lane: t.lane, contribution: t.economics.contribution })),
+  };
+}
+
+reportRoutes.get('/reports/overview', async (c) => {
+  const p = c.get('principal');
+  const { from, to } = period(c);
+  const prev = previousPeriod(from, to);
+  const today = todayIst();
+  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const current = await periodFigures(tx, from, to);
+    const previous = await periodFigures(tx, prev.from, prev.to);
+    // Right now, whatever the period.
+    const issued = await tx.select({ id: schema.invoice.id, dueDate: schema.invoice.dueDate }).from(schema.invoice).where(eq(schema.invoice.status, 'ISSUED'));
+    const balances = await invoiceBalances(tx, issued.map((i) => i.id));
+    const open = issued.map((i) => ({ dueDate: i.dueDate, balance: balances.get(i.id)?.balance ?? 0 })).filter((b) => b.balance > 0);
+    const [fleet] = await tx
+      .select({
+        total: sql<number>`count(*) filter (where ${schema.vehicle.status} <> 'INACTIVE')::int`,
+        onTrip: sql<number>`count(*) filter (where ${schema.vehicle.status} in ('ASSIGNED','LOADING','IN_TRANSIT','UNLOADING'))::int`,
+        idle: sql<number>`count(*) filter (where ${schema.vehicle.status} = 'AVAILABLE')::int`,
+        offRoad: sql<number>`count(*) filter (where ${schema.vehicle.status} in ('UNDER_MAINTENANCE','BREAKDOWN'))::int`,
+      })
+      .from(schema.vehicle);
+    const [docs] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(schema.vehicleDocument)
+      .where(lte(schema.vehicleDocument.validTo, sql`(current_date + 30)`));
+    const [pendingFuel] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.fuelEntry).where(eq(schema.fuelEntry.status, 'PENDING'));
+    const [pendingExp] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.expense).where(eq(schema.expense.status, 'PENDING'));
+    const [disc] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.discrepancyCase).where(inArray(schema.discrepancyCase.status, ['OPEN', 'INVESTIGATING']));
+    const [drafts] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.settlement).where(eq(schema.settlement.status, 'DRAFT'));
+    const [toPay] = await tx.select({ n: sql<number>`count(*)::int`, amount: sql<string>`coalesce(sum(${schema.settlement.net}), 0)` }).from(schema.settlement).where(eq(schema.settlement.status, 'APPROVED'));
+    const [unbilled] = await tx.select({ n: sql<number>`count(*)::int`, amount: sql<string>`coalesce(sum(${schema.trip.freightAmount}), 0)` }).from(schema.trip).where(eq(schema.trip.status, 'POD_VERIFIED'));
+    return {
+      from,
+      to,
+      previous: { ...prev, ...pick(previous) },
+      current,
+      now: {
+        outstanding: open.reduce((s, b) => s + Math.round(b.balance * 100), 0) / 100,
+        overdue: open.filter((b) => b.dueDate < today).reduce((s, b) => s + Math.round(b.balance * 100), 0) / 100,
+        fleet: fleet ?? { total: 0, onTrip: 0, idle: 0, offRoad: 0 },
+        attention: {
+          documentsExpiring: docs?.n ?? 0,
+          fuelToApprove: pendingFuel?.n ?? 0,
+          expensesToApprove: pendingExp?.n ?? 0,
+          openDiscrepancies: disc?.n ?? 0,
+          settlementDrafts: drafts?.n ?? 0,
+          settlementsToPay: toPay?.n ?? 0,
+          settlementsToPayAmount: Number(toPay?.amount ?? 0),
+          tripsToInvoice: unbilled?.n ?? 0,
+          tripsToInvoiceAmount: Number(unbilled?.amount ?? 0),
+        },
+      },
+    };
+  });
+  return c.json(result);
+});
+
+function pick(f: Awaited<ReturnType<typeof periodFigures>>) {
+  return { tripsDelivered: f.tripsDelivered, revenue: f.revenue, contribution: f.contribution, margin: f.margin, invoiced: f.invoiced, collected: f.collected, fuelSpend: f.fuelSpend };
+}

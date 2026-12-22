@@ -8,3 +8,5 @@ export * from './fuel.js';
 export * from './billing.js';
 export * from './settlement.js';
 export * from './rates.js';
+export * from './tally.js';
+export * from './profitability.js';

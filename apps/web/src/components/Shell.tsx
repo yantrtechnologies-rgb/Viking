@@ -1,4 +1,5 @@
 import {
+  BookOpenCheck,
   Building2,
   ClipboardList,
   Fuel,
@@ -44,6 +45,7 @@ const companyNav: NavItem[] = [
   { to: '/invoices', label: 'Invoices', icon: ReceiptIndianRupee, permission: 'invoice:read', operatorOnly: true },
   { to: '/receivables', label: 'Receivables', icon: Landmark, permission: 'invoice:read', operatorOnly: true },
   { to: '/settlements', label: 'Settlements', icon: HandCoins, permission: 'settlement:read' },
+  { to: '/tally', label: 'Tally', icon: BookOpenCheck, permission: 'accounts:export', operatorOnly: true },
   { to: '/vehicles', label: 'Vehicles', icon: Truck, permission: 'vehicle:read' },
   { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },
   { to: '/customers', label: 'Customers', icon: Building2, permission: 'customer:read' },

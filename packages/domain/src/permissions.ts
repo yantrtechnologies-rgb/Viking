@@ -25,6 +25,8 @@ export const PERMISSIONS = {
   'invoice:write': 'Prepare draft invoices',
   'invoice:issue': 'Issue and cancel invoices, and change billing settings',
   'payment:write': 'Record and reverse customer payments',
+  'accounts:export': 'Set up and download exports to Tally',
+  'report:read': 'View dashboards and profitability reports',
   'rate:read': 'View freight rate cards',
   'rate:write': 'Create and change freight rate cards',
   'settlement:read': 'View fleet-owner settlements',
@@ -92,6 +94,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'settlement:write',
       'rate:read',
       'rate:write',
+      'report:read',
       'customer:read',
       'customer:write',
       'user:read',
@@ -101,7 +104,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     name: 'ACCOUNTANT',
     description: 'Accounts and invoicing',
     isSystem: false,
-    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'customer:read', 'customer:write'],
+    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'accounts:export', 'report:read', 'customer:read', 'customer:write'],
   },
   {
     // Vendor portal. The database confines these users to their own fleet owner's
