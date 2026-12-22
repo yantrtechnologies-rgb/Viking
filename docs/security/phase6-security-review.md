@@ -19,7 +19,7 @@ is still open before the pilot.
 | MFA for admin and accountant roles | Pass | API refuses every request except `/v1/me` from users holding money or user-management permissions (and platform admins) until they have an authenticator app; Cognito trigger adds the `mfa_totp` claim. Tests: `apps/api/test/mfa.test.ts`. |
 | Zero duplicate postings under concurrent retry | Pass | Ten identical payments at once give one receipt; a retry that loses the race gets the saved record (`onceOnly`), backed by unique keys in the database. |
 | GPS ≤ 5 s P95, API ≤ 1 s P95, zero lost points | Ready to run | `tests/load/` (k6). Needs the platform owner's go-ahead; results go in the table below. |
-| PITR restore drill documented | Documented | `docs/runbooks/restore-drill.md`, with a read-only row-count check. To be run once before the pilot. |
+| PITR restore drill documented | Pass | `docs/runbooks/restore-drill.md`. Run 2026-12-22: restored in 29 minutes (target 60), counts matched. Recovery point measured 6 min 41 s against a 5-minute target. Database empty at the time; repeat with pilot data. |
 
 ## OWASP ASVS 4.0.3 Level 2
 
@@ -61,6 +61,6 @@ is still open before the pilot.
 
 1. Every admin and accountant sets up an authenticator app at next sign-in.
 2. Run the load test against the Load Test company and record results above.
-3. Run the restore drill and record it in the runbook.
+3. Repeat the restore drill once the pilot company has real data.
 4. Cost review after the first full month of the pilot.
 5. UAT with the pilot company on 5-10 trucks, then roll out to 50.

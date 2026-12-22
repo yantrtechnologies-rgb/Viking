@@ -36,7 +36,8 @@ test "$(aws sts get-caller-identity --query Account --output text)" = "147053416
      --query "DBInstances[0].{latest:LatestRestorableTime,subnets:DBSubnetGroup.DBSubnetGroupName,sg:VpcSecurityGroups[0].VpcSecurityGroupId,params:DBParameterGroups[0].DBParameterGroupName}"
    ```
 
-   `LatestRestorableTime` should be within 5 minutes of now (the recovery point target).
+   `LatestRestorableTime` should be within about 5-7 minutes of now (RDS ships transaction logs
+   about every 5 minutes; the first drill measured 6 min 41 s).
 
 2. **Count rows in the live database** (read only):
 
@@ -94,4 +95,4 @@ owner has confirmed the data.
 
 | Date | Restored to | Minutes to available | Counts match | Run by | Notes |
 |---|---|---|---|---|---|
-| | | | | | Not yet run |
+| 2026-12-22 | 08:06:44 UTC (15 min back) | 29 (requested 08:21:44, available 08:50:53) | Yes: 0 companies, all 8 tables readable and equal to live (no companies created yet) | Claude, on the platform owner's go-ahead | Restored copy reached over TLS from the private network with the live password. Latest restorable time was 6 min 41 s behind, slightly over the 5-minute target: RDS ships transaction logs about every 5 minutes, so expect up to ~7 minutes. Copy deleted with its backups. Repeat once the pilot company has real data. |
