@@ -168,6 +168,23 @@ export class PlatformStack extends Stack {
       mfaSecondFactor: { otp: true, sms: false },
       passwordPolicy: { minLength: 10, requireDigits: true, requireLowercase: true, requireUppercase: true },
       accountRecovery: AccountRecovery.EMAIL_ONLY,
+      // The invitation names the site: Cognito's default text has no link.
+      userInvitation: {
+        emailSubject: 'Your Viking account is ready',
+        emailBody: [
+          '<p>Hello,</p>',
+          '<p>You have been given an account on Viking, the transport management app your company uses.</p>',
+          `<p><b>Sign in at <a href="https://${props.domainName}">https://${props.domainName}</a></b></p>`,
+          '<p>Email: {username}<br>Temporary password: <b>{####}</b></p>',
+          '<p>When you sign in you will choose your own password. Accounts that handle money or manage users are also asked to set up an authenticator app (Google Authenticator or Microsoft Authenticator).</p>',
+          '<p>The temporary password works for 7 days. If it has expired, ask your company administrator to invite you again.</p>',
+          '<p>If you were not expecting this email, you can ignore it.</p>',
+        ].join(''),
+      },
+      userVerification: {
+        emailSubject: 'Your Viking verification code',
+        emailBody: `<p>Your Viking verification code is <b>{####}</b>.</p><p>Enter it on <a href="https://${props.domainName}">https://${props.domainName}</a>. If you did not ask for it, you can ignore this email.</p>`,
+      },
       deletionProtection: true,
       removalPolicy: RemovalPolicy.RETAIN,
     });
@@ -338,6 +355,21 @@ export class PlatformStack extends Stack {
     new Rule(this, 'OutboxSweepSchedule', {
       schedule: Schedule.rate(Duration.minutes(5)),
       targets: [new LambdaFunction(sweeperFn)],
+    });
+
+    // Alert checker every minute (private VPC): new GPS points -> geofence, speeding, stoppage
+    // and silence alerts. Reads positions and trails from DynamoDB through the gateway endpoint.
+    const alertFn = fn('AlertCheckerFunction', 'alertChecker.ts', {
+      ...inVpc('AlertCheckerSg'),
+      timeout: Duration.seconds(50),
+      environment: { ...dbEnv, TRACKING_TABLE: trackingTable.tableName, TELEMETRY_TABLE: telemetryTable.tableName },
+    });
+    db.grantConnect(alertFn, APP_DB_USER);
+    trackingTable.grantReadData(alertFn);
+    telemetryTable.grantReadData(alertFn);
+    new Rule(this, 'AlertCheckSchedule', {
+      schedule: Schedule.rate(Duration.minutes(1)),
+      targets: [new LambdaFunction(alertFn, { retryAttempts: 0 })],
     });
 
     // Migrations: in-VPC runner + non-VPC orchestrator, executed on every deployment

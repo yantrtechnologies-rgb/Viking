@@ -1,0 +1,131 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { runAlertCheck } from '../src/alerting.js';
+import type { TrackingStore, TrailPoint, VehiclePosition } from '../src/context.js';
+import { createHarness, platformAdmin, user, type Harness } from './harness.js';
+
+let h: Harness;
+let tenant: string;
+let truck: string;
+let idle: string;
+let tripId: string;
+let depotId: string;
+const admin = () => user('al-admin', 'owner@mahanadi-al.test', tenant);
+const manager = () => user('al-manager', 'ops@mahanadi-al.test', tenant);
+const accounts = () => user('al-accounts', 'accounts@mahanadi-al.test', tenant);
+const driver = () => user('al-driver', 'driver@mahanadi-al.test', tenant);
+
+async function ok(res: Promise<{ status: number; body: any }>, status = 200) {
+  const r = await res;
+  expect(r.status, JSON.stringify(r.body)).toBe(status);
+  return r.body;
+}
+
+const base = Date.UTC(2026, 11, 22, 4, 0);
+const at = (min: number) => new Date(base + min * 60_000);
+const point = (min: number, lat: number, lng: number, speed: number): TrailPoint => ({ ts: at(min).toISOString(), lat, lng, speed, accuracy: 8, source: 'DEVICE' });
+const tracking: TrackingStore = {
+  positions: async (t) => h.positions.get(t) ?? [],
+  trail: async (t, v, from, to) => (h.trails.get(`${t}/${v}`) ?? []).filter((p) => p.ts >= from && p.ts <= to),
+};
+function report(vehicleId: string, points: TrailPoint[]) {
+  const key = `${tenant}/${vehicleId}`;
+  h.trails.set(key, [...(h.trails.get(key) ?? []), ...points]);
+  const last = points.at(-1)!;
+  const others = (h.positions.get(tenant) ?? []).filter((p) => p.vehicleId !== vehicleId);
+  const pos: VehiclePosition = { vehicleId, lat: last.lat, lng: last.lng, accuracy: 8, speed: last.speed, heading: null, deviceTs: last.ts, receivedAt: last.ts, source: 'DEVICE', deviceId: 'd1', ownerId: null };
+  h.positions.set(tenant, [...others, pos]);
+}
+const check = (min: number) => runAlertCheck({ db: h.db, tracking }, at(min));
+
+beforeAll(async () => {
+  h = await createHarness();
+  tenant = (await ok(h.call('POST', '/v1/platform/tenants', platformAdmin, { name: 'Mahanadi Haulers', slug: 'mahanadi-al', admin: { email: 'owner@mahanadi-al.test', fullName: 'Owner' } }), 201)).tenant.id;
+  const hq = (await h.call('GET', '/v1/branches', admin())).body.items[0].id;
+  truck = (await ok(h.call('POST', '/v1/vehicles', admin(), { branchId: hq, registrationNo: 'OD05A1111', vehicleType: 'Truck' }), 201)).id;
+  idle = (await ok(h.call('POST', '/v1/vehicles', admin(), { branchId: hq, registrationNo: 'OD05A2222', vehicleType: 'Truck' }), 201)).id;
+  const roles = (await h.call('GET', '/v1/roles', admin())).body.items as Array<{ id: string; name: string }>;
+  const role = (n: string) => roles.find((r) => r.name === n)!.id;
+  const driverId = (await ok(h.call('POST', '/v1/users', admin(), { email: 'driver@mahanadi-al.test', fullName: 'Driver', roleIds: [role('DRIVER')] }), 201)).id;
+  await ok(h.call('POST', '/v1/users', admin(), { email: 'ops@mahanadi-al.test', fullName: 'Ops', roleIds: [role('MANAGER')] }), 201);
+  await ok(h.call('POST', '/v1/users', admin(), { email: 'accounts@mahanadi-al.test', fullName: 'Accounts', roleIds: [role('ACCOUNTANT')] }), 201);
+  for (const who of [driver(), manager(), accounts()]) await ok(h.call('GET', '/v1/me', who));
+  const customerId = (await ok(h.call('POST', '/v1/customers', admin(), { name: 'Hirakud Cement' }), 201)).id;
+  const trip = await ok(h.call('POST', '/v1/trips', admin(), { customerId, freightAmount: 40000, stops: [{ kind: 'PICKUP', name: 'Cuttack' }, { kind: 'DELIVERY', name: 'Sambalpur' }] }), 201);
+  tripId = trip.id;
+  await ok(h.call('POST', `/v1/trips/${tripId}/assign`, admin(), { vehicleId: truck, driverUserId: driverId, version: trip.version }));
+  const t = (await h.call('GET', `/v1/trips/${tripId}`, admin())).body;
+  await ok(h.call('POST', `/v1/trips/${tripId}/status`, admin(), { status: 'TRUCK_ARRIVED', version: t.version }));
+});
+
+describe('geofences', () => {
+  it('managers draw geofences; drivers and accountants cannot', async () => {
+    const body = { name: 'Cuttack depot', purpose: 'DEPOT', lat: 20.4625, lng: 85.883, radiusMetres: 300, alertOnEnter: true, alertOnExit: true };
+    const g = await ok(h.call('POST', '/v1/geofences', manager(), body), 201);
+    depotId = g.id;
+    expect((await h.call('POST', '/v1/geofences', driver(), body)).status).toBe(403);
+    expect((await h.call('POST', '/v1/geofences', accounts(), body)).status).toBe(403);
+    expect((await h.call('POST', '/v1/geofences', manager(), { ...body, radiusMetres: 10 })).status).toBe(400);
+    expect((await ok(h.call('GET', '/v1/geofences', driver()))).items).toHaveLength(1);
+
+    const moved = await ok(h.call('PUT', `/v1/geofences/${depotId}`, manager(), { ...body, radiusMetres: 400, version: g.version }));
+    expect(moved.radiusMetres).toBe(400);
+    expect((await h.call('PUT', `/v1/geofences/${depotId}`, manager(), { ...body, version: g.version })).status).toBe(409);
+
+    const nogo = await ok(h.call('POST', '/v1/geofences', admin(), { name: 'Mine road', purpose: 'NO_GO', lat: 20.6, lng: 85.95, radiusMetres: 500, alertOnEnter: false, alertOnExit: false }), 201);
+    await ok(h.call('POST', `/v1/geofences/${nogo.id}/active`, admin(), { active: false }));
+    expect((await ok(h.call('GET', '/v1/geofences', manager()))).items.map((x: any) => x.name)).toEqual(['Cuttack depot']);
+    expect((await ok(h.call('GET', '/v1/geofences?include=archived', manager()))).items).toHaveLength(2);
+  });
+});
+
+describe('the minute checker', () => {
+  it('raises arrival, speeding and departure alerts, linked to the trip, once each', async () => {
+    report(truck, [point(0, 20.49, 85.883, 40), point(1, 20.4627, 85.8831, 10), point(2, 20.4627, 85.8831, 0)]);
+    report(idle, [point(0, 21.0, 86.0, 0)]);
+    const first = await check(3);
+    expect(first).toMatchObject({ tenants: expect.any(Number), alerts: 1 });
+
+    report(truck, [point(5, 20.475, 85.883, 50), point(6, 20.5, 85.883, 95), point(7, 20.52, 85.883, 97)]);
+    expect((await check(8)).alerts).toBe(2);
+    expect((await check(9)).alerts).toBe(0); // nothing new: nothing raised twice
+
+    const inbox = await ok(h.call('GET', '/v1/alerts', manager()));
+    expect(inbox.open).toBe(3);
+    expect(inbox.items.map((a: any) => [a.kind, a.registrationNo, a.tripNo !== null])).toEqual([
+      ['OVERSPEED', 'OD05A1111', true],
+      ['GEOFENCE_EXIT', 'OD05A1111', true],
+      ['GEOFENCE_ENTER', 'OD05A1111', true],
+    ]);
+    expect(inbox.items[0].title).toBe('Speeding: 95 km/h (limit 80)');
+    expect(inbox.items[2]).toMatchObject({ title: 'Arrived at Cuttack depot', geofenceName: 'Cuttack depot', tripId });
+  });
+
+  it('follows the company\'s settings', async () => {
+    expect(await ok(h.call('GET', '/v1/alert-settings', manager()))).toEqual({ overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60 });
+    expect((await h.call('PUT', '/v1/alert-settings', accounts(), { overspeedKmph: 60, stoppageMinutes: null, noSignalMinutes: null })).status).toBe(403);
+    await ok(h.call('PUT', '/v1/alert-settings', manager(), { overspeedKmph: null, stoppageMinutes: 20, noSignalMinutes: null }));
+    report(truck, [point(12, 20.6, 85.9, 30), point(13, 20.61, 85.9, 120), point(14, 20.62, 85.9, 50)]);
+    expect((await check(15)).alerts).toBe(0);
+    report(truck, [point(16, 20.63, 85.9, 0), point(40, 20.63, 85.9, 0)]);
+    expect((await check(41)).alerts).toBe(1);
+    const stop = (await ok(h.call('GET', '/v1/alerts?kind=STOPPAGE', manager()))).items[0];
+    expect(stop.title).toBe('Stopped for 24 minutes away from known places');
+  });
+
+  it('managers acknowledge alerts; acknowledged ones are final', async () => {
+    const open = (await ok(h.call('GET', '/v1/alerts', manager()))).items as Array<{ id: string }>;
+    expect((await h.call('POST', '/v1/alerts/acknowledge', driver(), { ids: [open[0]!.id] })).status).toBe(403);
+    expect((await h.call('GET', '/v1/alerts', accounts())).status).toBe(403);
+    expect((await ok(h.call('POST', '/v1/alerts/acknowledge', manager(), { ids: open.map((a) => a.id), note: 'Called the driver' }))).acknowledged).toBe(open.length);
+    expect((await ok(h.call('POST', '/v1/alerts/acknowledge', manager(), { ids: [open[0]!.id] }))).acknowledged).toBe(0);
+    const done = await ok(h.call('GET', '/v1/alerts?status=ACKNOWLEDGED', manager()));
+    expect(done.open).toBe(0);
+    expect(done.items[0]).toMatchObject({ status: 'ACKNOWLEDGED', note: 'Called the driver' });
+    await expect(
+      h.pg.transaction(async (tx) => {
+        await tx.query(`select set_config('app.tenant_id', $1, true)`, [tenant]);
+        await tx.query(`update alert set status = 'OPEN', acknowledged_at = null where id = $1`, [open[0]!.id]);
+      }),
+    ).rejects.toThrow(/already been acknowledged/);
+  });
+});

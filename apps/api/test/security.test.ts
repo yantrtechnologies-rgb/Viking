@@ -71,7 +71,10 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/fuel\/:id/, 'fuel_entry'],
   [/\/users\/:id/, 'app_user'],
   [/\/roles\/:id/, 'role'],
+  [/\/geofences\/:id/, 'geofence'],
 ];
+
+let alertA = '';
 
 async function tenantTables(): Promise<string[]> {
   const r = await h.asSuperuser(() =>
@@ -155,6 +158,13 @@ beforeAll(async () => {
   await ok(h.call('POST', '/v1/savings', adminA(), { category: 'FUEL_CLAIM_REJECTED', sourceId: fuel.id, amount: 5000, occurredOn: today, basis: 'Rejected claim' }), 201);
   await ok(h.call('POST', '/v1/roi/scenarios', adminA(), { name: 'Secret scenario Konark', inputs: { fleetSize: 1 } }), 201);
   await ok(h.call('POST', `/v1/vehicles/${truck}/devices`, adminA(), { deviceId: '358899057777777', protocol: 'TRACCAR_FORWARD', label: 'Konark unit' }), 201);
+  await ok(h.call('POST', '/v1/geofences', adminA(), { name: 'Konark secret yard', purpose: 'DEPOT', lat: 19.88, lng: 86.09, radiusMetres: 400, alertOnEnter: true, alertOnExit: true }), 201);
+  await ok(h.call('PUT', '/v1/alert-settings', adminA(), { overspeedKmph: 70, stoppageMinutes: 25, noSignalMinutes: 45 }));
+  alertA = (
+    await h.asSuperuser(() =>
+      h.pg.query<{ id: string }>(`insert into alert (tenant_id, kind, vehicle_id, occurred_at, details, dedup_key) values ($1, 'OVERSPEED', $2, now(), '{"speedKmph": 99, "limitKmph": 70}', 'sec-test') returning id::text as id`, [tenantA, truck]),
+    )
+  ).rows[0]!.id;
   await ok(h.call('POST', '/v1/integrations', adminA(), { name: 'Konark gateway', provider: 'AIS140_VIA_GATEWAY', kind: 'PUSH_WEBHOOK', mapping: { itemsPath: 'data', identifierPath: 'imei', identifierType: 'DEVICE_ID', latPath: 'lat', lngPath: 'lng', timePath: 'ts', timeFormat: 'ISO', speedPath: 'speed', speedUnit: 'KMH', ignitionPath: 'ign' } }), 201);
 
   // A second trip with goods short at delivery: evidence, proof of delivery and a discrepancy case.
@@ -179,7 +189,7 @@ describe('cross-tenant isolation', () => {
   it('no route lets another company read, change or even confirm this company’s records', async () => {
     const ids = await idsOf(tenantA);
     // Markers that must never appear in what company B is shown.
-    const markers = [tenantA, ...ids.values(), 'Secret Customer Konark', 'Secret Owner Konark', 'Secret scenario Konark', 'OD02K7777', 'UTR-KONARK', '21AABCK1234Q1Z3'];
+    const markers = [tenantA, ...ids.values(), alertA, 'Konark secret yard', 'Secret Customer Konark', 'Secret Owner Konark', 'Secret scenario Konark', 'OD02K7777', 'UTR-KONARK', '21AABCK1234Q1Z3'];
     const before = await fingerprint(tenantA);
     const failures: string[] = [];
     let withRealId = 0;
@@ -193,7 +203,7 @@ describe('cross-tenant isolation', () => {
       }
       const path = r.path.replace(':id', id ?? '00000000-0000-4000-8000-000000000000');
       const query = r.method === 'GET' && !r.path.includes(':id') ? `?from=${monthStart}&to=${today}` : '';
-      const bodies = r.method === 'GET' || r.method === 'DELETE' ? [undefined] : [{}, { version: 1 }, { version: 1, customerId, ownerId, vehicleId: truck, tripIds: [ids.get('trip')], invoiceId: ids.get('invoice') }];
+      const bodies = r.method === 'GET' || r.method === 'DELETE' ? [undefined] : [{}, { version: 1 }, { version: 1, customerId, ownerId, vehicleId: truck, tripIds: [ids.get('trip')], invoiceId: ids.get('invoice'), ids: [alertA] }];
       for (const body of bodies) {
         const res = await h.call(r.method, path + query, adminB(), body);
         const text = JSON.stringify(res.body ?? '');

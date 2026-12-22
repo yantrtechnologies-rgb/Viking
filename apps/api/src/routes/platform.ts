@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { enqueueEvent, schema, setTenant, withScope, writeAudit } from '@viking/db';
@@ -84,6 +84,30 @@ platformRoutes.post('/tenants', async (c) => {
   });
   await relayOutbox(deps, { tenantId: result.tenant.id }).catch(() => undefined);
   return c.json(result, 201);
+});
+
+/** Re-sends the invitation to the company's administrators who have not signed in yet. */
+platformRoutes.post('/tenants/:id/resend-invitations', async (c) => {
+  const id = idParam(c);
+  const deps = c.get('deps');
+  const sent = await withScope(deps.db, { tenantId: null, platformAdmin: true }, async (tx) => {
+    const [t] = await tx.select().from(schema.tenant).where(eq(schema.tenant.id, id));
+    assertFound(t, 'Tenant');
+    await setTenant(tx, id);
+    const pending = await tx
+      .select({ id: schema.appUser.id, email: schema.appUser.email, fullName: schema.appUser.fullName })
+      .from(schema.appUser)
+      .innerJoin(schema.userRole, eq(schema.userRole.userId, schema.appUser.id))
+      .innerJoin(schema.role, eq(schema.role.id, schema.userRole.roleId))
+      .where(and(eq(schema.appUser.status, 'INVITED'), eq(schema.role.name, 'COMPANY_ADMIN')));
+    for (const u of pending) {
+      await enqueueEvent(tx, id, 'user.reinvited', { userId: u.id, email: u.email, fullName: u.fullName, tenantId: id });
+    }
+    await writeAudit(tx, { tenantId: id, actorUserId: null, action: 'tenant.invitations_resent', entity: 'tenant', entityId: id, after: { count: pending.length } });
+    return pending.map((u) => u.email);
+  });
+  await relayOutbox(deps, { tenantId: id }).catch(() => undefined);
+  return c.json({ sent });
 });
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) });

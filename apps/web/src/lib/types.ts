@@ -130,3 +130,44 @@ export interface AuditEntry {
   after: unknown;
   createdAt: string;
 }
+
+export type GeofencePurpose = 'DEPOT' | 'CUSTOMER_SITE' | 'FUEL_STATION' | 'CHECKPOINT' | 'NO_GO' | 'OTHER';
+
+export interface Geofence {
+  id: string;
+  name: string;
+  purpose: GeofencePurpose;
+  customerId: string | null;
+  lat: number;
+  lng: number;
+  radiusMetres: number;
+  alertOnEnter: boolean;
+  alertOnExit: boolean;
+  active: boolean;
+  version: number;
+}
+
+export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL';
+
+export interface AlertItem {
+  id: string;
+  kind: AlertKind;
+  vehicleId: string;
+  registrationNo: string;
+  tripId: string | null;
+  tripNo: string | null;
+  geofenceName: string | null;
+  occurredAt: string;
+  lat: number | null;
+  lng: number | null;
+  title: string;
+  status: 'OPEN' | 'ACKNOWLEDGED';
+  acknowledgedAt: string | null;
+  note: string | null;
+}
+
+export interface AlertSettings {
+  overspeedKmph: number | null;
+  stoppageMinutes: number | null;
+  noSignalMinutes: number | null;
+}

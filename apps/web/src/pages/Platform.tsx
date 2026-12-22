@@ -15,6 +15,8 @@ export function Platform() {
     f.reset();
   });
   const status = useSave<{ id: string; status: string }>('PATCH', (b) => `/v1/platform/tenants/${b.id}/status`, [['tenants']]);
+  const [resent, setResent] = useState<{ name: string; sent: string[] } | null>(null);
+  const resend = useSave<{ id: string; name: string }, { sent: string[] }>('POST', (b) => `/v1/platform/tenants/${b.id}/resend-invitations`, []);
 
   const submit = () =>
     onboard.mutate({
@@ -50,7 +52,14 @@ export function Platform() {
               <Td>
                 <Status value={t.status} />
               </Td>
-              <Td className="text-right">
+              <Td className="whitespace-nowrap text-right">
+                <Button
+                  variant="ghost"
+                  busy={resend.isPending && resend.variables?.id === t.id}
+                  onClick={() => resend.mutate({ id: t.id, name: t.name }, { onSuccess: (r) => setResent({ name: t.name, sent: r.sent }) })}
+                >
+                  Resend admin invitation
+                </Button>
                 <Button
                   variant={t.status === 'ACTIVE' ? 'danger' : 'secondary'}
                   busy={status.isPending && status.variables?.id === t.id}
@@ -68,6 +77,14 @@ export function Platform() {
         </Table>
       )}
       <ErrorNote error={status.error} />
+      <ErrorNote error={resend.error} />
+      {resent ? (
+        <p className="text-[14px]" role="status">
+          {resent.sent.length
+            ? `Invitation sent again to ${resent.sent.join(', ')} at ${resent.name}, with a new temporary password.`
+            : `Everyone who administers ${resent.name} has already signed in. They can reset a forgotten password on the sign-in page.`}
+        </p>
+      ) : null}
 
       <Sheet
         open={open}

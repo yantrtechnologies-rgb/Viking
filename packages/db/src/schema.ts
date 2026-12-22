@@ -6,6 +6,7 @@ import {
   bigint,
   boolean,
   date,
+  doublePrecision,
   integer,
   jsonb,
   numeric,
@@ -794,4 +795,58 @@ export const roiScenario = pgTable('roi_scenario', {
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
   version: integer('version').notNull().default(1),
+});
+
+// ------------------------------------------------------------------ geofences and alerts (0016)
+export const geofence = pgTable('geofence', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  name: text('name').notNull(),
+  purpose: text('purpose').notNull(),
+  customerId: uuid('customer_id'),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  radiusMetres: integer('radius_metres').notNull(),
+  alertOnEnter: boolean('alert_on_enter').notNull().default(false),
+  alertOnExit: boolean('alert_on_exit').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+});
+
+export const alertSettings = pgTable('alert_settings', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  overspeedKmph: integer('overspeed_kmph'),
+  stoppageMinutes: integer('stoppage_minutes'),
+  noSignalMinutes: integer('no_signal_minutes'),
+  updatedBy: uuid('updated_by'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const alert = pgTable('alert', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  kind: text('kind').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  tripId: uuid('trip_id'),
+  geofenceId: uuid('geofence_id'),
+  occurredAt: ts('occurred_at').notNull(),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  details: jsonb('details').notNull().default({}),
+  dedupKey: text('dedup_key').notNull(),
+  status: text('status').notNull().default('OPEN'),
+  acknowledgedBy: uuid('acknowledged_by'),
+  acknowledgedAt: ts('acknowledged_at'),
+  note: text('note'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const vehicleAlertState = pgTable('vehicle_alert_state', {
+  tenantId: uuid('tenant_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  memory: jsonb('memory').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
 });

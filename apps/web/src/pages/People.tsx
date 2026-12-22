@@ -41,6 +41,8 @@ export function People() {
   const [inviting, setInviting] = useState(false);
   const [changing, setChanging] = useState<AppUser | null>(null);
   const status = useSave<{ id: string; status: string }>('PATCH', (b) => `/v1/users/${b.id}/status`, [['users']]);
+  const [resentTo, setResentTo] = useState<string | null>(null);
+  const resend = useSave<{ id: string; email: string }>('POST', (b) => `/v1/users/${b.id}/invite`, [['audit']]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -74,6 +76,15 @@ export function People() {
                 <Td className="whitespace-nowrap text-right">
                   {can('user:write') && !self ? (
                     <>
+                      {u.status === 'INVITED' ? (
+                        <Button
+                          variant="ghost"
+                          busy={resend.isPending && resend.variables?.id === u.id}
+                          onClick={() => resend.mutate({ id: u.id, email: u.email }, { onSuccess: () => setResentTo(u.email) })}
+                        >
+                          Resend invitation
+                        </Button>
+                      ) : null}
                       {!isVendor ? (
                         <Button variant="ghost" onClick={() => setChanging(u)}>
                           Change roles
@@ -95,6 +106,8 @@ export function People() {
         </Table>
       )}
       <ErrorNote error={status.error} />
+      <ErrorNote error={resend.error} />
+      {resentTo ? <p className="text-[14px]" role="status">Invitation sent again to {resentTo}, with a new temporary password.</p> : null}
       {inviting && roles.data ? <Invite roles={roles.data.items} onClose={() => setInviting(false)} /> : null}
       {changing && roles.data ? <ChangeRoles user={changing} roles={roles.data.items} onClose={() => setChanging(null)} /> : null}
     </div>

@@ -22,6 +22,8 @@ import { SettlementDetailPage, Settlements } from './pages/Settlements';
 import { RateCardPage, RateCards } from './pages/RateCards';
 import { Tally } from './pages/Tally';
 import { MfaSetup } from './pages/MfaSetup';
+import { Alerts } from './pages/Alerts';
+import { Geofences } from './pages/Geofences';
 import { Profitability } from './pages/Profitability';
 import { Savings } from './pages/Savings';
 import { Roi } from './pages/Roi';
@@ -56,6 +58,8 @@ const companyRouter = createBrowserRouter([
     children: [
       { path: '/', element: <Overview /> },
       { path: '/map', element: <LiveMap /> },
+      { path: '/alerts', element: <Alerts /> },
+      { path: '/geofences', element: <Geofences /> },
       { path: '/connections', element: <Connections /> },
       { path: '/discrepancies', element: <Discrepancies /> },
       { path: '/costs', element: <FuelAndExpenses /> },

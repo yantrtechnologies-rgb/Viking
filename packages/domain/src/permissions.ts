@@ -44,6 +44,9 @@ export const PERMISSIONS = {
   'role:read': 'View roles and permissions',
   'role:write': 'Create and edit roles',
   'audit:read': 'Read the audit log',
+  'geofence:write': 'Create and change geofences',
+  'alert:read': 'View alerts',
+  'alert:write': 'Acknowledge alerts and change alert settings',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -116,6 +119,9 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'customer:read',
       'customer:write',
       'user:read',
+      'geofence:write',
+      'alert:read',
+      'alert:write',
     ],
   },
   {

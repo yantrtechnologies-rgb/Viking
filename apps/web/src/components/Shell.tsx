@@ -22,8 +22,7 @@ import {
   PackageX,
   Satellite,
   Route,
-  type LucideIcon,
-} from 'lucide-react';
+  type LucideIcon, Hexagon, Siren } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import type { Permission } from '@viking/domain';
 import { useSession } from '../lib/session';
@@ -45,6 +44,8 @@ const companyNav: NavItem[] = [
   { to: '/savings', label: 'Savings', icon: PiggyBank, permission: 'report:read', operatorOnly: true },
   { to: '/roi', label: 'ROI', icon: Calculator, permission: 'report:read', operatorOnly: true },
   { to: '/map', label: 'Live fleet', icon: MapPinned, permission: 'vehicle:read' },
+  { to: '/alerts', label: 'Alerts', icon: Siren, permission: 'alert:read' },
+  { to: '/geofences', label: 'Geofences', icon: Hexagon, permission: 'vehicle:read', operatorOnly: true },
   { to: '/connections', label: 'GPS connections', icon: Satellite, permission: 'integration:write' },
   { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
   { to: '/discrepancies', label: 'Discrepancies', icon: PackageX, permission: 'pod:verify' },

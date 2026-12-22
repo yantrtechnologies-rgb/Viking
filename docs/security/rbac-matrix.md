@@ -5,6 +5,10 @@ A change here is a change to who can do what: review it before accepting the new
 
 | Route | Needs |
 |---|---|
+| `GET /v1/alert-settings` | alert:read |
+| `PUT /v1/alert-settings` | alert:write |
+| `GET /v1/alerts` | alert:read |
+| `POST /v1/alerts/acknowledge` | alert:write |
 | `GET /v1/audit` | audit:read |
 | `GET /v1/billing-settings` | invoice:read |
 | `PUT /v1/billing-settings` | invoice:issue |
@@ -37,6 +41,10 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/fuel` | expense:write |
 | `POST /v1/fuel/:id/decision` | expense:approve |
 | `GET /v1/fuel/summary` | expense:read |
+| `GET /v1/geofences` | vehicle:read |
+| `POST /v1/geofences` | geofence:write |
+| `PUT /v1/geofences/:id` | geofence:write |
+| `POST /v1/geofences/:id/active` | geofence:write |
 | `GET /v1/integrations` | integration:write |
 | `POST /v1/integrations` | integration:write |
 | `GET /v1/integrations/:id/health` | integration:write |
@@ -60,6 +68,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/permissions` | role:read |
 | `GET /v1/platform/tenants` | platform administrator |
 | `POST /v1/platform/tenants` | platform administrator |
+| `POST /v1/platform/tenants/:id/resend-invitations` | platform administrator |
 | `PATCH /v1/platform/tenants/:id/status` | platform administrator |
 | `POST /v1/pods/:id/decision` | pod:verify |
 | `GET /v1/rate-cards` | rate:read |
@@ -120,6 +129,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/trips/:id/unloading` | cargo:write |
 | `GET /v1/users` | user:read |
 | `POST /v1/users` | user:write |
+| `POST /v1/users/:id/invite` | user:write |
 | `PUT /v1/users/:id/roles` | user:write |
 | `PATCH /v1/users/:id/status` | user:write |
 | `GET /v1/vehicles` | vehicle:read |

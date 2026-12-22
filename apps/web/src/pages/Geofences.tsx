@@ -1,0 +1,231 @@
+import { useQuery } from '@tanstack/react-query';
+import * as maplibregl from 'maplibre-gl';
+import type { Map as MlMap } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api';
+import { getConfig } from '../lib/config';
+import { useFormState, useSave } from '../lib/form';
+import { humanize } from '../lib/format';
+import { drawGeofences } from '../lib/geo';
+import { useSession } from '../lib/session';
+import type { Customer, Geofence, GeofencePurpose } from '../lib/types';
+import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td } from '../components/ui';
+
+const PURPOSES: Array<{ value: GeofencePurpose; label: string; hint: string }> = [
+  { value: 'DEPOT', label: 'Depot or yard', hint: 'Where trucks park and start trips.' },
+  { value: 'CUSTOMER_SITE', label: 'Customer site', hint: 'Loading or delivery point.' },
+  { value: 'FUEL_STATION', label: 'Fuel station', hint: 'Approved pumps.' },
+  { value: 'CHECKPOINT', label: 'Checkpoint', hint: 'Toll plaza, border or weighbridge.' },
+  { value: 'NO_GO', label: 'No-go area', hint: 'Always alerts when a truck enters.' },
+  { value: 'OTHER', label: 'Other', hint: '' },
+];
+const purposeLabel = (p: GeofencePurpose) => PURPOSES.find((x) => x.value === p)?.label ?? humanize(p);
+
+export function Geofences() {
+  const { can } = useSession();
+  const [archived, setArchived] = useState(false);
+  const fences = useQuery({
+    queryKey: ['geofences', archived],
+    queryFn: () => api<{ items: Geofence[] }>(`/v1/geofences${archived ? '?include=archived' : ''}`),
+  });
+  const [editing, setEditing] = useState<Geofence | 'new' | null>(null);
+  const toggle = useSave<{ id: string; active: boolean }>('POST', (b) => `/v1/geofences/${b.id}/active`, [['geofences']]);
+  const editable = can('geofence:write');
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Geofences"
+        description="Places that matter to your trucks: depots, customer sites, fuel stations and areas they must not enter. Arrivals and departures can raise alerts, and stops inside these places are not flagged."
+        actions={editable ? <Button onClick={() => setEditing('new')}>Add geofence</Button> : undefined}
+      />
+      <label className="flex items-center gap-2 text-[14px]">
+        <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
+        Show archived
+      </label>
+      {fences.isLoading ? (
+        <Loading />
+      ) : fences.error ? (
+        <ErrorNote error={fences.error} />
+      ) : !fences.data?.items.length ? (
+        <Empty title="No geofences yet" action={editable ? <Button onClick={() => setEditing('new')}>Add the first geofence</Button> : undefined}>
+          Start with your depot and your busiest customer sites.
+        </Empty>
+      ) : (
+        <Table head={['Name', 'Kind', 'Size', 'Alerts', 'Status', '']}>
+          {fences.data.items.map((g) => (
+            <tr key={g.id}>
+              <Td className="font-medium">{g.name}</Td>
+              <Td>{purposeLabel(g.purpose)}</Td>
+              <Td className="tabular-nums">{g.radiusMetres >= 1000 ? `${(g.radiusMetres / 1000).toFixed(1)} km` : `${g.radiusMetres} m`} radius</Td>
+              <Td>
+                {[g.alertOnEnter || g.purpose === 'NO_GO' ? 'arrival' : null, g.alertOnExit ? 'departure' : null].filter(Boolean).join(' and ') || 'None'}
+              </Td>
+              <Td>
+                <Status value={g.active ? 'ACTIVE' : 'ARCHIVED'} tone={g.active ? 'done' : 'neutral'} />
+              </Td>
+              <Td className="whitespace-nowrap text-right">
+                {editable ? (
+                  <>
+                    {g.active ? (
+                      <Button variant="ghost" onClick={() => setEditing(g)}>
+                        Edit
+                      </Button>
+                    ) : null}
+                    <Button variant="ghost" busy={toggle.isPending && toggle.variables?.id === g.id} onClick={() => toggle.mutate({ id: g.id, active: !g.active })}>
+                      {g.active ? 'Archive' : 'Restore'}
+                    </Button>
+                  </>
+                ) : null}
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <ErrorNote error={toggle.error} />
+      {editing ? <GeofenceForm fence={editing === 'new' ? null : editing} others={(fences.data?.items ?? []).filter((g) => g.active && g.id !== (editing === 'new' ? '' : editing.id))} onClose={() => setEditing(null)} /> : null}
+    </div>
+  );
+}
+
+function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; others: Geofence[]; onClose: () => void }) {
+  const customers = useQuery({ queryKey: ['customers', ''], queryFn: () => api<{ items: Customer[] }>('/v1/customers') });
+  const f = useFormState({
+    name: fence?.name ?? '',
+    purpose: (fence?.purpose ?? 'DEPOT') as string,
+    customerId: fence?.customerId ?? '',
+    lat: fence ? String(fence.lat) : '',
+    lng: fence ? String(fence.lng) : '',
+    radiusMetres: String(fence?.radiusMetres ?? 300),
+    alertOnEnter: fence ? String(fence.alertOnEnter) : 'true',
+    alertOnExit: fence ? String(fence.alertOnExit) : 'true',
+  });
+  const save = useSave<object>(fence ? 'PUT' : 'POST', fence ? `/v1/geofences/${fence.id}` : '/v1/geofences', [['geofences']], onClose);
+  const lat = Number(f.values.lat);
+  const lng = Number(f.values.lng);
+  const radius = Number(f.values.radiusMetres);
+  const placed = f.values.lat !== '' && f.values.lng !== '' && Number.isFinite(lat) && Number.isFinite(lng);
+
+  const mapEl = useRef<HTMLDivElement>(null);
+  const map = useRef<MlMap | null>(null);
+  useEffect(() => {
+    if (!mapEl.current || map.current) return;
+    const m = new maplibregl.Map({
+      container: mapEl.current,
+      style: getConfig().mapStyleUrl,
+      center: fence ? [fence.lng, fence.lat] : others[0] ? [others[0].lng, others[0].lat] : [85.82, 20.3],
+      zoom: fence || others[0] ? 13 : 6,
+      attributionControl: { compact: true },
+    });
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    m.on('click', (e) => {
+      f.setValues((v) => ({ ...v, lat: e.lngLat.lat.toFixed(6) }));
+      f.setValues((v) => ({ ...v, lng: e.lngLat.lng.toFixed(6) }));
+    });
+    map.current = m;
+    return () => {
+      m.remove();
+      map.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const shapes = others.map((o) => ({ ...o }));
+    if (placed && radius >= 50) shapes.push({ id: 'editing', name: f.values.name || 'New geofence', purpose: f.values.purpose as GeofencePurpose, lat, lng, radiusMetres: radius } as Geofence);
+    drawGeofences(m, shapes);
+  }, [placed, lat, lng, radius, f.values.name, f.values.purpose, others]);
+
+  const submit = () =>
+    save.mutate({
+      name: f.values.name,
+      purpose: f.values.purpose,
+      customerId: f.values.purpose === 'CUSTOMER_SITE' && f.values.customerId ? f.values.customerId : null,
+      lat,
+      lng,
+      radiusMetres: Math.round(radius),
+      alertOnEnter: f.values.alertOnEnter === 'true',
+      alertOnExit: f.values.alertOnExit === 'true',
+      ...(fence ? { version: fence.version } : {}),
+    });
+  const purposeHint = PURPOSES.find((p) => p.value === f.values.purpose)?.hint;
+
+  return (
+    <Sheet
+      open
+      title={fence ? `Edit ${fence.name}` : 'Add geofence'}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button busy={save.isPending} disabled={!placed} onClick={submit}>
+            {fence ? 'Save changes' : 'Add geofence'}
+          </Button>
+        </>
+      }
+    >
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <Field label="Name" error={save.errors['name']}>
+          {(id) => <Input id={id} {...f.bind('name')} required placeholder="Cuttack depot" />}
+        </Field>
+        <Field label="Kind" hint={purposeHint} error={save.errors['purpose']}>
+          {(id, d) => (
+            <Select id={id} aria-describedby={d} {...f.bind('purpose')}>
+              {PURPOSES.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        {f.values.purpose === 'CUSTOMER_SITE' ? (
+          <Field label="Customer" hint="Optional." error={save.errors['customerId']}>
+            {(id, d) => (
+              <Select id={id} aria-describedby={d} {...f.bind('customerId')}>
+                <option value="">Not linked</option>
+                {(customers.data?.items ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        ) : null}
+        <div>
+          <p className="mb-1.5 text-[14px] font-medium">Centre</p>
+          <p className="mb-2 text-[13px] text-muted">Click the map to place the centre, or type the coordinates.</p>
+          <div ref={mapEl} className="h-[260px] w-full border border-rule" role="application" aria-label="Map: click to place the geofence centre" />
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Latitude" error={save.errors['lat']}>
+            {(id) => <Input id={id} inputMode="decimal" {...f.bind('lat')} />}
+          </Field>
+          <Field label="Longitude" error={save.errors['lng']}>
+            {(id) => <Input id={id} inputMode="decimal" {...f.bind('lng')} />}
+          </Field>
+          <Field label="Radius (metres)" error={save.errors['radiusMetres']}>
+            {(id) => <Input id={id} type="number" min={50} max={50000} step={50} {...f.bind('radiusMetres')} />}
+          </Field>
+        </div>
+        <fieldset className="flex flex-col gap-2 text-[14px]">
+          <legend className="mb-1 font-medium">Alerts</legend>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={f.values.alertOnEnter === 'true' || f.values.purpose === 'NO_GO'} disabled={f.values.purpose === 'NO_GO'} onChange={(e) => f.setValues((v) => ({ ...v, alertOnEnter: String(e.target.checked) }))} />
+            When a truck arrives
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={f.values.alertOnExit === 'true'} onChange={(e) => f.setValues((v) => ({ ...v, alertOnExit: String(e.target.checked) }))} />
+            When a truck leaves
+          </label>
+        </fieldset>
+        <ErrorNote error={save.error} />
+      </form>
+    </Sheet>
+  );
+}

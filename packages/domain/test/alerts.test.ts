@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { distanceMetres, evaluateTruck, freshMemory, type AlertSettings, type Fence, type TrackPoint } from '../src/alerts.js';
+
+// Cuttack depot and a point ~2 km east.
+const depot: Fence = { id: 'g-depot', name: 'Cuttack depot', purpose: 'DEPOT', lat: 20.4625, lng: 85.883, radiusMetres: 300, alertOnEnter: true, alertOnExit: true };
+const nogo: Fence = { id: 'g-nogo', name: 'Mine road', purpose: 'NO_GO', lat: 20.5, lng: 85.9, radiusMetres: 500, alertOnEnter: false, alertOnExit: false };
+const settings: AlertSettings = { overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60 };
+const at = (min: number) => new Date(Date.UTC(2026, 11, 22, 4, 0) + min * 60_000).toISOString();
+const pt = (min: number, lat: number, lng: number, speed: number | null = 40, accuracy = 10): TrackPoint => ({ ts: at(min), lat, lng, speed, accuracy });
+const run = (points: TrackPoint[], memory = freshMemory(), opts: Partial<{ fences: Fence[]; now: string; onTrip: boolean; settings: AlertSettings }> = {}) =>
+  evaluateTruck({ vehicleId: 'v1', memory, points, fences: opts.fences ?? [depot, nogo], settings: opts.settings ?? settings, now: opts.now ?? points.at(-1)?.ts ?? at(0), onTrip: opts.onTrip ?? true });
+
+describe('geofence alerts', () => {
+  it('measures distance correctly', () => {
+    expect(distanceMetres(20.4625, 85.883, 20.4625, 85.883)).toBe(0);
+    expect(distanceMetres(20.4625, 85.883, 20.4715, 85.883)).toBeGreaterThan(990);
+    expect(distanceMetres(20.4625, 85.883, 20.4715, 85.883)).toBeLessThan(1010);
+  });
+
+  it('raises one alert on arrival and one on leaving, ignoring jitter at the edge', () => {
+    const r = run([
+      pt(0, 20.48, 85.883), // 2 km away
+      pt(1, 20.4626, 85.8831), // inside
+      pt(2, 20.4655, 85.883), // ~333 m: just past the edge, within the margin
+      pt(3, 20.4627, 85.883), // inside again: no second arrival
+      pt(4, 20.47, 85.883), // ~834 m: left
+    ]);
+    expect(r.alerts.map((a) => [a.kind, a.occurredAt])).toEqual([
+      ['GEOFENCE_ENTER', at(1)],
+      ['GEOFENCE_EXIT', at(4)],
+    ]);
+    expect(r.memory.inside).toEqual([]);
+  });
+
+  it('always alerts on entering a no-go area, and ignores imprecise fixes', () => {
+    const r = run([pt(0, 20.5001, 85.9001, 30, 900), pt(1, 20.5001, 85.9001)]);
+    expect(r.alerts.map((a) => a.kind)).toEqual(['GEOFENCE_ENTER']);
+    expect(r.alerts[0]?.details).toMatchObject({ purpose: 'NO_GO' });
+  });
+
+  it('carries memory across runs, skips points already seen, and gives repeat runs the same keys', () => {
+    const first = run([pt(0, 20.48, 85.883), pt(1, 20.4626, 85.8831)]);
+    const again = run([pt(1, 20.4626, 85.8831), pt(2, 20.4626, 85.8831)], first.memory);
+    expect(again.alerts).toEqual([]);
+    const replay = run([pt(0, 20.48, 85.883), pt(1, 20.4626, 85.8831)]);
+    expect(replay.alerts[0]?.dedupKey).toBe(first.alerts[0]?.dedupKey);
+  });
+});
+
+describe('driving alerts', () => {
+  const road = (min: number, speed: number | null) => pt(min, 20.6, 86.0 + min * 0.001, speed);
+
+  it('one alert per burst of speeding', () => {
+    const r = run([road(0, 60), road(1, 92), road(2, 95), road(3, 78), road(4, 88), road(5, 70), road(6, 85)]);
+    // 78 is not 5 below the limit, so 92-95-78-88 is one burst; 70 ends it; 85 is a new one.
+    expect(r.alerts.filter((a) => a.kind === 'OVERSPEED').map((a) => [a.occurredAt, a.details.speedKmph])).toEqual([
+      [at(1), 92],
+      [at(6), 85],
+    ]);
+  });
+
+  it('flags a long stop away from known places, once, from when it began', () => {
+    const r = run([road(0, 40), road(1, 0), road(10, 1), road(25, 0), road(31, 0), road(40, 0)]);
+    const stops = r.alerts.filter((a) => a.kind === 'STOPPAGE');
+    expect(stops).toHaveLength(1);
+    expect(stops[0]?.occurredAt).toBe(at(1));
+    expect(stops[0]?.details).toEqual({ minutes: 30 });
+    const moving = run([road(41, 30), road(42, 0), road(80, 0)], r.memory);
+    expect(moving.alerts.filter((a) => a.kind === 'STOPPAGE')).toHaveLength(1);
+  });
+
+  it('does not flag a stop inside a depot or customer site', () => {
+    const r = run([pt(0, 20.4626, 85.8831, 0), pt(45, 20.4626, 85.8831, 0)]);
+    expect(r.alerts.map((a) => a.kind)).toEqual(['GEOFENCE_ENTER']);
+  });
+
+  it('flags silence during a trip once, and clears when the truck reports again', () => {
+    const first = run([road(0, 40)], freshMemory(), { now: at(30) });
+    expect(first.alerts).toEqual([]);
+    const silent = run([], first.memory, { now: at(65) });
+    expect(silent.alerts.map((a) => [a.kind, a.details.silentMinutes])).toEqual([['NO_SIGNAL', 65]]);
+    expect(run([], silent.memory, { now: at(120) }).alerts).toEqual([]);
+    const back = run([road(121, 40)], silent.memory, { now: at(122) });
+    expect(back.memory.noSignalAlerted).toBe(false);
+    expect(run([], freshMemory(), { now: at(500) }).alerts).toEqual([]); // never reported: nothing to compare
+    expect(run([], first.memory, { now: at(65), onTrip: false }).alerts).toEqual([]);
+  });
+
+  it('respects switched-off rules', () => {
+    const off: AlertSettings = { overspeedKmph: null, stoppageMinutes: null, noSignalMinutes: null };
+    const r = run([road(0, 120), road(1, 0), road(60, 0)], freshMemory(), { settings: off, now: at(500), fences: [] });
+    expect(r.alerts).toEqual([]);
+  });
+});

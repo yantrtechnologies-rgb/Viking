@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchAuthSession } from 'aws-amplify/auth';
 import * as maplibregl from 'maplibre-gl';
 import type { Map as MlMap, Marker } from 'maplibre-gl';
+import { drawGeofences } from '../lib/geo';
+import type { Geofence } from '../lib/types';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -103,6 +105,8 @@ export function LiveMap() {
     queryFn: () => api<PositionsResponse>('/v1/tracking/positions'),
     refetchInterval: 120_000, // safety net if the live connection drops
   });
+  // Vendor logins cannot read geofences; the map simply shows none for them.
+  const geofences = useQuery({ queryKey: ['geofences', false], queryFn: () => api<{ items: Geofence[] }>('/v1/geofences'), retry: false });
   const [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState<string | null>(null);
   const mapEl = useRef<HTMLDivElement>(null);
@@ -152,6 +156,10 @@ export function LiveMap() {
       markers.current.clear();
     };
   }, []);
+
+  useEffect(() => {
+    if (map.current && geofences.data) drawGeofences(map.current, geofences.data.items);
+  }, [geofences.data]);
 
   // Move markers in place as positions change; never reload the map.
   useEffect(() => {

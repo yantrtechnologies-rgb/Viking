@@ -196,6 +196,23 @@ accessRoutes.patch('/users/:id/status', requirePermission('user:write'), async (
   return c.body(null, 204);
 });
 
+/** Sends the invitation again with a new temporary password (the first one lasts 7 days). */
+accessRoutes.post('/users/:id/invite', requirePermission('user:write'), async (c) => {
+  const p = c.get('principal');
+  const tenantId = tenantOf(p);
+  const id = idParam(c);
+  const deps = c.get('deps');
+  await withScope(deps.db, scopeOf(p), async (tx) => {
+    const [u] = await tx.select().from(schema.appUser).where(eq(schema.appUser.id, id));
+    const user = assertFound(u, 'User');
+    if (user.status !== 'INVITED') throw new AppError('CONFLICT', 'This person has already signed in. If they forgot their password, they can reset it on the sign-in page.');
+    await enqueueEvent(tx, tenantId, 'user.reinvited', { userId: user.id, email: user.email, fullName: user.fullName, tenantId });
+    await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'user.reinvited', entity: 'app_user', entityId: id, after: { email: user.email } });
+  });
+  await relayOutbox(deps, { tenantId }).catch(() => undefined);
+  return c.body(null, 202);
+});
+
 // ------------------------------------------------------------------ audit
 accessRoutes.get('/audit', requirePermission('audit:read'), async (c) => {
   const tenantId = tenantOf(c.get('principal'));
