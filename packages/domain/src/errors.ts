@@ -5,7 +5,8 @@ export type ErrorCode =
   | 'VALIDATION'
   | 'CONFLICT'
   | 'LIMIT_REACHED'
-  | 'TENANT_SUSPENDED';
+  | 'TENANT_SUSPENDED'
+  | 'MFA_REQUIRED';
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -15,6 +16,7 @@ const STATUS: Record<ErrorCode, number> = {
   CONFLICT: 409,
   LIMIT_REACHED: 422,
   TENANT_SUSPENDED: 403,
+  MFA_REQUIRED: 403,
 };
 
 /** An error that is safe to show to the caller. Anything else becomes a 500 with no detail. */

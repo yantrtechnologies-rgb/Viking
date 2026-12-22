@@ -21,6 +21,7 @@ import { CustomerStatementPage, Receivables } from './pages/Receivables';
 import { SettlementDetailPage, Settlements } from './pages/Settlements';
 import { RateCardPage, RateCards } from './pages/RateCards';
 import { Tally } from './pages/Tally';
+import { MfaSetup } from './pages/MfaSetup';
 import { Profitability } from './pages/Profitability';
 import { Savings } from './pages/Savings';
 import { Roi } from './pages/Roi';
@@ -127,6 +128,7 @@ function Root() {
     return <ErrorNote error={err} />;
   }
   if (!me.data) return <Login />;
+  if (me.data.mfaRequired) return <MfaSetup email={me.data.email} />;
   const router = me.data.tenantId ? (me.data.fleetOwnerId ? vendorRouter : companyRouter) : platformRouter;
   return (
     <SessionProvider me={me.data}>

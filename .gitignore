@@ -9,3 +9,4 @@ coverage/
 *.tsbuildinfo
 cdk-outputs.json
 apps/web/public/config.json
+tests/load/devices.json

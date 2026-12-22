@@ -12,7 +12,7 @@ import {
   haversineKm,
 } from '@viking/domain';
 import type { AppEnv, Principal } from '../context.js';
-import { assertFound, idParam, parseBody } from '../http.js';
+import { assertFound, idParam, parseBody, onceOnly } from '../http.js';
 import { scopeOf, tenantOf } from '../middleware.js';
 
 export const fuelRoutes = new Hono<AppEnv>();
@@ -63,7 +63,7 @@ fuelRoutes.post('/fuel', async (c) => {
   const tenantId = tenantOf(p);
   const input = await parseBody(c, fuelEntrySchema);
   const deps = c.get('deps');
-  const result = await withScope(deps.db, scopeOf(p), async (tx) => {
+  const result = await onceOnly(() => withScope(deps.db, scopeOf(p), async (tx) => {
     const [dup] = await tx.select().from(schema.fuelEntry).where(eq(schema.fuelEntry.idempotencyKey, input.idempotencyKey));
     if (dup) return { entry: dup, replay: true };
     await checkRecorder(tx, p, input.vehicleId, input.tripId);
@@ -119,7 +119,7 @@ fuelRoutes.post('/fuel', async (c) => {
     const entry = assertFound(e, 'Fuel entry');
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'fuel.recorded', entity: 'fuel_entry', entityId: entry.id, after: { ...input, anomalies } });
     return { entry, replay: false };
-  });
+  }));
   return c.json(result.entry, result.replay ? 200 : 201);
 });
 
@@ -240,7 +240,7 @@ fuelRoutes.post('/expenses', async (c) => {
   need(p, 'expense:write');
   const tenantId = tenantOf(p);
   const input = await parseBody(c, expenseSchema);
-  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+  const result = await onceOnly(() => withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     const [dup] = await tx.select().from(schema.expense).where(eq(schema.expense.idempotencyKey, input.idempotencyKey));
     if (dup) return { entry: dup, replay: true };
     const trip = await checkRecorder(tx, p, input.vehicleId, input.tripId);
@@ -256,7 +256,7 @@ fuelRoutes.post('/expenses', async (c) => {
     const entry = assertFound(e, 'Expense');
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'expense.recorded', entity: 'expense', entityId: entry.id, after: input });
     return { entry, replay: false };
-  });
+  }));
   return c.json(result.entry, result.replay ? 200 : 201);
 });
 

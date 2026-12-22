@@ -287,6 +287,8 @@ tripRoutes.post('/:id/status', async (c) => {
   if (p.fleetOwnerId) throw new AppError('FORBIDDEN', 'Not available in the vendor portal');
   const tenantId = tenantOf(p);
   const id = idParam(c);
+  // Who may move trips at all is settled before the request is read.
+  if (!p.permissions.has('trip:write') && !p.permissions.has('trip:progress')) throw new AppError('FORBIDDEN', 'Missing permission trip:write');
   const input = await parseBody(c, tripStatusSchema);
   if (input.status === 'INVOICED' || input.status === 'PAID') {
     throw new AppError('VALIDATION', 'Invoicing and payment are recorded by the billing module');

@@ -38,6 +38,19 @@ export function pgCode(err: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Runs an idempotent write; if a concurrent retry with the same key committed first (unique
+ * violation), runs it once more so this caller gets the replayed result instead of an error.
+ */
+export async function onceOnly<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (pgCode(err) === '23505') return run();
+    throw err;
+  }
+}
+
 export function toResponse(err: unknown): { status: number; body: Record<string, unknown> } {
   if (err instanceof AppError) {
     return { status: err.status, body: { error: err.code, message: err.message, details: err.details } };

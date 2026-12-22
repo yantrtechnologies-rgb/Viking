@@ -1,7 +1,8 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
 import { schema, withScope, type RequestScope } from '@viking/db';
-import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, isPermission, type Permission } from '@viking/domain';
+import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, MFA_PERMISSIONS, isPermission, type Permission } from '@viking/domain';
+import type { Context, Next } from 'hono';
 import { PLATFORM_ADMIN_GROUP, type AppEnv, type Deps, type Principal } from './context.js';
 
 /**
@@ -25,8 +26,9 @@ export function authenticate(deps: Deps) {
         userId: null,
         fleetOwnerId: null,
         permissions: new Set(),
+        mfaRequired: Boolean(deps.enforceMfa && !claims.mfa),
       });
-      return next();
+      return mfaGate(c, next);
     }
 
     const tenantId = claims.tenantId;
@@ -65,11 +67,20 @@ export function authenticate(deps: Deps) {
         )
         .where(eq(schema.userRole.userId, user.id));
       const permissions = new Set<Permission>(rows.map((r) => r.code).filter(isPermission));
-      return { sub: claims.sub, platformAdmin, tenantId, userId: user.id, fleetOwnerId: user.fleetOwnerId, permissions };
+      const sensitive = platformAdmin || MFA_PERMISSIONS.some((m) => permissions.has(m));
+      return { sub: claims.sub, platformAdmin, tenantId, userId: user.id, fleetOwnerId: user.fleetOwnerId, permissions, mfaRequired: Boolean(deps.enforceMfa && sensitive && !claims.mfa) };
     });
     c.set('principal', principal);
-    return next();
+    return mfaGate(c, next);
   });
+}
+
+/** Until two-step sign-in is set up, such an account can only read its own profile (to be shown the setup). */
+function mfaGate(c: Context<AppEnv>, next: Next) {
+  if (c.get('principal').mfaRequired && !(c.req.method === 'GET' && c.req.path.endsWith('/v1/me'))) {
+    throw new AppError('MFA_REQUIRED', 'Set up two-step sign-in with an authenticator app to continue');
+  }
+  return next();
 }
 
 /** The most a vendor login can ever do, whatever roles it was given by mistake. */

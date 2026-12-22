@@ -7,6 +7,8 @@ export interface Claims {
   email?: string;
   tenantId?: string;
   groups: string[];
+  /** The account has an authenticator app (TOTP) set up, so every sign-in used it. */
+  mfa?: boolean;
 }
 
 export interface Principal {
@@ -18,6 +20,8 @@ export interface Principal {
   /** Set when the user logs in for a fleet owner (vendor portal). */
   fleetOwnerId: string | null;
   permissions: ReadonlySet<Permission>;
+  /** The account must set up two-step sign-in before it can do anything but read its profile. */
+  mfaRequired?: boolean;
 }
 
 export interface OutboxPublisher {
@@ -62,6 +66,8 @@ export interface EvidenceStore {
 
 export interface Deps {
   db: Database;
+  /** Refuse accounts with sensitive permissions until they use two-step sign-in. */
+  enforceMfa?: boolean;
   evidence?: EvidenceStore;
   tracking?: TrackingStore;
   /** PEM public key used to seal provider API keys (the private half lives only with the poller). */

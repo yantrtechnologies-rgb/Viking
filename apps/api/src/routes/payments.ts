@@ -15,7 +15,7 @@ import {
   type GstRegime,
 } from '@viking/domain';
 import type { AppEnv, Principal } from '../context.js';
-import { assertFound, idParam, parseBody } from '../http.js';
+import { assertFound, idParam, parseBody, onceOnly } from '../http.js';
 import { invoiceBalances, nextDocumentNumber, syncTripsWithInvoices, todayIst } from '../ledger.js';
 import { scopeOf, tenantOf } from '../middleware.js';
 
@@ -85,7 +85,7 @@ paymentRoutes.post('/payments', async (c) => {
   const tenantId = tenantOf(p);
   const input = await parseBody(c, paymentSchema);
   if (input.receivedOn > todayIst()) throw new AppError('VALIDATION', 'The date received cannot be in the future');
-  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+  const result = await onceOnly(() => withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     const [dup] = await tx.select({ id: schema.payment.id }).from(schema.payment).where(eq(schema.payment.idempotencyKey, input.idempotencyKey));
     if (dup) return { view: await paymentView(tx, dup.id), replay: true };
     const [cu] = await tx.select().from(schema.customer).where(eq(schema.customer.id, input.customerId)).for('update');
@@ -119,7 +119,7 @@ paymentRoutes.post('/payments', async (c) => {
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'payment.received', entity: 'payment', entityId: payment.id, after: { receiptNo, amount: input.amount, tdsAmount: input.tdsAmount, allocations } });
     await enqueueEvent(tx, tenantId, 'payment.received', { paymentId: payment.id, receiptNo, amount: input.amount, tdsAmount: input.tdsAmount });
     return { view: await paymentView(tx, payment.id), replay: false };
-  });
+  }));
   return c.json(result.view, result.replay ? 200 : 201);
 });
 

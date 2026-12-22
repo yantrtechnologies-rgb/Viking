@@ -15,7 +15,7 @@ import {
   type LeaseBasis,
 } from '@viking/domain';
 import type { AppEnv, Principal } from '../context.js';
-import { assertFound, idParam, parseBody } from '../http.js';
+import { assertFound, idParam, parseBody, onceOnly } from '../http.js';
 import { nextDocumentNumber, todayIst } from '../ledger.js';
 import { scopeOf, tenantOf } from '../middleware.js';
 
@@ -85,6 +85,8 @@ settlementRoutes.get('/fleet-owners/:id/advances', async (c) => {
   need(p, 'settlement:read');
   const ownerId = idParam(c);
   const items = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const [owner] = await tx.select({ id: schema.fleetOwner.id }).from(schema.fleetOwner).where(eq(schema.fleetOwner.id, ownerId));
+    assertFound(owner, 'Fleet owner');
     const rows = await tx.select().from(schema.fleetOwnerAdvance).where(eq(schema.fleetOwnerAdvance.ownerId, ownerId)).orderBy(desc(schema.fleetOwnerAdvance.paidOn));
     const settled = rows.length
       ? await tx
@@ -108,7 +110,7 @@ settlementRoutes.post('/fleet-owners/:id/advances', async (c) => {
   const ownerId = idParam(c);
   const input = await parseBody(c, ownerAdvanceSchema);
   if (input.paidOn > todayIst()) throw new AppError('VALIDATION', 'The date paid cannot be in the future');
-  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+  const result = await onceOnly(() => withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     const [dup] = await tx.select().from(schema.fleetOwnerAdvance).where(eq(schema.fleetOwnerAdvance.idempotencyKey, input.idempotencyKey));
     if (dup) return { row: dup, replay: true };
     const [owner] = await tx.select().from(schema.fleetOwner).where(eq(schema.fleetOwner.id, ownerId));
@@ -116,7 +118,7 @@ settlementRoutes.post('/fleet-owners/:id/advances', async (c) => {
     const [row] = await tx.insert(schema.fleetOwnerAdvance).values({ tenantId, ownerId, ...input, createdBy: p.userId }).returning();
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'owner_advance.paid', entity: 'fleet_owner_advance', entityId: row!.id, after: { ownerId, ...input } });
     return { row: row!, replay: false };
-  });
+  }));
   return c.json(result.row, result.replay ? 200 : 201);
 });
 

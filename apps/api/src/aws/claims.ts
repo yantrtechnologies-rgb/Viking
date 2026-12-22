@@ -17,5 +17,7 @@ export function claimsFromApiGateway(raw: Record<string, unknown> | undefined): 
     email: typeof raw.email === 'string' ? raw.email : undefined,
     tenantId: typeof raw['custom:tenant_id'] === 'string' ? (raw['custom:tenant_id'] as string) : undefined,
     groups,
+    // Added to the ID token by the Cognito pre-token-generation trigger.
+    mfa: raw.mfa_totp === 'true' || raw.mfa_totp === true,
   };
 }

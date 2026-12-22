@@ -11,6 +11,8 @@ export interface Me {
   fullName: string | null;
   email: string | null;
   fleetOwnerName: string | null;
+  /** Must set up two-step sign-in before using Viking. */
+  mfaRequired?: boolean;
 }
 
 export interface Tenant {

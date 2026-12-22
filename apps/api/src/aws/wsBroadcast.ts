@@ -9,6 +9,7 @@ import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { AttributeValue, DynamoDBStreamEvent } from 'aws-lambda';
 import { keys } from '@viking/domain';
+import { visibleTo } from '../live.js';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const api = new ApiGatewayManagementApiClient({ endpoint: process.env.WS_ENDPOINT });
@@ -53,8 +54,7 @@ export async function handler(event: DynamoDBStreamEvent): Promise<void> {
     );
     await Promise.all(
       (res.Items ?? []).map(async (conn) => {
-        // Fleet owner screens get only their own trucks.
-        const visible = conn.fleetOwnerId ? states.filter((s) => s.ownerId === conn.fleetOwnerId) : states;
+        const visible = visibleTo(conn, states);
         if (!visible.length) return;
         const message = {
           type: 'positions',

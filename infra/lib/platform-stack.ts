@@ -30,6 +30,7 @@ import {
   AccountRecovery,
   ClientAttributes,
   Mfa,
+  UserPoolOperation,
   StringAttribute,
   UserPool,
   UserPoolClient,
@@ -37,6 +38,8 @@ import {
 } from 'aws-cdk-lib/aws-cognito';
 import { AttributeType, BillingMode, StreamViewType, Table, TableEncryption } from 'aws-cdk-lib/aws-dynamodb';
 import {
+  FlowLogDestination,
+  FlowLogTrafficType,
   GatewayVpcEndpointAwsService,
   InstanceClass,
   InstanceSize,
@@ -107,6 +110,13 @@ export class PlatformStack extends Stack {
         DynamoDB: { service: GatewayVpcEndpointAwsService.DYNAMODB },
       },
       restrictDefaultSecurityGroup: true,
+    });
+    // Refused connections only: enough to spot probing inside the network, at little cost.
+    vpc.addFlowLog('RejectedTraffic', {
+      trafficType: FlowLogTrafficType.REJECT,
+      destination: FlowLogDestination.toCloudWatchLogs(
+        new LogGroup(this, 'VpcFlowLogs', { retention: RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
+      ),
     });
     const isolated = { subnetType: SubnetType.PRIVATE_ISOLATED };
 
@@ -259,10 +269,23 @@ export class PlatformStack extends Stack {
       billingMode: BillingMode.PAY_PER_REQUEST,
       timeToLiveAttribute: 'ttl',
       encryption: TableEncryption.AWS_MANAGED,
+      // GPS history is evidence (trips, disputes, settlements): restorable to any second in 35 days.
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
     // Core business API (private VPC)
+    // Two-step sign-in: the ID token says whether the account has an authenticator app set up.
+    const preTokenFn = fn('PreTokenFunction', 'preTokenGeneration.ts', { memorySize: 256, timeout: Duration.seconds(5) });
+    preTokenFn.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['cognito-idp:AdminGetUser'],
+        // Not userPool.userPoolArn: the pool refers to this function, so naming the pool here would be a cycle.
+        resources: [this.formatArn({ service: 'cognito-idp', resource: 'userpool', resourceName: '*' })],
+      }),
+    );
+    userPool.addTrigger(UserPoolOperation.PRE_TOKEN_GENERATION, preTokenFn);
+
     const apiFn = fn('CoreApiFunction', 'api.ts', {
       ...inVpc('CoreApiSg'),
       environment: {
@@ -270,6 +293,8 @@ export class PlatformStack extends Stack {
         OUTBOX_TABLE: outboxTable.tableName,
         TRACKING_TABLE: trackingTable.tableName,
         TELEMETRY_TABLE: telemetryTable.tableName,
+        // Accounts with money or user-management permissions must use two-step sign-in.
+        ENFORCE_MFA: 'true',
       },
     });
     db.grantConnect(apiFn, APP_DB_USER);
@@ -462,6 +487,25 @@ export class PlatformStack extends Stack {
         maxAge: Duration.hours(1),
       },
     });
+    // Access log: who called which route, the result and timings. No query strings or bodies
+    // (GPS device tokens travel in some query strings).
+    const apiAccessLogs = new LogGroup(this, 'ApiAccessLogs', { retention: RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+    (httpApi.defaultStage!.node.defaultChild as CfnStage).accessLogSettings = {
+      destinationArn: apiAccessLogs.logGroupArn,
+      format: JSON.stringify({
+        requestId: '$context.requestId',
+        time: '$context.requestTime',
+        ip: '$context.identity.sourceIp',
+        route: '$context.routeKey',
+        status: '$context.status',
+        bytes: '$context.responseLength',
+        latencyMs: '$context.responseLatency',
+        integrationMs: '$context.integrationLatency',
+        user: '$context.authorizer.claims.sub',
+        tenant: '$context.authorizer.claims.custom:tenant_id',
+        error: '$context.integrationErrorMessage',
+      }),
+    };
     (httpApi.defaultStage!.node.defaultChild as CfnStage).defaultRouteSettings = {
       throttlingBurstLimit: 200,
       throttlingRateLimit: 100,

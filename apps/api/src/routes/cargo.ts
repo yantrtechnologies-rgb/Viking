@@ -16,7 +16,7 @@ import {
   unloadingSchema,
 } from '@viking/domain';
 import type { AppEnv, Principal } from '../context.js';
-import { assertFound, idParam, parseBody } from '../http.js';
+import { assertFound, idParam, parseBody, onceOnly } from '../http.js';
 import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const cargoRoutes = new Hono<AppEnv>();
@@ -245,7 +245,7 @@ cargoRoutes.post('/trips/:id/loading', requirePermission('cargo:write'), async (
   const tenantId = tenantOf(p);
   const tripId = idParam(c);
   const input = await parseBody(c, loadingSchema);
-  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+  const result = await onceOnly(() => withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     const trip = await tripFor(tx, p, tripId, 'write');
     const dup = await existingEvent(tx, input.idempotencyKey);
     if (dup) return { event: dup, replay: true };
@@ -274,7 +274,7 @@ cargoRoutes.post('/trips/:id/loading', requirePermission('cargo:write'), async (
     await linkEvidence(tx, tenantId, tripId, event.id, input.evidenceIds);
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'cargo.loaded', entity: 'trip', entityId: tripId, after: { eventId: event.id, lines: input.lines } });
     return { event, replay: false };
-  });
+  }));
   return c.json(result.event, result.replay ? 200 : 201);
 });
 
@@ -284,7 +284,7 @@ cargoRoutes.post('/trips/:id/unloading', requirePermission('cargo:write'), async
   const tenantId = tenantOf(p);
   const tripId = idParam(c);
   const input = await parseBody(c, unloadingSchema);
-  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+  const result = await onceOnly(() => withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     const trip = await tripFor(tx, p, tripId, 'write');
     const dup = await existingEvent(tx, input.idempotencyKey);
     if (dup) return { event: dup, discrepancies: [], replay: true };
@@ -334,7 +334,7 @@ cargoRoutes.post('/trips/:id/unloading', requirePermission('cargo:write'), async
       after: { eventId: event.id, recipient: input.recipientName, lines: input.lines, discrepancies: found.map((f) => ({ kind: f.kind, quantity: f.quantity })) },
     });
     return { event, discrepancies: found, replay: false };
-  });
+  }));
   return c.json(result, result.replay ? 200 : 201);
 });
 

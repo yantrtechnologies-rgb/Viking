@@ -12,9 +12,40 @@ interface MigrateEvent {
   dbname: string;
   username: string;
   password: string;
+  /** Restore drill: count rows per company instead of migrating. Changes nothing. */
+  verify?: boolean;
 }
 
-export async function handler(event: MigrateEvent): Promise<{ applied: string[] }> {
+/** Tables the restore drill compares between the live database and a restored copy. */
+const DRILL_TABLES = ['vehicle', 'trip', 'fuel_entry', 'expense', 'invoice', 'payment', 'settlement', 'audit_log'];
+
+export interface DrillCounts {
+  tenants: number;
+  rows: Record<string, number>;
+  latestAudit: string | null;
+}
+
+async function countRows(sql: postgres.Sql): Promise<DrillCounts> {
+  const tenants = await sql<{ id: string }[]>`select id from tenant`;
+  const rows: Record<string, number> = Object.fromEntries(DRILL_TABLES.map((t) => [t, 0]));
+  let latestAudit: string | null = null;
+  // Row-level security is forced even for the owner, so count company by company.
+  for (const { id } of tenants) {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${id}, true)`;
+      for (const t of DRILL_TABLES) {
+        const [r] = await tx.unsafe<{ n: string }[]>(`select count(*)::text as n from ${t}`);
+        rows[t] = (rows[t] ?? 0) + Number(r?.n ?? 0);
+      }
+      const [a] = await tx<{ at: Date | null }[]>`select max(created_at) as at from audit_log`;
+      const at = a?.at ? new Date(a.at).toISOString() : null;
+      if (at && (!latestAudit || at > latestAudit)) latestAudit = at;
+    });
+  }
+  return { tenants: tenants.length, rows, latestAudit };
+}
+
+export async function handler(event: MigrateEvent): Promise<{ applied: string[] } | DrillCounts> {
   const sql = postgres({
     host: event.host,
     port: event.port,
@@ -27,6 +58,11 @@ export async function handler(event: MigrateEvent): Promise<{ applied: string[] 
     onnotice: () => undefined,
   });
   try {
+    if (event.verify) {
+      const counts = await countRows(sql);
+      console.log(JSON.stringify({ level: 'info', msg: 'restore drill counts', host: event.host, ...counts }));
+      return counts;
+    }
     const exec: SqlExecutor = {
       exec: async (text) => {
         await sql.unsafe(text);

@@ -19,6 +19,7 @@ const log = (msg: string, data?: unknown) => console.error(JSON.stringify({ leve
 const app = createApp(
   {
     db: appDatabase(),
+    enforceMfa: process.env.ENFORCE_MFA === 'true',
     outbox: dynamoOutbox(process.env.OUTBOX_TABLE as string),
     tracking: dynamoTrackingStore(process.env.TRACKING_TABLE as string, process.env.TELEMETRY_TABLE as string),
     sealKey: process.env.SEAL_PUBLIC_KEY,

@@ -6,9 +6,8 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyResultV2 } from 'aws-lambda';
-import { and, eq } from 'drizzle-orm';
-import { schema, withScope } from '@viking/db';
 import { keys } from '@viking/domain';
+import { liveViewer } from '../live.js';
 import { appDatabase } from './db.js';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
@@ -33,21 +32,7 @@ export async function handler(event: WsEvent): Promise<APIGatewayProxyResultV2> 
     return { statusCode: 200 };
   }
 
-  const allowed = await withScope(appDatabase(), { tenantId }, async (tx) => {
-    const [t] = await tx.select({ status: schema.tenant.status }).from(schema.tenant).where(eq(schema.tenant.id, tenantId));
-    if (t?.status !== 'ACTIVE') return null;
-    const [u] = await tx.select().from(schema.appUser).where(eq(schema.appUser.cognitoSub, authorizer?.sub ?? ''));
-    if (!u || u.status !== 'ACTIVE') return null;
-    const [perm] = await tx
-      .select({ code: schema.rolePermission.permissionCode })
-      .from(schema.userRole)
-      .innerJoin(
-        schema.rolePermission,
-        and(eq(schema.rolePermission.roleId, schema.userRole.roleId), eq(schema.rolePermission.tenantId, schema.userRole.tenantId)),
-      )
-      .where(and(eq(schema.userRole.userId, u.id), eq(schema.rolePermission.permissionCode, 'vehicle:read')));
-    return perm ? { userId: u.id, fleetOwnerId: u.fleetOwnerId } : null;
-  });
+  const allowed = await liveViewer(appDatabase(), tenantId, authorizer?.sub);
   if (!allowed) return { statusCode: 403 };
 
   await ddb.send(

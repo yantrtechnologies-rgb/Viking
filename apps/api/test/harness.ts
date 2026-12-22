@@ -20,7 +20,7 @@ export interface Harness {
   asSuperuser: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
-export async function createHarness(): Promise<Harness> {
+export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promise<Harness> {
   const pg = new PGlite();
   const exec: SqlExecutor = {
     exec: async (sql) => {
@@ -54,6 +54,7 @@ export async function createHarness(): Promise<Harness> {
   });
   const app = createApp({
     db,
+    enforceMfa: opts.enforceMfa,
     outbox,
     tracking,
     sealKey: seal.publicKey,

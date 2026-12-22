@@ -54,6 +54,21 @@ export function isPermission(value: string): value is Permission {
   return Object.hasOwn(PERMISSIONS, value);
 }
 
+/**
+ * Holding any of these means handling money, accounts or who can do what, so the account must
+ * sign in with a second factor (spec §10: MFA for admin and accountant roles). Tied to the
+ * permissions rather than role names, so a renamed or custom role is covered too.
+ */
+export const MFA_PERMISSIONS: readonly Permission[] = [
+  'invoice:issue',
+  'payment:write',
+  'settlement:approve',
+  'accounts:export',
+  'savings:verify',
+  'user:write',
+  'role:write',
+];
+
 export const COMPANY_ADMIN_ROLE = 'COMPANY_ADMIN';
 export const FLEET_OWNER_ROLE = 'FLEET_OWNER';
 
