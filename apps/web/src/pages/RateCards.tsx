@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Pencil, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { RATE_BASES, type RateBasis } from '@viking/domain';
+import { LANE_IMPORT_COLUMNS, laneKey, parseLaneImport, RATE_BASES, type LaneImportRow, type RateBasis } from '@viking/domain';
 import { api } from '../lib/api';
 import { formatDate, formatMoney } from '../lib/format';
 import { useSave } from '../lib/form';
@@ -145,7 +145,7 @@ function CardSheet({ onClose, card }: { onClose: () => void; card?: RateCard }) 
 export function RateCardPage() {
   const { id = '' } = useParams();
   const { can } = useSession();
-  const [sheet, setSheet] = useState<'edit' | 'lane' | null>(null);
+  const [sheet, setSheet] = useState<'edit' | 'lane' | 'import' | null>(null);
   const [lane, setLane] = useState<Lane | null>(null);
   const q = useQuery({ queryKey: ['rate-card', id], queryFn: () => api<RateCard & { lanes: Lane[] }>(`/v1/rate-cards/${id}`) });
   const archive = useSave<object>('PATCH', `/v1/rate-cards/${id}`, KEYS);
@@ -166,6 +166,7 @@ export function RateCardPage() {
               <Button variant="secondary" busy={archive.isPending} onClick={() => archive.mutate({ status: c.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE', version: c.version })}>
                 {c.status === 'ACTIVE' ? 'Archive' : 'Restore'}
               </Button>
+              {c.status === 'ACTIVE' ? <Button variant="secondary" onClick={() => setSheet('import')}><Upload className="size-4" aria-hidden /> Import lanes</Button> : null}
               {c.status === 'ACTIVE' ? <Button onClick={() => { setLane(null); setSheet('lane'); }}>Add lane</Button> : null}
             </>
           ) : undefined
@@ -202,6 +203,7 @@ export function RateCardPage() {
       <p className="text-[14px] text-muted">Places match regardless of capitals and punctuation, so “Kolkata” and “KOLKATA.” are the same lane. Use the same place names as on trips.</p>
       {sheet === 'edit' ? <CardSheet card={c} onClose={() => setSheet(null)} /> : null}
       {sheet === 'lane' ? <LaneSheet cardId={c.id} lane={lane} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'import' ? <ImportSheet cardId={c.id} lanes={c.lanes} onClose={() => setSheet(null)} /> : null}
     </div>
   );
 }
@@ -292,6 +294,132 @@ function LaneSheet({ cardId, lane, onClose }: { cardId: string; lane: Lane | nul
           <Field label="Each extra delivery (₹)" error={errs.extraStopCharge}>{(id) => <Input id={id} type="number" min={0} step="0.01" value={f.extraStopCharge} onChange={(x) => setF({ ...f, extraStopCharge: x.target.value })} />}</Field>
         </div>
         {save.error && !Object.keys(errs).length ? <ErrorNote error={save.error} /> : null}
+      </div>
+    </Sheet>
+  );
+}
+
+// ------------------------------------------------------------------ import from a spreadsheet
+const TEMPLATE = `${LANE_IMPORT_COLUMNS.join(',')}
+Paradip,Raipur,,per tonne,1850,40000,,
+Jharsuguda,Visakhapatnam,14 Wheeler,per trip,46000,,,1500
+Angul,Haldia,,per km,62,,410,
+`;
+
+function downloadTemplate() {
+  const url = URL.createObjectURL(new Blob([TEMPLATE], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'rate-lanes.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const laneText = (l: { origin: string; destination: string; vehicleType?: string | null; basis: RateBasis; rate: number }) =>
+  `${l.origin} to ${l.destination}, ${l.vehicleType ?? 'any truck'}: ₹${formatMoney(l.rate)} ${BASIS[l.basis]}`;
+
+function ImportSheet({ cardId, lanes, onClose }: { cardId: string; lanes: Lane[]; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [done, setDone] = useState<{ added: number; updated: number } | null>(null);
+  const save = useSave<object, { added: number; updated: number }>('POST', `/v1/rate-cards/${cardId}/lanes/import`, KEYS, (r) => setDone(r));
+  const parsed = text.trim() ? parseLaneImport(text) : null;
+  const rows: LaneImportRow[] = parsed?.rows ?? [];
+  const bad = rows.filter((r) => r.error);
+  const good = rows.filter((r) => r.lane);
+  const onCard = new Map(lanes.map((l) => [laneKey(l), l]));
+  const updates = good.filter((r) => onCard.has(laneKey(r.lane!)));
+  const ready = parsed && !parsed.error && good.length > 0 && !bad.length;
+
+  if (done) {
+    return (
+      <Sheet open title="Lanes imported" onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
+        <p className="text-[15px]">
+          {done.added ? `${done.added} new ${done.added === 1 ? 'lane' : 'lanes'} added` : 'No new lanes'}
+          {done.updated ? `, ${done.updated} ${done.updated === 1 ? 'price' : 'prices'} changed` : ''}. New trips are priced from them; trips already priced keep their freight.
+        </p>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet
+      open
+      title="Import lanes"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button busy={save.isPending} disabled={!ready} onClick={() => save.mutate({ lanes: good.map((r) => r.lane) })}>
+            {ready ? `Import ${good.length} ${good.length === 1 ? 'lane' : 'lanes'}` : 'Import lanes'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4 text-[15px]">
+        <p>
+          Save your rate sheet as CSV from Excel, or copy the cells and paste them below. The first row names the columns:
+          {' '}{LANE_IMPORT_COLUMNS.join(', ')}. Only From, To and Rate are needed; Charged is per trip unless it says per tonne or per km.
+        </p>
+        <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1.5 self-start font-medium text-route hover:underline">
+          <Download className="size-4" aria-hidden /> Download a sample sheet
+        </button>
+        <Field label="Rate sheet file (CSV)">
+          {(id) => (
+            <input
+              id={id}
+              type="file"
+              accept=".csv,.txt,text/csv"
+              className="text-[15px] file:mr-3 file:rounded-md file:border file:border-rule file:bg-surface file:px-3 file:py-1.5 file:text-[15px]"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setFileName(f.name);
+                setText(await f.text());
+              }}
+            />
+          )}
+        </Field>
+        <Field label={fileName ? `Contents of ${fileName}` : 'Or paste the cells here'}>
+          {(id) => (
+            <textarea
+              id={id}
+              rows={6}
+              value={text}
+              onChange={(e) => { setText(e.target.value); setFileName(null); }}
+              placeholder={TEMPLATE.split('\n').slice(0, 2).join('\n')}
+              className="w-full rounded-md border border-rule bg-surface px-3 py-2 font-mono text-[13px] focus:outline-2 focus:outline-route"
+            />
+          )}
+        </Field>
+        {parsed?.error ? <p className="text-[#a3341f]" role="alert">{parsed.error}</p> : null}
+        {rows.length ? (
+          <section aria-label="What will be imported" className="flex flex-col gap-2">
+            <p className="font-medium">
+              {good.length} {good.length === 1 ? 'lane' : 'lanes'} read
+              {updates.length ? `, of which ${updates.length} change a price already on this card` : ''}
+              {bad.length ? `. ${bad.length} ${bad.length === 1 ? 'row needs' : 'rows need'} fixing before anything is saved` : ''}.
+            </p>
+            <ul className="max-h-72 divide-y divide-rule-soft overflow-auto border-y border-rule text-[14px]">
+              {rows.map((r) => {
+                const before = r.lane ? onCard.get(laneKey(r.lane)) : undefined;
+                return (
+                  <li key={r.line} className="flex gap-3 py-1.5">
+                    <span className="w-14 shrink-0 tabular-nums text-muted">Line {r.line}</span>
+                    {r.error ? (
+                      <span className="text-[#a3341f]">{r.error}</span>
+                    ) : (
+                      <span>
+                        {laneText(r.lane!)}
+                        {before ? <span className="block text-[13px] text-muted">Now {laneText(before)}</span> : <span className="block text-[13px] text-route">New lane</span>}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+        {save.error ? <ErrorNote error={save.error} /> : null}
       </div>
     </Sheet>
   );

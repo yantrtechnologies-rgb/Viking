@@ -138,3 +138,31 @@ describe('rate cards', () => {
     expect(t.freightAmount).toBeNull();
   });
 });
+
+describe('importing lanes from a spreadsheet', () => {
+  it('adds new lanes and changes the price of lanes already on the card, in one go', async () => {
+    const card = await ok(h.call('POST', '/v1/rate-cards', manager(), { name: 'Imported rates', validFrom: '2026-04-01' }), 201);
+    const url = `/v1/rate-cards/${card.id}/lanes/import`;
+    expect(await ok(h.call('POST', url, manager(), {
+      lanes: [
+        { origin: 'Paradip', destination: 'Raipur', basis: 'PER_TONNE', rate: 1850 },
+        { origin: 'Angul', destination: 'Haldia', basis: 'PER_KM', rate: 62, distanceKm: 410 },
+      ],
+    }), 201)).toEqual({ added: 2, updated: 0 });
+    // The same file again with a new price, spelt differently, plus one new lane.
+    expect(await ok(h.call('POST', url, manager(), {
+      lanes: [
+        { origin: 'PARADIP', destination: 'raipur.', basis: 'PER_TONNE', rate: 1900, minCharge: 40000 },
+        { origin: 'Angul', destination: 'Haldia', vehicleType: '14 Wheeler', basis: 'PER_TRIP', rate: 30000 },
+      ],
+    }), 201)).toEqual({ added: 1, updated: 1 });
+    const detail = await ok(h.call('GET', `/v1/rate-cards/${card.id}`, manager()));
+    expect(detail.lanes).toHaveLength(3);
+    expect(detail.lanes.find((l: any) => l.origin === 'PARADIP')).toMatchObject({ rate: 1900, minCharge: 40000 });
+    // Nothing is saved when a row is wrong, or the same lane is listed twice.
+    expect((await h.call('POST', url, manager(), { lanes: [{ origin: 'Puri', destination: 'Cuttack', basis: 'PER_TRIP', rate: 9000 }, { origin: 'Puri', destination: 'Raipur', basis: 'PER_KM', rate: 50 }] })).status).toBe(400);
+    expect((await h.call('POST', url, manager(), { lanes: [{ origin: 'Puri', destination: 'Cuttack', basis: 'PER_TRIP', rate: 9000 }, { origin: 'puri', destination: 'CUTTACK', basis: 'PER_TRIP', rate: 9500 }] })).status).toBe(400);
+    expect((await ok(h.call('GET', `/v1/rate-cards/${card.id}`, manager()))).lanes).toHaveLength(3);
+    expect((await h.call('POST', url, vendor(), { lanes: [{ origin: 'Puri', destination: 'Cuttack', basis: 'PER_TRIP', rate: 1 }] })).status).toBe(403);
+  });
+});

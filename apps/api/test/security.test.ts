@@ -60,6 +60,7 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/integrations\/:id/, 'gps_integration'],
   [/\/invoices\/:id/, 'invoice'],
   [/\/payments\/:id/, 'payment'],
+  [/\/credit-notes\/:id/, 'credit_note'],
   [/\/rate-cards\/:id/, 'rate_card'],
   [/\/rate-lanes\/:id/, 'rate_lane'],
   [/\/settlements\/:id/, 'settlement'],

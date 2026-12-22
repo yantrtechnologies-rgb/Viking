@@ -450,7 +450,7 @@ function InvoiceMoney({ inv }: { inv: InvoiceDetail }) {
           ))}
           {inv.creditNotes.map((n) => (
             <li key={n.id} className="flex justify-between gap-4 py-2">
-              <span>Credit note <span className="tabular-nums">{n.creditNoteNo}</span>, {formatDate(n.noteDate)}: {n.reason}</span>
+              <span>Credit note <Link to={`/credit-notes/${n.id}`} className="tabular-nums text-route hover:underline">{n.creditNoteNo}</Link>, {formatDate(n.noteDate)}: {n.reason}</span>
               <span className="tabular-nums">₹{formatMoney(n.total)}</span>
             </li>
           ))}

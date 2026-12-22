@@ -7,6 +7,7 @@ import {
   AGEING_BUCKETS,
   allocateOldestFirst,
   allocateSchema,
+  amountInWords,
   AppError,
   computeInvoice,
   creditNoteSchema,
@@ -261,6 +262,36 @@ paymentRoutes.post('/invoices/:id/credit-notes', async (c) => {
     return cn!;
   });
   return c.json(note, 201);
+});
+
+/** A credit note as a document: the note, and the invoice it corrects with the details frozen at issue. */
+paymentRoutes.get('/credit-notes/:id', async (c) => {
+  const p = c.get('principal');
+  need(p, 'invoice:read');
+  const id = idParam(c);
+  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const [row] = await tx.select().from(schema.creditNote).where(eq(schema.creditNote.id, id));
+    const note = assertFound(row, 'Credit note');
+    const [invoice] = await tx.select().from(schema.invoice).where(eq(schema.invoice.id, note.invoiceId));
+    const [line] = await tx.select({ sacCode: schema.invoiceLine.sacCode }).from(schema.invoiceLine).where(eq(schema.invoiceLine.invoiceId, note.invoiceId)).orderBy(asc(schema.invoiceLine.seq)).limit(1);
+    return {
+      ...note,
+      sacCode: line?.sacCode ?? '996791',
+      amountInWords: amountInWords(note.total),
+      invoice: {
+        id: invoice!.id,
+        invoiceNo: invoice!.invoiceNo,
+        invoiceDate: invoice!.invoiceDate,
+        total: invoice!.total,
+        reverseCharge: invoice!.reverseCharge,
+        interState: invoice!.interState,
+        placeOfSupply: invoice!.placeOfSupply,
+        supplier: invoice!.supplier,
+        buyer: invoice!.buyer,
+      },
+    };
+  });
+  return c.json(result);
 });
 
 // ------------------------------------------------------------------ receivables

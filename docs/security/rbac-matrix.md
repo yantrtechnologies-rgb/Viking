@@ -15,6 +15,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/branches` | branch:read |
 | `POST /v1/branches` | branch:write |
 | `PATCH /v1/branches/:id` | branch:write |
+| `GET /v1/credit-notes/:id` | invoice:read |
 | `GET /v1/customers` | customer:read |
 | `POST /v1/customers` | customer:write |
 | `GET /v1/customers/:id` | customer:read |
@@ -79,6 +80,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/rate-cards/:id` | rate:read |
 | `PATCH /v1/rate-cards/:id` | rate:write |
 | `POST /v1/rate-cards/:id/lanes` | rate:write |
+| `POST /v1/rate-cards/:id/lanes/import` | rate:write |
 | `DELETE /v1/rate-lanes/:id` | rate:write |
 | `PUT /v1/rate-lanes/:id` | rate:write |
 | `POST /v1/rates/quote` | trip:write |

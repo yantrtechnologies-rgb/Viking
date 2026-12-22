@@ -16,6 +16,7 @@ import { LiveMap } from './pages/LiveMap';
 import { Discrepancies } from './pages/Cargo';
 import { Connections } from './pages/Connections';
 import { FuelAndExpenses } from './pages/Fuel';
+import { CreditNotePage } from './pages/CreditNote';
 import { InvoiceDetailPage, Invoices } from './pages/Invoices';
 import { CustomerStatementPage, Receivables } from './pages/Receivables';
 import { SettlementDetailPage, Settlements } from './pages/Settlements';
@@ -67,6 +68,7 @@ const companyRouter = createBrowserRouter([
       { path: '/costs', element: <FuelAndExpenses /> },
       { path: '/invoices', element: <Invoices /> },
       { path: '/invoices/:id', element: <InvoiceDetailPage /> },
+      { path: '/credit-notes/:id', element: <CreditNotePage /> },
       { path: '/receivables', element: <Receivables /> },
       { path: '/receivables/:id', element: <CustomerStatementPage /> },
       { path: '/rates', element: <RateCards /> },

@@ -2,7 +2,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema, withScope, writeAudit, type Tx } from '@viking/db';
-import { AppError, placeKey, rateCardSchema, rateCardUpdateSchema, rateLaneSchema, rateQuoteSchema } from '@viking/domain';
+import { AppError, laneKey, placeKey, rateCardSchema, rateCardUpdateSchema, rateLaneSchema, rateQuoteSchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { todayIst } from '../ledger.js';
@@ -120,6 +120,32 @@ rateRoutes.post('/rate-cards/:id/lanes', requirePermission('rate:write'), async 
     if (isUnique(e)) throw duplicateLane();
     throw e;
   }
+});
+
+/** Many lanes at once, from a spreadsheet: new lanes are added, lanes already on the card get the new price. */
+rateRoutes.post('/rate-cards/:id/lanes/import', requirePermission('rate:write'), async (c) => {
+  const p = c.get('principal');
+  const tenantId = tenantOf(p);
+  const cardId = idParam(c);
+  const input = await parseBody(c, z.object({ lanes: z.array(rateLaneSchema).min(1).max(500) }));
+  const keys = input.lanes.map((l) => laneKey(l));
+  if (new Set(keys).size !== keys.length) throw new AppError('VALIDATION', 'The same lane and truck type appears twice');
+  const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const [card] = await tx.select().from(schema.rateCard).where(eq(schema.rateCard.id, cardId)).for('update');
+    assertFound(card, 'Rate card');
+    const existing = await tx.select().from(schema.rateLane).where(eq(schema.rateLane.rateCardId, cardId));
+    const byKey = new Map(existing.map((l) => [laneKey({ origin: l.origin, destination: l.destination, vehicleType: l.vehicleType }), l]));
+    const fresh = input.lanes.filter((l) => !byKey.has(laneKey(l)));
+    const changes = input.lanes.filter((l) => byKey.has(laneKey(l)));
+    if (fresh.length) await tx.insert(schema.rateLane).values(fresh.map((l) => ({ tenantId, rateCardId: cardId, ...laneValues(l) })));
+    for (const l of changes) {
+      await tx.update(schema.rateLane).set({ ...laneValues(l), updatedAt: new Date() }).where(eq(schema.rateLane.id, byKey.get(laneKey(l))!.id));
+    }
+    await touchCard(tx, cardId);
+    await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'rate_lane.imported', entity: 'rate_card', entityId: cardId, after: { added: fresh.length, updated: changes.length, lanes: input.lanes } });
+    return { added: fresh.length, updated: changes.length };
+  });
+  return c.json(result, 201);
 });
 
 rateRoutes.put('/rate-lanes/:id', requirePermission('rate:write'), async (c) => {

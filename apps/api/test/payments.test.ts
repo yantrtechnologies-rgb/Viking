@@ -126,6 +126,12 @@ describe('customer payments', () => {
     // Odisha branch, West Bengal customer: IGST. Reverse charge: the GST is the customer's to pay, so only the freight is credited.
     expect(cn).toMatchObject({ creditNoteNo: `PFC/${fy}/0001`, taxableValue: 5000, igst: 250, cgst: 0, taxOnReverseCharge: 250, total: 5000 });
     expect(await invoice(i2.id)).toMatchObject({ balance: 15000, credited: 5000 });
+    // The printable note carries the invoice it corrects, with the details frozen at issue.
+    const doc = await ok(h.call('GET', `/v1/credit-notes/${cn.id}`, manager()));
+    expect(doc).toMatchObject({ creditNoteNo: `PFC/${fy}/0001`, amountInWords: 'Rupees Five Thousand Only', invoice: { id: i2.id, invoiceNo: `PF/${fy}/0002`, reverseCharge: true, interState: true } });
+    expect(doc.invoice.supplier.legalName).toBeTruthy();
+    expect((await h.call('GET', `/v1/credit-notes/${cn.id}`, vendor())).status).toBe(403);
+    expect((await h.call('GET', `/v1/credit-notes/${cn.id}`, driver())).status).toBe(403);
     expect((await h.call('POST', `/v1/invoices/${i2.id}/credit-notes`, admin(), { taxableValue: 20000, reason: 'More than is still due' })).status).toBe(400);
     expect((await h.call('POST', `/v1/invoices/${i2.id}/credit-notes`, manager(), { taxableValue: 10, reason: 'Manager cannot' })).status).toBe(403);
     // An invoice with money or credit against it is not cancelled.

@@ -14,7 +14,7 @@ const RULES = [
   ['Password assignment', /\b(password|passwd|secret)\s*[:=]\s*['"][^'"\s]{12,}['"]/i],
 ];
 // Test fixtures use obviously fake values; they are listed here so a real one still stands out.
-const ALLOW = [/super-secret-key-123/, /evidence\.test/, /example/, /\.test['"]/, /process\.env/];
+const ALLOW = [/super-secret-key-123/, /demo-key-not-real/, /evidence\.test/, /example/, /\.test['"]/, /process\.env/];
 const ALLOW_PATHS = [/package-lock\.json$/, /^docs\/security\/secret-scan\.md$/];
 
 const git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 30 });
