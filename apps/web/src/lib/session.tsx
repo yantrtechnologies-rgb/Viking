@@ -3,6 +3,7 @@ import { fetchAuthSession, signOut } from 'aws-amplify/auth';
 import { createContext, useContext, type ReactNode } from 'react';
 import type { Permission } from '@viking/domain';
 import { api } from './api';
+import { isLocalDemo, leaveLocalPerson, localToken } from './devAuth';
 import type { Me } from './types';
 
 interface SessionValue {
@@ -24,8 +25,12 @@ export function useMe() {
   return useQuery({
     queryKey: ['me'],
     queryFn: async () => {
-      const s = await fetchAuthSession();
-      if (!s.tokens?.idToken) return null;
+      if (isLocalDemo()) {
+        if (!localToken()) return null;
+      } else {
+        const s = await fetchAuthSession();
+        if (!s.tokens?.idToken) return null;
+      }
       return api<Me>('/v1/me');
     },
     staleTime: 60_000,
@@ -45,7 +50,8 @@ export function SessionProvider({ me, children, onSignOut }: { me: Me; children:
         qc.clear();
         return;
       }
-      await signOut();
+      if (isLocalDemo()) leaveLocalPerson();
+      else await signOut();
       qc.clear();
       window.location.assign('/');
     },

@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Phase 5: profitability.
  *
  * A trip's contribution is what it earned less what it cost the company directly:
- *   revenue      freight, plus approved charges billed on to the customer
+ *   revenue      freight, plus approved charges billed on to the customer and detention due
  *   fuel         approved fuel on the trip
  *   expenses     approved trip expenses, except those the fleet owner paid themselves
  *   owner hire   on a leased truck, what the owner earns for the trip (from the settlement once
@@ -36,6 +36,8 @@ export interface TripCostInputs {
   lease: LeaseForTrip | null;
   /** The owner's earning for this trip from an approved settlement, when there is one. */
   settledEarning: number | null;
+  /** Detention the customer owes for the trip (after any waiver). */
+  detention?: number;
 }
 
 export interface TripEconomics {
@@ -73,7 +75,7 @@ export function tripEconomics(t: TripCostInputs): TripEconomics {
     if (t.lease.deductFuel) recoveries += fuel;
     recoveries += companyPaid.filter((e) => !e.recoverable && t.lease!.deductCategories.includes(e.category)).reduce((s, e) => s + p(e.amount), 0);
   }
-  const revenue = freight + billed;
+  const revenue = freight + billed + p(t.detention ?? 0);
   const cost = fuel + expenses + ownerHire - recoveries;
   return {
     revenue: revenue / 100,

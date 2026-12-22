@@ -1,5 +1,6 @@
 import { fetchAuthSession } from 'aws-amplify/auth';
 import { getConfig } from './config';
+import { isLocalDemo, localToken } from './devAuth';
 
 export class ApiError extends Error {
   constructor(
@@ -13,7 +14,9 @@ export class ApiError extends Error {
 }
 
 /** Where the ID token comes from: the staff app (Amplify) or the driver app (PIN session). */
-let tokenProvider: () => Promise<string | undefined> = async () => (await fetchAuthSession()).tokens?.idToken?.toString();
+let tokenProvider: () => Promise<string | undefined> = async () => (isLocalDemo() ? localToken() : (await fetchAuthSession()).tokens?.idToken?.toString());
+/** The current staff token (for the live map's connection). */
+export const currentToken = () => tokenProvider();
 export function setTokenProvider(fn: () => Promise<string | undefined>) {
   tokenProvider = fn;
 }

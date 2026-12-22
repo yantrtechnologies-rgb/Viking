@@ -29,6 +29,8 @@ import { Savings } from './pages/Savings';
 import { Roi } from './pages/Roi';
 import { Scorecards } from './pages/Scorecards';
 import { Login } from './pages/Login';
+import { LocalSignIn } from './pages/LocalSignIn';
+import { isLocalDemo, leaveLocalPerson } from './lib/devAuth';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
 import { Platform } from './pages/Platform';
@@ -131,7 +133,7 @@ function Root() {
         <div className="mx-auto flex max-w-[460px] flex-col gap-4 px-6 py-20">
           <h1 className="text-[24px] font-semibold">You can't open Viking with this account</h1>
           <ErrorNote error={err} />
-          <button className="self-start text-route underline" onClick={() => signOut().then(() => location.assign('/'))}>
+          <button className="self-start text-route underline" onClick={() => (isLocalDemo() ? Promise.resolve(leaveLocalPerson()) : signOut()).then(() => location.assign('/'))}>
             Sign in with a different account
           </button>
         </div>
@@ -139,7 +141,7 @@ function Root() {
     }
     return <ErrorNote error={err} />;
   }
-  if (!me.data) return <Login />;
+  if (!me.data) return isLocalDemo() ? <LocalSignIn /> : <Login />;
   if (me.data.mfaRequired) return <MfaSetup email={me.data.email} />;
   const router = me.data.tenantId ? (me.data.fleetOwnerId ? vendorRouter : companyRouter) : platformRouter;
   return (
@@ -164,7 +166,7 @@ loadConfig()
       );
       return;
     }
-    Amplify.configure({ Auth: { Cognito: { userPoolId: cfg.userPoolId, userPoolClientId: cfg.userPoolClientId } } });
+    if (!cfg.devPeople?.length) Amplify.configure({ Auth: { Cognito: { userPoolId: cfg.userPoolId, userPoolClientId: cfg.userPoolClientId } } });
     root.render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>

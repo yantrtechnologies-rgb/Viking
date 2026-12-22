@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import * as maplibregl from 'maplibre-gl';
 import type { Map as MlMap } from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
+import { maplibregl } from '../lib/maplibre';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { getConfig } from '../lib/config';

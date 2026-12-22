@@ -33,6 +33,7 @@ interface TripRow {
   status: TripStatus;
   tripType: string;
   customerName: string | null;
+  route: string | null;
   registrationNo: string | null;
   plannedStart: string | null;
   freightAmount: number | null;
@@ -110,7 +111,7 @@ export function Trips() {
           {canBook ? 'Book a trip with its pickup and delivery points, then assign a truck and driver.' : undefined}
         </Empty>
       ) : (
-        <Table head={['Trip', 'Customer', 'Truck', 'Planned start', 'Freight', 'Stage']}>
+        <Table head={['Trip', me.fleetOwnerId ? 'Route' : 'Customer', 'Truck', 'Planned start', 'Freight', 'Stage']}>
           {trips.data.items.map((t) => (
             <tr key={t.id} className="hover:bg-paper/70">
               <Td>
@@ -118,7 +119,7 @@ export function Trips() {
                   {t.tripNo}
                 </Link>
               </Td>
-              <Td>{t.customerName ?? <span className="text-muted">{humanize(t.tripType)}</span>}</Td>
+              <Td>{me.fleetOwnerId ? (t.route ?? <span className="text-muted">{humanize(t.tripType)}</span>) : (t.customerName ?? <span className="text-muted">{humanize(t.tripType)}</span>)}</Td>
               <Td>{t.registrationNo ? <Plate reg={t.registrationNo} size="sm" /> : <span className="text-muted">Not assigned</span>}</Td>
               <Td>{formatDate(t.plannedStart)}</Td>
               <Td className="tabular-nums">{formatRupees(t.freightAmount)}</Td>

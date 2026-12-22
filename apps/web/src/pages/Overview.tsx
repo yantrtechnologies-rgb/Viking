@@ -43,9 +43,9 @@ export function Overview() {
           Add your trucks, and the fleet owners whose trucks you run. Trips, fuel and billing build on this.
         </Empty>
       ) : (
-        <section aria-label="Fleet today" className="grid grid-cols-2 border-y border-rule lg:grid-cols-4">
-          {figures.map((f, i) => (
-            <div key={f.label} className={i ? 'border-l border-rule px-6 py-5' : 'px-6 py-5 pl-0'}>
+        <section aria-label="Fleet today" className="grid grid-cols-2 border-y border-rule lg:grid-cols-4 [&>*]:border-rule [&>*]:px-6 [&>*]:py-5 [&>*:nth-child(odd)]:pl-0 [&>*:nth-child(even)]:border-l lg:[&>*:nth-child(3)]:border-l lg:[&>*:nth-child(3)]:pl-6">
+          {figures.map((f) => (
+            <div key={f.label}>
               <p className={`font-plate text-[44px] font-bold leading-none tabular-nums ${f.alert && f.value ? 'text-signal' : ''}`}>{f.value}</p>
               <p className="mt-2 text-[15px] text-muted">{f.label}</p>
             </div>

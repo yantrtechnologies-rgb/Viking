@@ -716,7 +716,8 @@ export class PlatformStack extends Stack {
             "default-src 'self'",
             `connect-src 'self' https://${apiDomain} https://cognito-idp.${this.region}.amazonaws.com ${wsApi.apiEndpoint} https://maps.geo.${this.region}.amazonaws.com https://${evidenceBucket.bucketRegionalDomainName}`,
             `img-src 'self' data: blob: https://maps.geo.${this.region}.amazonaws.com https://${evidenceBucket.bucketRegionalDomainName}`,
-            "worker-src blob:",
+            // 'self': the map's worker file and the driver app's service worker (/sw.js).
+            "worker-src 'self' blob:",
             "child-src blob:",
             "style-src 'self'",
             "font-src 'self'",

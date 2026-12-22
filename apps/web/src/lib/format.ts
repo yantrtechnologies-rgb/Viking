@@ -31,6 +31,7 @@ const words: Record<string, string> = {
   THIRD_PARTY: 'Third party',
   COMPANY_ADMIN: 'Company admin',
   FLEET_OWNER: 'Fleet owner',
+  POLICE_RTO: 'Police or RTO',
 };
 
 /** Turns enum codes such as IN_TRANSIT into readable text. */

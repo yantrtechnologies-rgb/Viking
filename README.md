@@ -32,6 +32,15 @@ npm run typecheck
 npm run synth        # build CloudFormation templates and Lambda bundles (no AWS access needed)
 ```
 
+### Try the whole app on your computer, with demo data
+
+```powershell
+npm run local -w @viking/api        # API on port 8787, in-memory database, demo company loaded
+npm run dev:local -w @viking/web    # web app on http://localhost:5173
+```
+
+This loads a demo transport company, Mahanadi Roadlines (Demo): seven trucks (two leased from a fleet owner), drivers, customers, rate cards with detention, eleven trips at every stage, invoices, payments, a settlement draft, savings, alerts and two trucks moving on the map. The sign-in screen lists everyone (owner, manager, accountant, fleet owner, platform admin) and the drivers' Employee IDs and PINs for the driver app at `/driver`. Nothing touches AWS, and everything resets when the API stops. Photos are kept in `.local/`.
+
 ## Deploying
 
 Always use the `viking` AWS profile. The default profile points at another project's account.

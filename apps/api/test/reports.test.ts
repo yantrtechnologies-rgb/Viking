@@ -89,6 +89,11 @@ describe('profitability rules', () => {
     expect(e).toMatchObject({ ownerHire: 39000, contribution: 11000, hireEstimated: false });
   });
 
+  it('counts detention the customer owes as revenue', () => {
+    const e = tripEconomics({ freight: 40000, fuel: [{ amount: 10000 }], expenses: [], lease: null, settledEarning: null, detention: 2000 });
+    expect(e).toMatchObject({ revenue: 42000, cost: 10000, contribution: 32000 });
+  });
+
   it('compares with the period just before', () => {
     expect(previousPeriod('2026-12-01', '2026-12-31')).toEqual({ from: '2026-10-31', to: '2026-11-30' });
   });

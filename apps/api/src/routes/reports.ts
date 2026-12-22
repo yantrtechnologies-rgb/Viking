@@ -24,6 +24,7 @@ import {
 import type { AppEnv } from '../context.js';
 import { invoiceBalances, todayIst } from '../ledger.js';
 import { requirePermission, scopeOf } from '../middleware.js';
+import { tripsDetention } from '../detention.js';
 
 export const reportRoutes = new Hono<AppEnv>();
 reportRoutes.use('/reports/*', requirePermission('report:read'));
@@ -93,6 +94,7 @@ async function tripsWithEconomics(tx: Tx, from: string, to: string): Promise<Tri
       .where(and(inArray(schema.settlementLine.tripId, ids), eq(schema.settlementLine.kind, 'EARNING'), eq(schema.settlementLine.active, true), inArray(schema.settlement.status, ['APPROVED', 'PAID']))),
   ]);
   const lease = new Map(leases.map((l) => [l.ownerId, l]));
+  const detention = await tripsDetention(tx, ids);
   return trips.map((t) => {
     const s = stops.filter((x) => x.tripId === t.id).sort((a, b) => a.seq - b.seq);
     const from_ = s.find((x) => x.kind === 'PICKUP')?.name ?? '?';
@@ -116,6 +118,7 @@ async function tripsWithEconomics(tx: Tx, from: string, to: string): Promise<Tri
         expenses: expenses.filter((e) => e.tripId === t.id),
         lease: t.ownerId && l ? ({ basis: l.basis, sharePct: l.sharePct, perTripAmount: l.perTripAmount, deductFuel: l.deductFuel, deductCategories: l.deductCategories } as LeaseForTrip) : null,
         settledEarning: earned.length ? earned.reduce((a, e) => a + e.amount, 0) : null,
+        detention: detention.get(t.id)?.billable ?? 0,
       }),
     };
   });

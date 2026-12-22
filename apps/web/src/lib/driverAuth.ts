@@ -36,7 +36,7 @@ function region(): string {
 async function cognito<T>(target: string, body: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`https://cognito-idp.${region()}.amazonaws.com/`, {
+    res = await fetch(getConfig().cognitoEndpoint ?? `https://cognito-idp.${region()}.amazonaws.com/`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-amz-json-1.1', 'x-amz-target': `AWSCognitoIdentityProviderService.${target}` },
       body: JSON.stringify(body),

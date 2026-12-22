@@ -54,7 +54,7 @@ function change(now: number, before: number) {
 function Figure({ label, value, before, money = true }: { label: string; value: number; before?: number; money?: boolean }) {
   const pct = before === undefined ? null : change(value, before);
   return (
-    <div className="px-6 py-5 first:pl-0">
+    <div>
       <p className="text-[30px] font-semibold leading-none tabular-nums">{money ? `₹${formatMoney(Math.round(value))}` : value}</p>
       <p className="mt-2 text-[15px] text-muted">{label}</p>
       {pct !== null ? <p className={`mt-0.5 text-[13px] tabular-nums ${pct < 0 ? 'text-[#a3341f]' : 'text-route'}`}>{pct > 0 ? '+' : ''}{pct}% on the period before</p> : null}
@@ -87,7 +87,7 @@ export function BusinessSummary() {
         <h2 className="text-[20px] font-semibold">Business</h2>
         <PeriodPicker value={period} onChange={setPeriod} />
       </div>
-      <div className="grid grid-cols-2 divide-x divide-rule border-y border-rule lg:grid-cols-4">
+      <div className="grid grid-cols-2 border-y border-rule lg:grid-cols-4 [&>*]:border-rule [&>*]:px-6 [&>*]:py-5 [&>*:nth-child(odd)]:pl-0 [&>*:nth-child(even)]:border-l lg:[&>*:nth-child(3)]:border-l lg:[&>*:nth-child(3)]:pl-6">
         <Figure label={`Revenue from ${o.current.tripsDelivered} delivered ${o.current.tripsDelivered === 1 ? 'trip' : 'trips'}`} value={o.current.revenue} before={o.previous.revenue} />
         <Figure label={`Contribution${o.current.margin !== null ? `, ${o.current.margin}% margin` : ''}`} value={o.current.contribution} before={o.previous.contribution} />
         <Figure label={`Invoiced (${o.current.invoices} ${o.current.invoices === 1 ? 'invoice' : 'invoices'})`} value={o.current.invoiced} before={o.previous.invoiced} />

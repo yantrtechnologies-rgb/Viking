@@ -70,7 +70,7 @@ tripRoutes.get('/', async (c) => {
       if (!mine.length) return [];
       conditions.push(inArray(schema.trip.id, mine.map((m) => m.id)));
     }
-    return tx
+    const rows = await tx
       .select({
         id: schema.trip.id,
         tripNo: schema.trip.tripNo,
@@ -88,6 +88,17 @@ tripRoutes.get('/', async (c) => {
       .where(and(...conditions.filter(Boolean)))
       .orderBy(desc(schema.trip.createdAt))
       .limit(300);
+    if (!rows.length) return [];
+    const stops = await tx
+      .select({ tripId: schema.tripStop.tripId, kind: schema.tripStop.kind, name: schema.tripStop.name, seq: schema.tripStop.seq })
+      .from(schema.tripStop)
+      .where(inArray(schema.tripStop.tripId, rows.map((r) => r.id)));
+    return rows.map((r) => {
+      const s = stops.filter((x) => x.tripId === r.id).sort((a, b) => a.seq - b.seq);
+      const from = s.find((x) => x.kind === 'PICKUP')?.name;
+      const to = s.filter((x) => x.kind === 'DELIVERY').at(-1)?.name;
+      return { ...r, route: from && to ? `${from} to ${to}` : null };
+    });
   });
   return c.json({ items });
 });

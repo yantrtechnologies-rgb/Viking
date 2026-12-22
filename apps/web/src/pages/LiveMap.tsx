@@ -1,14 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchAuthSession } from 'aws-amplify/auth';
-import * as maplibregl from 'maplibre-gl';
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import { drawGeofences } from '../lib/geo';
+import { maplibregl } from '../lib/maplibre';
 import type { Geofence } from '../lib/types';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { freshness, type Freshness } from '@viking/domain';
-import { api } from '../lib/api';
+import { api, currentToken } from '../lib/api';
 import { getConfig } from '../lib/config';
 import { formatDateTime, formatNumber, humanize } from '../lib/format';
 import { ErrorNote, Loading, PageHeader, Plate, cn } from '../components/ui';
@@ -66,8 +64,8 @@ function useLivePositions(onPositions: (items: Array<Omit<Position, 'registratio
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const open = async () => {
-      const token = (await fetchAuthSession()).tokens?.idToken?.toString();
-      if (!token || closed) return;
+      const token = await currentToken();
+      if (!token || closed || !getConfig().wsUrl) return;
       ws = new WebSocket(`${getConfig().wsUrl}?token=${encodeURIComponent(token)}`);
       ws.onopen = () => {
         attempt = 0;
@@ -103,7 +101,7 @@ export function LiveMap() {
   const positions = useQuery({
     queryKey: ['positions'],
     queryFn: () => api<PositionsResponse>('/v1/tracking/positions'),
-    refetchInterval: 120_000, // safety net if the live connection drops
+    refetchInterval: getConfig().wsUrl ? 120_000 : 20_000, // safety net if the live connection drops
   });
   // Vendor logins cannot read geofences; the map simply shows none for them.
   const geofences = useQuery({ queryKey: ['geofences', false], queryFn: () => api<{ items: Geofence[] }>('/v1/geofences'), retry: false });
@@ -216,7 +214,7 @@ export function LiveMap() {
         actions={
           <span className={cn('inline-flex items-center gap-2 text-[14px]', connected ? 'text-route' : 'text-muted')} role="status">
             <span className={cn('size-2 rounded-full', connected ? 'bg-route' : 'bg-[#8b93a1]')} aria-hidden />
-            {connected ? 'Receiving updates' : 'Reconnecting'}
+            {connected ? 'Receiving updates' : getConfig().wsUrl ? 'Reconnecting' : 'Updating every 20 seconds'}
           </span>
         }
       />
