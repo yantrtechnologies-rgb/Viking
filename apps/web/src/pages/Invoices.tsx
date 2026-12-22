@@ -32,7 +32,7 @@ interface InvoiceRow {
 interface InvoiceLine {
   id: string;
   seq: number;
-  kind: 'FREIGHT' | 'CHARGE';
+  kind: 'FREIGHT' | 'CHARGE' | 'DETENTION';
   description: string;
   sacCode: string;
   taxableValue: number;
@@ -76,6 +76,7 @@ interface BillableTrip {
   freightAmount: number | null;
   billableCharges: number;
   chargesAwaitingApproval: number;
+  detention: number;
 }
 
 interface BillingSettings {
@@ -181,7 +182,7 @@ function NewInvoice({ onClose }: { onClose: () => void }) {
   const save = useSave<object, { id: string }>('POST', '/v1/invoices', [['invoices'], ['billable']], (r) => navigate(`/invoices/${r.id}`));
   const trips = billable.data?.items ?? [];
   const chosen = trips.filter((t) => picked.has(t.id));
-  const estimate = chosen.reduce((s, t) => s + (t.freightAmount ?? 0) + (includeCharges ? t.billableCharges : 0), 0);
+  const estimate = chosen.reduce((s, t) => s + (t.freightAmount ?? 0) + (includeCharges ? t.billableCharges + t.detention : 0), 0);
   const waiting = chosen.reduce((s, t) => s + t.chargesAwaitingApproval, 0);
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
@@ -229,6 +230,7 @@ function NewInvoice({ onClose }: { onClose: () => void }) {
                     <span className="block text-[14px] text-muted">
                       {[t.from && t.to ? `${t.from} to ${t.to}` : null, t.registrationNo].filter(Boolean).join(', ')}
                       {t.billableCharges ? `; charges ${formatRupees(t.billableCharges)}` : ''}
+                      {t.detention ? `; detention ${formatRupees(t.detention)}` : ''}
                     </span>
                     {t.freightAmount == null ? <span className="block text-[14px] text-[#a3341f]">No freight amount; set it on the trip first.</span> : null}
                   </span>

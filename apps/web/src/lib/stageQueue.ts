@@ -53,7 +53,7 @@ export async function flushMoves(): Promise<string[]> {
       try {
         await api(`/v1/trips/${next.tripId}/status`, {
           method: 'POST',
-          body: { status: next.status, version: next.version, lat: next.lat, lng: next.lng, note: `Recorded on the phone at ${new Date(next.at).toLocaleString('en-IN')} without signal` },
+          body: { status: next.status, version: next.version, lat: next.lat, lng: next.lng, happenedAt: next.at, note: `Recorded on the phone at ${new Date(next.at).toLocaleString('en-IN')} without signal` },
         });
       } catch (err) {
         if (isOffline(err)) break; // still no signal: try again later

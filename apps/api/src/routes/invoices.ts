@@ -16,7 +16,9 @@ import {
   invoiceUpdateSchema,
   type GstRegime,
   type InvoiceLineInput,
+  detentionLineText,
 } from '@viking/domain';
+import { detentionOf, tripsDetention, type TripDetention } from '../detention.js';
 import type { AppEnv, Principal } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { invoiceBalances, paymentState } from '../ledger.js';
@@ -78,6 +80,7 @@ async function prepare(tx: Tx, sacCode: string, customerId: string, tripIds: str
         .where(and(inArray(schema.expense.tripId, ids), eq(schema.expense.status, 'APPROVED'), eq(schema.expense.recoverable, true)))
         .orderBy(asc(schema.expense.incurredAt))
     : [];
+  const detention = includeCharges ? await tripsDetention(tx, ids) : new Map<string, TripDetention>();
   const lines: Prepared['lines'] = [];
   for (const { trip, registrationNo } of trips) {
     const route = stops.filter((s) => s.tripId === trip.id);
@@ -94,6 +97,12 @@ async function prepare(tx: Tx, sacCode: string, customerId: string, tripIds: str
     for (const c of charges.filter((x) => x.tripId === trip.id)) {
       const label = c.category.charAt(0) + c.category.slice(1).toLowerCase().replace(/_/g, ' ');
       lines.push({ tripId: trip.id, expenseId: c.id, kind: 'CHARGE', description: `${label}, trip ${trip.tripNo}${c.description ? ` (${c.description})` : ''}`, sacCode, taxableValue: c.amount });
+    }
+    const d = detention.get(trip.id);
+    if (d?.terms && d.billable > 0) {
+      for (const place of d.places.filter((x) => x.amount > 0)) {
+        lines.push({ tripId: trip.id, expenseId: null, kind: 'DETENTION', description: detentionLineText(place, d.terms, trip.tripNo), sacCode, taxableValue: place.amount });
+      }
     }
   }
   return { lines, tripIds: ids };
@@ -231,6 +240,7 @@ invoiceRoutes.get('/invoices/billable', async (c) => {
       ? await tx.select().from(schema.expense).where(and(inArray(schema.expense.tripId, ids), eq(schema.expense.recoverable, true)))
       : [];
     const stops = ids.length ? await tx.select().from(schema.tripStop).where(inArray(schema.tripStop.tripId, ids)).orderBy(asc(schema.tripStop.seq)) : [];
+    const detention = await detentionOf(tx, trips.map((t) => t.trip));
     const rows = trips.map(({ trip, customerName, registrationNo }) => {
       const mine = charges.filter((x) => x.tripId === trip.id);
       const route = stops.filter((s) => s.tripId === trip.id);
@@ -246,6 +256,7 @@ invoiceRoutes.get('/invoices/billable', async (c) => {
         actualEnd: trip.actualEnd,
         billableCharges: mine.filter((x) => x.status === 'APPROVED').reduce((s, x) => s + x.amount, 0),
         chargesAwaitingApproval: mine.filter((x) => x.status === 'PENDING').length,
+        detention: detention.get(trip.id)?.billable ?? 0,
       };
     });
     // What the customer already owes, to warn before going past the credit limit.

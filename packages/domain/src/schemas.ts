@@ -275,6 +275,8 @@ export const tripStatusSchema = z.object({
   note: z.string().trim().max(500).optional(),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
+  /** When the stage really happened, for moves recorded on a phone without signal and sent later. */
+  happenedAt: z.iso.datetime({ offset: true }).optional(),
 });
 
 export type TripInput = z.infer<typeof tripSchema>;

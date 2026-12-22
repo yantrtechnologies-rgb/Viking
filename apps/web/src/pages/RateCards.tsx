@@ -19,6 +19,8 @@ interface RateCard {
   validTo: string | null;
   status: 'ACTIVE' | 'ARCHIVED';
   notes: string | null;
+  detentionFreeHours: number | null;
+  detentionPerDay: number | null;
   version: number;
   laneCount?: number;
 }
@@ -82,15 +84,25 @@ export function RateCards() {
 function CardSheet({ onClose, card }: { onClose: () => void; card?: RateCard }) {
   const navigate = useNavigate();
   const customers = useQuery({ queryKey: ['customers', ''], queryFn: () => api<{ items: Customer[] }>('/v1/customers'), enabled: !card });
-  const [f, setF] = useState({ customerId: card?.customerId ?? '', name: card?.name ?? '', validFrom: card?.validFrom ?? localToday(), validTo: card?.validTo ?? '', notes: card?.notes ?? '' });
+  const [f, setF] = useState({ customerId: card?.customerId ?? '', name: card?.name ?? '', validFrom: card?.validFrom ?? localToday(), validTo: card?.validTo ?? '', notes: card?.notes ?? '', freeHours: card?.detentionFreeHours?.toString() ?? '', perDay: card?.detentionPerDay?.toString() ?? '' });
   const create = useSave<object, RateCard>('POST', '/v1/rate-cards', KEYS, (c) => navigate(`/rates/${c.id}`));
   const update = useSave<object>('PATCH', `/v1/rate-cards/${card?.id}`, KEYS, onClose);
   const save = card ? update : create;
   const e = save.errors;
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+  const detention = { detentionFreeHours: num(f.freeHours), detentionPerDay: num(f.perDay) };
   const submit = () =>
     card
-      ? update.mutate({ name: f.name, validFrom: f.validFrom, validTo: f.validTo || null, notes: f.notes.trim() || null, version: card.version })
-      : create.mutate({ ...(f.customerId ? { customerId: f.customerId } : {}), name: f.name, validFrom: f.validFrom, ...(f.validTo ? { validTo: f.validTo } : {}), ...(f.notes.trim() ? { notes: f.notes.trim() } : {}) });
+      ? update.mutate({ name: f.name, validFrom: f.validFrom, validTo: f.validTo || null, notes: f.notes.trim() || null, ...detention, version: card.version })
+      : create.mutate({
+          ...(f.customerId ? { customerId: f.customerId } : {}),
+          name: f.name,
+          validFrom: f.validFrom,
+          ...(f.validTo ? { validTo: f.validTo } : {}),
+          ...(f.notes.trim() ? { notes: f.notes.trim() } : {}),
+          ...(detention.detentionFreeHours !== null ? { detentionFreeHours: detention.detentionFreeHours } : {}),
+          ...(detention.detentionPerDay !== null ? { detentionPerDay: detention.detentionPerDay } : {}),
+        });
   return (
     <Sheet
       open
@@ -115,6 +127,14 @@ function CardSheet({ onClose, card }: { onClose: () => void; card?: RateCard }) 
           <Field label="Valid until" hint="Leave empty for no end date." error={e.validTo}>{(id, d) => <Input id={id} aria-describedby={d} type="date" min={f.validFrom} value={f.validTo} onChange={(x) => setF({ ...f, validTo: x.target.value })} />}</Field>
         </div>
         <Field label="Notes">{(id) => <Input id={id} value={f.notes} onChange={(x) => setF({ ...f, notes: x.target.value })} />}</Field>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-[15px] font-semibold text-ink">Detention</legend>
+          <p className="text-[14px] text-ink-muted">When a truck is kept waiting at loading or unloading beyond the free hours, each extra day or part of a day is charged on the invoice. Leave both empty for no detention.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Free hours" error={e.detentionFreeHours}>{(id) => <Input id={id} inputMode="numeric" value={f.freeHours} placeholder="24" onChange={(x) => setF({ ...f, freeHours: x.target.value })} />}</Field>
+            <Field label="Charge per day (₹)" error={e.detentionPerDay}>{(id) => <Input id={id} inputMode="decimal" value={f.perDay} placeholder="1500" onChange={(x) => setF({ ...f, perDay: x.target.value })} />}</Field>
+          </div>
+        </fieldset>
         {save.error && !Object.keys(e).length ? <ErrorNote error={save.error} /> : null}
       </div>
     </Sheet>
@@ -138,7 +158,7 @@ export function RateCardPage() {
       <Link to="/rates" className="inline-flex items-center gap-1.5 text-[15px] text-route hover:underline"><ArrowLeft className="size-4" aria-hidden /> Rate cards</Link>
       <PageHeader
         title={c.name}
-        description={`${c.customerName ?? 'All customers'}. ${validity(c)}.${c.notes ? ` ${c.notes}` : ''}`}
+        description={`${c.customerName ?? 'All customers'}. ${validity(c)}.${c.detentionPerDay != null ? ` Detention ₹${c.detentionPerDay.toLocaleString('en-IN')} a day after ${c.detentionFreeHours} free hours.` : ''}${c.notes ? ` ${c.notes}` : ''}`}
         actions={
           write ? (
             <>

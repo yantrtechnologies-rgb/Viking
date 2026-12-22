@@ -23,6 +23,7 @@ import { alertRoutes } from './routes/alerts.js';
 import { savingsRoutes } from './routes/savings.js';
 import { driverRoutes } from './routes/drivers.js';
 import { phoneGpsRoutes } from './routes/phoneGps.js';
+import { detentionRoutes } from './routes/detention.js';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -62,6 +63,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/platform', platformRoutes);
   v1.route('/', driverRoutes);
   v1.route('/', phoneGpsRoutes);
+  v1.route('/', detentionRoutes);
   v1.route('/branches', branchRoutes);
   v1.route('/vehicles', vehicleRoutes);
   v1.route('/fleet-owners', fleetOwnerRoutes);

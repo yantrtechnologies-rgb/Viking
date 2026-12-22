@@ -77,7 +77,7 @@ const rupees = (p: number) => p / 100;
 
 export interface InvoiceLineInput {
   tripId: string | null;
-  kind: 'FREIGHT' | 'CHARGE';
+  kind: 'FREIGHT' | 'CHARGE' | 'DETENTION';
   description: string;
   sacCode: string;
   taxableValue: number;

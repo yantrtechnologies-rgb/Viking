@@ -310,14 +310,29 @@ tripRoutes.post('/:id/status', async (c) => {
     if (input.status !== 'CANCELLED' && !trip.vehicleId) throw new AppError('VALIDATION', 'Assign a truck first');
 
     const now = new Date();
+    // A move sent late (no signal) keeps the time it happened: not in the future, at most a
+    // week back, and never before the trip's previous stage.
+    let at = now;
+    if (input.happenedAt) {
+      const claimed = new Date(input.happenedAt);
+      if (claimed.getTime() > now.getTime() + 5 * 60_000) throw new AppError('VALIDATION', 'The stage time is in the future; check the phone clock');
+      if (now.getTime() - claimed.getTime() > 7 * 86_400_000) throw new AppError('VALIDATION', 'The stage time is more than a week old');
+      const [prev] = await tx
+        .select({ at: schema.tripStatusHistory.createdAt })
+        .from(schema.tripStatusHistory)
+        .where(eq(schema.tripStatusHistory.tripId, id))
+        .orderBy(desc(schema.tripStatusHistory.id))
+        .limit(1);
+      at = new Date(Math.min(now.getTime(), Math.max(claimed.getTime(), prev?.at.getTime() ?? 0)));
+    }
     const [updated] = await tx
       .update(schema.trip)
       .set({
         status: input.status,
         version: trip.version + 1,
         updatedAt: now,
-        ...(input.status === 'IN_TRANSIT' && !trip.actualStart ? { actualStart: now } : {}),
-        ...(input.status === 'UNLOADED' ? { actualEnd: now } : {}),
+        ...(input.status === 'IN_TRANSIT' && !trip.actualStart ? { actualStart: at } : {}),
+        ...(input.status === 'UNLOADED' ? { actualEnd: at } : {}),
       })
       .where(eq(schema.trip.id, id))
       .returning();
@@ -335,6 +350,7 @@ tripRoutes.post('/:id/status', async (c) => {
       note: input.note,
       lat: input.lat,
       lng: input.lng,
+      createdAt: at,
     });
     await writeAudit(tx, {
       tenantId,

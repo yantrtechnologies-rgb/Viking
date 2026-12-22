@@ -23,8 +23,12 @@ export const rateCardSchema = z
     validFrom: z.iso.date(),
     validTo: z.iso.date().optional(),
     notes: z.string().trim().max(1000).optional(),
+    /** Detention: free waiting hours at loading and at unloading, and the charge per day (or part) beyond. */
+    detentionFreeHours: z.number().int().min(0).max(720).optional(),
+    detentionPerDay: z.number().positive().max(1_000_000).optional(),
   })
-  .refine((c) => !c.validTo || c.validTo >= c.validFrom, { message: 'The card ends before it starts', path: ['validTo'] });
+  .refine((c) => !c.validTo || c.validTo >= c.validFrom, { message: 'The card ends before it starts', path: ['validTo'] })
+  .refine((c) => (c.detentionFreeHours === undefined) === (c.detentionPerDay === undefined), { message: 'Enter both the free hours and the charge per day, or neither', path: ['detentionPerDay'] });
 
 export const rateCardUpdateSchema = z
   .object({
@@ -33,7 +37,14 @@ export const rateCardUpdateSchema = z
     validTo: z.iso.date().nullable().optional(),
     notes: z.string().trim().max(1000).nullable().optional(),
     status: z.enum(['ACTIVE', 'ARCHIVED']).optional(),
+    /** null switches detention off for this card. */
+    detentionFreeHours: z.number().int().min(0).max(720).nullable().optional(),
+    detentionPerDay: z.number().positive().max(1_000_000).nullable().optional(),
     version: z.number().int().positive(),
+  })
+  .refine((c) => (c.detentionFreeHours ?? null) === null ? (c.detentionPerDay ?? null) === null : (c.detentionPerDay ?? null) !== null, {
+    message: 'Enter both the free hours and the charge per day, or neither',
+    path: ['detentionPerDay'],
   });
 
 export const rateLaneSchema = z

@@ -6,6 +6,7 @@ import { CREW_STAGES, TRIP_STATUSES, type TripStatus } from '@viking/domain';
 import { api } from '../lib/api';
 import { TripCargo } from './Cargo';
 import { TripCosts } from './Fuel';
+import { TripDetention } from './Detention';
 import { formatDate, formatDateTime, formatRupees, humanize } from '../lib/format';
 import { useSave } from '../lib/form';
 import { useSession } from '../lib/session';
@@ -347,6 +348,7 @@ export function TripDetailPage() {
           </section>
           <TripCargo tripId={t.id} status={t.status} stops={t.stops} />
           <TripCosts tripId={t.id} vehicleId={t.vehicle?.id ?? null} status={t.status} />
+          <TripDetention tripId={t.id} status={t.status} />
           <section className="flex flex-col gap-3">
             <h2 className="text-[20px] font-semibold">History</h2>
             <ol className="flex flex-col divide-y divide-rule-soft border-y border-rule">

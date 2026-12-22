@@ -124,6 +124,9 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/trips/:id/assign` | trip:write |
 | `GET /v1/trips/:id/cargo` | staff permission, or crew of that trip (checked on the record) |
 | `GET /v1/trips/:id/costs` | expense:read |
+| `GET /v1/trips/:id/detention` | invoice:read |
+| `POST /v1/trips/:id/detention/restore` | invoice:write |
+| `POST /v1/trips/:id/detention/waive` | invoice:write |
 | `POST /v1/trips/:id/evidence` | cargo:write |
 | `POST /v1/trips/:id/items` | cargo:write |
 | `POST /v1/trips/:id/loading` | cargo:write |

@@ -13,3 +13,4 @@ export * from './profitability.js';
 export * from './savings.js';
 export * from './alerts.js';
 export * from './drivers.js';
+export * from './detention.js';
