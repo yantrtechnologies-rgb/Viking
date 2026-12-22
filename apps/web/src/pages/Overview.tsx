@@ -6,6 +6,7 @@ import { useSession } from '../lib/session';
 import type { AuditEntry, ExpiringDocument } from '../lib/types';
 import { Empty, ErrorNote, Loading, PageHeader, Plate, Status, Table, Td } from '../components/ui';
 import { useVehicles } from './Vehicles';
+import { BusinessSummary } from './BusinessSummary';
 
 /**
  * The first screen for company staff: what needs attention today. Counts come from the
@@ -51,6 +52,8 @@ export function Overview() {
           ))}
         </section>
       )}
+
+      {can('report:read') && !me.fleetOwnerId ? <BusinessSummary /> : null}
 
       <section className="flex flex-col gap-4">
         <h2 className="text-[20px] font-semibold">Documents expiring in the next 30 days</h2>

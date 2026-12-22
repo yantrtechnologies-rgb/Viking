@@ -9,6 +9,7 @@ import {
   LogOut,
   ShieldCheck,
   Tags,
+  TrendingUp,
   Truck,
   UserRoundCog,
   Users,
@@ -36,6 +37,7 @@ interface NavItem {
 
 const companyNav: NavItem[] = [
   { to: '/', label: 'Overview', icon: Gauge, operatorOnly: true },
+  { to: '/profitability', label: 'Profitability', icon: TrendingUp, permission: 'report:read', operatorOnly: true },
   { to: '/map', label: 'Live fleet', icon: MapPinned, permission: 'vehicle:read' },
   { to: '/connections', label: 'GPS connections', icon: Satellite, permission: 'integration:write' },
   { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
