@@ -985,3 +985,40 @@ export const tyreEvent = pgTable('tyre_event', {
   byUserId: uuid('by_user_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
+
+export const attendance = pgTable('attendance', {
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  day: date('day', { mode: 'string' }).notNull(),
+  status: text('status').notNull(),
+  source: text('source').notNull(),
+  checkInAt: ts('check_in_at'),
+  checkOutAt: ts('check_out_at'),
+  note: text('note'),
+  markedBy: uuid('marked_by'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const leaveRequest = pgTable('leave_request', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  fromDay: date('from_day', { mode: 'string' }).notNull(),
+  toDay: date('to_day', { mode: 'string' }).notNull(),
+  days: integer('days').notNull(),
+  reason: text('reason').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  decidedBy: uuid('decided_by'),
+  decidedAt: ts('decided_at'),
+  decisionNote: text('decision_note'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const leaveAllowance = pgTable('leave_allowance', {
+  tenantId: uuid('tenant_id').notNull(),
+  kind: text('kind').notNull(),
+  daysPerYear: integer('days_per_year').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});

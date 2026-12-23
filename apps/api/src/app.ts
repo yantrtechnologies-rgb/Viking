@@ -26,6 +26,7 @@ import { phoneGpsRoutes } from './routes/phoneGps.js';
 import { detentionRoutes } from './routes/detention.js';
 import { maintenanceRoutes } from './routes/maintenance.js';
 import { tyreRoutes } from './routes/tyres.js';
+import { attendanceRoutes } from './routes/attendance.js';
 import { publicRoutes, trackingLinkRoutes } from './routes/trackingLinks.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { plannedRouteRoutes } from './routes/plannedRoutes.js';
@@ -81,6 +82,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', detentionRoutes);
   v1.route('/', maintenanceRoutes);
   v1.route('/', tyreRoutes);
+  v1.route('/', attendanceRoutes);
   v1.route('/', trackingLinkRoutes);
   v1.route('/', inboxRoutes);
   v1.route('/', plannedRouteRoutes);

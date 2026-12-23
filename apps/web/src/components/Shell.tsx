@@ -24,6 +24,8 @@ import {
   Route,
   Wrench,
   CircleDot,
+  CalendarCheck,
+  CalendarDays,
   Inbox as InboxIcon,
   Signpost,
   type LucideIcon, Hexagon, Siren } from 'lucide-react';
@@ -67,6 +69,8 @@ const companyNav: NavItem[] = [
   { to: '/tyres', label: 'Tyres', icon: CircleDot, permission: 'vehicle:read', operatorOnly: true },
   { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },
   { to: '/customers', label: 'Customers', icon: Building2, permission: 'customer:read' },
+  { to: '/my-attendance', label: 'My attendance', icon: CalendarCheck, permission: 'attendance:self', operatorOnly: true },
+  { to: '/attendance', label: 'Attendance', icon: CalendarDays, permission: 'attendance:read', operatorOnly: true },
   { to: '/people', label: 'People', icon: Users, permission: 'user:read' },
   { to: '/roles', label: 'Roles', icon: UserRoundCog, permission: 'role:read' },
   { to: '/audit', label: 'Audit trail', icon: ClipboardList, permission: 'audit:read' },

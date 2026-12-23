@@ -235,6 +235,25 @@ const BUILDERS: Builder[] = [
     },
   },
   {
+    needs: 'attendance:write',
+    build: async (tx, p) => {
+      const waiting = await tx
+        .select({ leave: schema.leaveRequest, fullName: schema.appUser.fullName })
+        .from(schema.leaveRequest)
+        .innerJoin(schema.appUser, and(eq(schema.appUser.id, schema.leaveRequest.userId), eq(schema.appUser.tenantId, schema.leaveRequest.tenantId)))
+        .where(and(eq(schema.leaveRequest.status, 'PENDING'), ne(schema.leaveRequest.userId, p.userId!)))
+        .orderBy(asc(schema.leaveRequest.fromDay));
+      return group(
+        'leave',
+        'Leave to decide',
+        'Approve or turn down leave your staff have asked for.',
+        '/attendance',
+        waiting.map((w) => ({ id: w.leave.id, title: `${w.fullName}, ${words(w.leave.kind)} leave`, detail: `${w.leave.fromDay} to ${w.leave.toDay} (${w.leave.days} ${w.leave.days === 1 ? 'day' : 'days'}): ${w.leave.reason}`, amount: null, at: iso(w.leave.createdAt), href: '/attendance' })),
+        false,
+      );
+    },
+  },
+  {
     needs: 'vehicle:write',
     build: async (tx) => {
       const today = todayIst();

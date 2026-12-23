@@ -10,6 +10,9 @@ A change here is a change to who can do what: review it before accepting the new
 | `PUT /v1/alert-settings` | alert:write |
 | `GET /v1/alerts` | alert:read |
 | `POST /v1/alerts/acknowledge` | alert:write |
+| `GET /v1/attendance` | attendance:read |
+| `PUT /v1/attendance` | attendance:write |
+| `GET /v1/attendance/summary` | attendance:read |
 | `GET /v1/audit` | audit:read |
 | `GET /v1/billing-settings` | invoice:read |
 | `PUT /v1/billing-settings` | invoice:issue |
@@ -69,6 +72,11 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/invoices/:id/credit-notes` | invoice:issue |
 | `POST /v1/invoices/:id/issue` | invoice:issue |
 | `GET /v1/invoices/billable` | invoice:write |
+| `GET /v1/leave` | attendance:read |
+| `GET /v1/leave-allowances` | attendance:read |
+| `PUT /v1/leave-allowances` | attendance:write |
+| `POST /v1/leave/:id/approve` | attendance:write |
+| `POST /v1/leave/:id/reject` | attendance:write |
 | `GET /v1/maintenance/board` | vehicle:read |
 | `GET /v1/maintenance/jobs` | vehicle:read |
 | `POST /v1/maintenance/jobs` | maintenance:write |
@@ -78,6 +86,11 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/maintenance/vehicles/:id` | vehicle:read |
 | `PUT /v1/maintenance/vehicles/:id/schedules` | maintenance:write |
 | `GET /v1/me` | any signed-in user |
+| `GET /v1/me/attendance` | attendance:self |
+| `POST /v1/me/attendance/check-in` | attendance:self |
+| `POST /v1/me/attendance/check-out` | attendance:self |
+| `POST /v1/me/leave` | attendance:self |
+| `POST /v1/me/leave/:id/cancel` | attendance:self |
 | `GET /v1/payments` | invoice:read |
 | `POST /v1/payments` | payment:write |
 | `GET /v1/payments/:id` | invoice:read |

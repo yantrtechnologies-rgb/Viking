@@ -26,6 +26,8 @@ const accountantA = () => user('s-accounts-a', 'accounts@konark.test', tenantA);
 const adminB = () => user('s-admin-b', 'owner@intruder.test', tenantB);
 
 const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+// Leave cannot be asked for a Sunday alone (the weekly off), so on a Sunday use the day before.
+const leaveDay = new Date(`${today}T00:00:00Z`).getUTCDay() === 0 ? new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : today;
 const monthStart = `${today.slice(0, 8)}01`;
 let k = 0;
 const key = () => `sec-${++k}-${Date.now()}`;
@@ -57,6 +59,7 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/tracking-links\/:id/, 'tracking_link'],
   [/\/planned-routes\/:id/, 'planned_route'],
   [/\/tyres\/:id/, 'tyre'],
+  [/\/leave\/:id/, 'leave_request'],
   [/\/platform\/tenants\/:id/, 'tenant'],
   [/\/branches\/:id/, 'branch'],
   [/\/customers\/:id/, 'customer'],
@@ -193,6 +196,7 @@ beforeAll(async () => {
   await ok(h.call('POST', `/v1/trips/${t2.id}/unloading`, driverA(), { idempotencyKey: key(), stopId: drop, recipientName: 'Godown keeper', evidenceIds: [await photo()], lines: [{ tripItemId: itemId, qtyGood: 38 }] }), 201);
   await ok(h.call('PUT', `/v1/maintenance/vehicles/${truck}/schedules`, adminA(), { kind: 'ENGINE_OIL', everyKm: 10000, lastDoneKm: 0 }));
   await ok(h.call('POST', '/v1/maintenance/jobs', adminA(), { vehicleId: truck, kind: 'ELECTRICAL', description: 'Konark secret yard wiring', openedOn: '2026-01-05', offRoad: false }), 201);
+  await ok(h.call('POST', '/v1/me/leave', adminA(), { kind: 'UNPAID', fromDay: leaveDay, toDay: leaveDay, reason: 'Konark secret leave' }), 201);
   await ok(h.call('POST', '/v1/tyres', adminA(), { serialNo: 'KONARKSECRET1', brand: 'Konark secret brand', size: '10.00R20', purchasedOn: '2026-01-05', cost: 20000, expectedLifeKm: 60000 }), 201);
   await ok(h.call('POST', `/v1/trips/${t2.id}/tracking-links`, adminA(), {}), 201);
   await ok(h.call('POST', '/v1/planned-routes', adminA(), { name: 'Konark secret run', from: { name: 'Konark', position: [86.09, 19.88] }, to: { name: 'Puri', position: [85.83, 19.81] }, line: [[86.09, 19.88], [85.83, 19.81]], distanceKm: 35, durationMinutes: 50 }), 201);

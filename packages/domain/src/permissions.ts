@@ -47,7 +47,10 @@ export const PERMISSIONS = {
   'geofence:write': 'Create and change geofences',
   'alert:read': 'View alerts',
   'alert:write': 'Acknowledge alerts and change alert settings',
-  'maintenance:write': 'Record workshop visits and set service schedules',
+  'maintenance:write': 'Record workshop visits, service schedules and tyres',
+  'attendance:self': 'Mark your own attendance and ask for leave',
+  'attendance:read': "View everyone's attendance and leave",
+  'attendance:write': 'Correct attendance, decide leave requests and set leave allowances',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -124,13 +127,16 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'alert:read',
       'alert:write',
       'maintenance:write',
+      'attendance:self',
+      'attendance:read',
+      'attendance:write',
     ],
   },
   {
     name: 'ACCOUNTANT',
     description: 'Accounts and invoicing',
     isSystem: false,
-    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'accounts:export', 'report:read', 'savings:write', 'customer:read', 'customer:write'],
+    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'accounts:export', 'report:read', 'savings:write', 'customer:read', 'customer:write', 'attendance:self', 'attendance:read'],
   },
   {
     // Vendor portal. The database confines these users to their own fleet owner's
@@ -144,13 +150,13 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     name: 'DRIVER',
     description: 'Driver (mobile app)',
     isSystem: false,
-    permissions: ['vehicle:read', 'trip:progress', 'cargo:write', 'expense:write'],
+    permissions: ['vehicle:read', 'trip:progress', 'cargo:write', 'expense:write', 'attendance:self'],
   },
   {
     name: 'HELPER',
     description: 'Helper (mobile app)',
     isSystem: false,
-    permissions: ['vehicle:read', 'trip:progress', 'cargo:write', 'expense:write'],
+    permissions: ['vehicle:read', 'trip:progress', 'cargo:write', 'expense:write', 'attendance:self'],
   },
   {
     name: 'CUSTOMER',
