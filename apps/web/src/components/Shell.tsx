@@ -23,6 +23,7 @@ import {
   Satellite,
   Route,
   Wrench,
+  CircleDot,
   Inbox as InboxIcon,
   Signpost,
   type LucideIcon, Hexagon, Siren } from 'lucide-react';
@@ -63,6 +64,7 @@ const companyNav: NavItem[] = [
   { to: '/tally', label: 'Tally', icon: BookOpenCheck, permission: 'accounts:export', operatorOnly: true },
   { to: '/vehicles', label: 'Vehicles', icon: Truck, permission: 'vehicle:read' },
   { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'vehicle:read', operatorOnly: true },
+  { to: '/tyres', label: 'Tyres', icon: CircleDot, permission: 'vehicle:read', operatorOnly: true },
   { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },
   { to: '/customers', label: 'Customers', icon: Building2, permission: 'customer:read' },
   { to: '/people', label: 'People', icon: Users, permission: 'user:read' },

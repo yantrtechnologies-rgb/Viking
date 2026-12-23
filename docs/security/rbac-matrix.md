@@ -160,6 +160,15 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/trips/:id/tracking-links` | trip:read |
 | `POST /v1/trips/:id/tracking-links` | trip:write |
 | `POST /v1/trips/:id/unloading` | cargo:write |
+| `GET /v1/tyres` | vehicle:read |
+| `POST /v1/tyres` | maintenance:write |
+| `GET /v1/tyres/:id` | vehicle:read |
+| `POST /v1/tyres/:id/fit` | maintenance:write |
+| `POST /v1/tyres/:id/inspect` | maintenance:write |
+| `POST /v1/tyres/:id/remove` | maintenance:write |
+| `POST /v1/tyres/:id/retread-done` | maintenance:write |
+| `POST /v1/tyres/:id/scrap` | maintenance:write |
+| `POST /v1/tyres/:id/send-for-retread` | maintenance:write |
 | `GET /v1/users` | user:read |
 | `POST /v1/users` | user:write |
 | `POST /v1/users/:id/invite` | user:write |

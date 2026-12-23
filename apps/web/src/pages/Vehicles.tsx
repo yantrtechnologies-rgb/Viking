@@ -9,6 +9,7 @@ import { clean, useFormState, useSave } from '../lib/form';
 import { useSession } from '../lib/session';
 import type { Branch, FleetOwner, Vehicle, VehicleDocument } from '../lib/types';
 import { VehicleMaintenance } from './Maintenance';
+import { VehicleTyres } from './Tyres';
 import {
   Button,
   Empty,
@@ -335,6 +336,7 @@ export function VehicleDetail() {
         )}
       </section>
       {!me.fleetOwnerId ? <VehicleMaintenance vehicleId={id} registrationNo={v.registrationNo} editable={can('maintenance:write')} /> : null}
+      {!me.fleetOwnerId ? <VehicleTyres vehicleId={id} editable={can('maintenance:write')} /> : null}
       <VehicleDevices vehicleId={id} />
       {addingDoc ? <AddDocument vehicleId={id} onClose={() => setAddingDoc(false)} /> : null}
     </div>
