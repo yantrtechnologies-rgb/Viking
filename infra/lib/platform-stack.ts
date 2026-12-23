@@ -602,8 +602,9 @@ export class PlatformStack extends Stack {
     });
     httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
     // Place search and route planning. The business API has no internet access, so this small
-    // function runs outside the VPC; it holds no company data and accepts only office (web) tokens.
-    const geoFn = fn('GeoFunction', 'geo.ts', { memorySize: 256, timeout: Duration.seconds(10) });
+    // function runs outside the VPC. It holds no company data, accepts only office (web) tokens, and
+    // asks the business API before every paid lookup (edit-geofences permission and a daily cap per company).
+    const geoFn = fn('GeoFunction', 'geo.ts', { memorySize: 256, timeout: Duration.seconds(15), environment: { CORE_API_URL: `https://${apiDomain}` } });
     geoFn.addToRolePolicy(
       new PolicyStatement({
         actions: ['geo-places:Autocomplete', 'geo-places:GetPlace', 'geo-routes:CalculateRoutes'],

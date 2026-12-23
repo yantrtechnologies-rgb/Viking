@@ -29,6 +29,9 @@ import { publicRoutes, trackingLinkRoutes } from './routes/trackingLinks.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { plannedRouteRoutes } from './routes/plannedRoutes.js';
 import { geoRoutes } from './routes/geo.js';
+import { consumeGeoQuota } from './geoQuota.js';
+import { parseBody } from './http.js';
+import { geoUseSchema } from '@viking/domain';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -81,7 +84,13 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', plannedRouteRoutes);
   // In AWS, /v1/geo/* is served by its own function (geo.ts); this copy serves the local demo and tests.
   v1.use('/geo/*', requirePermission('geofence:write'));
-  v1.route('/', geoRoutes<AppEnv>(() => deps.geo));
+  v1.route('/', geoRoutes<AppEnv>(() => deps.geo, async (c, kind) => void (await consumeGeoQuota(deps.db, c.get('principal'), kind))));
+  // The AWS place-search function has no database: before each paid lookup it asks here, with the
+  // caller's own token, whether they may edit geofences and whether the company is under its cap.
+  v1.post('/geo-quota', requirePermission('geofence:write'), async (c) => {
+    const { kind } = await parseBody(c, geoUseSchema);
+    return c.json(await consumeGeoQuota(deps.db, c.get('principal'), kind));
+  });
   v1.route('/branches', branchRoutes);
   v1.route('/vehicles', vehicleRoutes);
   v1.route('/fleet-owners', fleetOwnerRoutes);

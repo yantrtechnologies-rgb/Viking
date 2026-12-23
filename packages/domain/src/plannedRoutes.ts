@@ -49,6 +49,15 @@ export const placeSuggestSchema = z.object({
   near: lngLat.optional(),
 });
 
+/**
+ * Place search and route planning are paid per request, so each company has a daily cap.
+ * Generous for an office (a geofence needs a handful of suggestions and one place lookup),
+ * and it bounds what a misused sign-in can cost.
+ */
+export const GEO_DAILY_LIMITS = { suggest: 3000, place: 500, routes: 500 } as const;
+export type GeoUse = keyof typeof GEO_DAILY_LIMITS;
+export const geoUseSchema = z.object({ kind: z.enum(['suggest', 'place', 'routes']) });
+
 // ------------------------------------------------------------------ geometry
 const R = 6_371_000;
 const rad = (d: number) => (d * Math.PI) / 180;

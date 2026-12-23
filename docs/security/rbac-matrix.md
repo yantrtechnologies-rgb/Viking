@@ -46,6 +46,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/fuel` | expense:write |
 | `POST /v1/fuel/:id/decision` | expense:approve |
 | `GET /v1/fuel/summary` | expense:read |
+| `POST /v1/geo-quota` | geofence:write |
 | `GET /v1/geo/places/:placeId` | geofence:write |
 | `POST /v1/geo/places/suggest` | geofence:write |
 | `POST /v1/geo/routes` | geofence:write |

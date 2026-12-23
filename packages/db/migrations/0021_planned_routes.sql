@@ -41,3 +41,17 @@ alter table trip add constraint trip_planned_route_fk foreign key (tenant_id, pl
 alter table alert drop constraint if exists alert_kind_check;
 alter table alert add constraint alert_kind_check
   check (kind in ('GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION'));
+
+-- Daily count of paid place searches and route calculations per company (the cap is in code).
+create table geo_usage (
+  tenant_id  uuid not null references tenant (id),
+  day        date not null,
+  kind       text not null check (kind in ('suggest', 'place', 'routes')),
+  count      integer not null default 0 check (count >= 0),
+  primary key (tenant_id, day, kind)
+);
+alter table geo_usage enable row level security;
+alter table geo_usage force row level security;
+create policy tenant_isolation on geo_usage using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+create policy no_vendor on geo_usage as restrictive using (app_fleet_owner_id() is null) with check (app_fleet_owner_id() is null);
+grant select, insert, update on geo_usage to viking_app;

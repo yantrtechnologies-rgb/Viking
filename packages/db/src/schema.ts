@@ -930,3 +930,10 @@ export const plannedRoute = pgTable('planned_route', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
   version: integer('version').notNull().default(1),
 });
+
+export const geoUsage = pgTable('geo_usage', {
+  tenantId: uuid('tenant_id').notNull(),
+  day: date('day').notNull(),
+  kind: text('kind').notNull(),
+  count: integer('count').notNull().default(0),
+});

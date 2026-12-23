@@ -82,6 +82,27 @@ describe('place search and route planning', () => {
   });
 });
 
+describe('daily cap on paid lookups', () => {
+  it('counts each lookup, refuses once the company reaches its cap, and leaves other companies alone', async () => {
+    const used = async () => (await h.asSuperuser(() => h.pg.query<{ kind: string; count: number }>(`select kind, count from geo_usage where tenant_id = $1 order by kind`, [tenant]))).rows;
+    // The earlier test made one suggestion, two place lookups (one not found) and one route search.
+    expect(await used()).toEqual([{ kind: 'place', count: 2 }, { kind: 'routes', count: 1 }, { kind: 'suggest', count: 1 }]);
+    expect(await ok(h.call('POST', '/v1/geo-quota', manager(), { kind: 'routes' }))).toEqual({ used: 2, limit: 500 });
+    expect((await h.call('POST', '/v1/geo-quota', accounts(), { kind: 'routes' })).status).toBe(403);
+    expect((await h.call('POST', '/v1/geo-quota', manager(), { kind: 'tiles' })).status).toBe(400);
+
+    await h.asSuperuser(() => h.pg.query(`update geo_usage set count = 500 where tenant_id = $1 and kind = 'routes'`, [tenant]));
+    const refused = await h.call('POST', '/v1/geo/routes', manager(), { from: [85.883, 20.4625], to: [85.82, 20.29] });
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toContain("used today's 500 route searches");
+    expect((await h.call('POST', '/v1/geo-quota', manager(), { kind: 'routes' })).status).toBe(422);
+    expect((await used()).find((r) => r.kind === 'routes')!.count).toBe(500);
+    // Place search has its own count and still works.
+    await ok(h.call('POST', '/v1/geo/places/suggest', manager(), { text: 'Cutt' }));
+    await h.asSuperuser(() => h.pg.query(`update geo_usage set count = 2 where tenant_id = $1 and kind = 'routes'`, [tenant]));
+  });
+});
+
 describe('planned routes', () => {
   it('managers save a chosen route, stored with only the points that matter', async () => {
     const r = await ok(h.call('POST', '/v1/planned-routes', manager(), body), 201);
