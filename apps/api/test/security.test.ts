@@ -244,6 +244,8 @@ async function probe(): Promise<Array<{ route: string; needs: string }>> {
     const needs =
       r.path.startsWith('/v1/platform') ? 'platform administrator'
       : r.path.startsWith('/public/') ? 'no account; only the link\'s own token, which expires and can be withdrawn'
+      // Open to everyone signed in, but a user without permissions sees an empty list.
+      : r.path === '/v1/inbox' && res.status === 200 && res.body?.total === 0 ? 'any signed-in user; lists only what their own permissions let them act on'
       : /^Missing permission /.test(msg) ? msg.replace('Missing permission ', '')
       : res.status === 403 ? `refused: ${msg}`
       : res.status === 404 ? 'staff permission, or crew of that trip (checked on the record)'

@@ -23,11 +23,13 @@ import {
   Satellite,
   Route,
   Wrench,
+  Inbox as InboxIcon,
   type LucideIcon, Hexagon, Siren } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import type { Permission } from '@viking/domain';
 import { useSession } from '../lib/session';
 import { cn } from './ui';
+import { useInboxCount } from '../pages/Inbox';
 
 interface NavItem {
   to: string;
@@ -40,6 +42,7 @@ interface NavItem {
 
 const companyNav: NavItem[] = [
   { to: '/', label: 'Overview', icon: Gauge, operatorOnly: true },
+  { to: '/inbox', label: 'Inbox', icon: InboxIcon, operatorOnly: true },
   { to: '/profitability', label: 'Profitability', icon: TrendingUp, permission: 'report:read', operatorOnly: true },
   { to: '/scorecards', label: 'Scorecards', icon: Award, permission: 'report:read', operatorOnly: true },
   { to: '/savings', label: 'Savings', icon: PiggyBank, permission: 'report:read', operatorOnly: true },
@@ -75,6 +78,7 @@ export function Shell() {
         (i) => (!i.permission || can(i.permission)) && (!i.anyOf || i.anyOf.some(can)) && !(i.operatorOnly && vendor),
       )
     : platformNav;
+  const inboxCount = useInboxCount(Boolean(me.tenantId) && !vendor);
   const orgName = me.tenantId ? (vendor ? me.fleetOwnerName : me.tenantName) : 'Viking platform';
   const subtitle = me.tenantId ? (vendor ? `Fleet owner with ${me.tenantName}` : me.fullName) : 'Platform administration';
 
@@ -103,6 +107,11 @@ export function Shell() {
                 >
                   <Icon size={18} strokeWidth={1.75} aria-hidden />
                   {label}
+                  {to === '/inbox' && inboxCount > 0 ? (
+                    <span className="ml-auto rounded-full bg-marigold px-2 font-plate text-[12px] font-semibold leading-5 text-ink" aria-label={`${inboxCount} waiting`}>
+                      {inboxCount > 99 ? '99+' : inboxCount}
+                    </span>
+                  ) : null}
                 </NavLink>
               </li>
             ))}
@@ -134,6 +143,7 @@ export function Shell() {
               }
             >
               {label}
+              {to === '/inbox' && inboxCount > 0 ? ` (${inboxCount > 99 ? '99+' : inboxCount})` : ''}
             </NavLink>
           ))}
         </nav>

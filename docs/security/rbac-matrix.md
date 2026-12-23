@@ -50,6 +50,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/geofences` | geofence:write |
 | `PUT /v1/geofences/:id` | geofence:write |
 | `POST /v1/geofences/:id/active` | geofence:write |
+| `GET /v1/inbox` | any signed-in user; lists only what their own permissions let them act on |
 | `GET /v1/integrations` | integration:write |
 | `POST /v1/integrations` | integration:write |
 | `GET /v1/integrations/:id/health` | integration:write |
