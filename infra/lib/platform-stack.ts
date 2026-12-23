@@ -597,7 +597,9 @@ export class PlatformStack extends Stack {
     });
     httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
     // The link's random token is the key; the function looks it up (only its hash is stored).
-    httpApi.addRoutes({ path: '/public/track/{token}', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    const publicRoutes = httpApi.addRoutes({ path: '/public/track/{token}', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    // The stage's per-route limit names this route, so the route must exist first.
+    for (const r of publicRoutes) apiStage.node.addDependency(r);
     // Trackers authenticate with their own device token, checked inside the function.
     const gpsIntegration = new HttpLambdaIntegration('GpsIngestIntegration', gpsIngestFn);
     httpApi.addRoutes({ path: '/gps/osmand', methods: [HttpMethod.GET, HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
