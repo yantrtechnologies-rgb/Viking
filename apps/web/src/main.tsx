@@ -157,8 +157,19 @@ function Root() {
 
 const root = createRoot(document.getElementById('root')!);
 const driverApp = location.pathname === '/driver' || location.pathname.startsWith('/driver/');
+const trackToken = /^\/track\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
 loadConfig()
   .then(async (cfg) => {
+    if (trackToken) {
+      // A customer's tracking page: no account and no sign-in code at all.
+      const { TrackPage } = await import('./pages/Track');
+      root.render(
+        <StrictMode>
+          <TrackPage token={trackToken} />
+        </StrictMode>,
+      );
+      return;
+    }
     if (driverApp) {
       // The driver app has its own sign-in (Employee ID + PIN) and loads separately.
       const { DriverApp, installDriverTokens } = await import('./pages/driver/DriverApp');

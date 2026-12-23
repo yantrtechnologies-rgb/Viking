@@ -5,6 +5,7 @@ A change here is a change to who can do what: review it before accepting the new
 
 | Route | Needs |
 |---|---|
+| `GET /public/track/:token` | no account; only the link's own token, which expires and can be withdrawn |
 | `GET /v1/alert-settings` | alert:read |
 | `PUT /v1/alert-settings` | alert:write |
 | `GET /v1/alerts` | alert:read |
@@ -126,6 +127,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/tally/preview` | accounts:export |
 | `GET /v1/tally/settings` | accounts:export |
 | `PUT /v1/tally/settings` | accounts:export |
+| `POST /v1/tracking-links/:id/revoke` | trip:write |
 | `GET /v1/tracking/positions` | vehicle:read |
 | `GET /v1/tracking/vehicles/:id/trail` | vehicle:read |
 | `GET /v1/trips` | trip:read |
@@ -143,6 +145,8 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/trips/:id/positions` | refused: Only the trip crew can share their location |
 | `POST /v1/trips/:id/price` | trip:write |
 | `POST /v1/trips/:id/status` | trip:write |
+| `GET /v1/trips/:id/tracking-links` | trip:read |
+| `POST /v1/trips/:id/tracking-links` | trip:write |
 | `POST /v1/trips/:id/unloading` | cargo:write |
 | `GET /v1/users` | user:read |
 | `POST /v1/users` | user:write |

@@ -892,3 +892,17 @@ export const maintenanceJob = pgTable('maintenance_job', {
   cancelReason: text('cancel_reason'),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
+
+export const trackingLink = pgTable('tracking_link', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  tripId: uuid('trip_id').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: ts('expires_at').notNull(),
+  revokedAt: ts('revoked_at'),
+  revokedBy: uuid('revoked_by'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  viewCount: integer('view_count').notNull().default(0),
+  lastViewedAt: ts('last_viewed_at'),
+});

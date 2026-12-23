@@ -25,6 +25,7 @@ import { driverRoutes } from './routes/drivers.js';
 import { phoneGpsRoutes } from './routes/phoneGps.js';
 import { detentionRoutes } from './routes/detention.js';
 import { maintenanceRoutes } from './routes/maintenance.js';
+import { publicRoutes, trackingLinkRoutes } from './routes/trackingLinks.js';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -39,6 +40,12 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404));
 
   app.get('/health', (c) => c.json({ ok: true }));
+  // Customer tracking pages: no account; the link's own token is the only key.
+  app.use('/public/*', async (c, next) => {
+    c.set('deps', deps);
+    await next();
+  });
+  app.route('/public', publicRoutes);
 
   const v1 = new Hono<AppEnv>();
   v1.use('*', authenticate(deps));
@@ -66,6 +73,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', phoneGpsRoutes);
   v1.route('/', detentionRoutes);
   v1.route('/', maintenanceRoutes);
+  v1.route('/', trackingLinkRoutes);
   v1.route('/branches', branchRoutes);
   v1.route('/vehicles', vehicleRoutes);
   v1.route('/fleet-owners', fleetOwnerRoutes);

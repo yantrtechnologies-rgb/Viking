@@ -575,10 +575,14 @@ export class PlatformStack extends Stack {
         error: '$context.integrationErrorMessage',
       }),
     };
-    (httpApi.defaultStage!.node.defaultChild as CfnStage).defaultRouteSettings = {
+    const apiStage = httpApi.defaultStage!.node.defaultChild as CfnStage;
+    apiStage.defaultRouteSettings = {
       throttlingBurstLimit: 200,
       throttlingRateLimit: 100,
     };
+    // Customer tracking pages need no account, so they get a tight limit of their own and can
+    // never use up the capacity the signed-in app relies on.
+    apiStage.routeSettings = { 'GET /public/track/{token}': { throttlingBurstLimit: 20, throttlingRateLimit: 10 } };
     const integration = new HttpLambdaIntegration('CoreApiIntegration', apiFn);
     httpApi.addRoutes({
       path: '/v1/{proxy+}',
@@ -591,6 +595,8 @@ export class PlatformStack extends Stack {
       ),
     });
     httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    // The link's random token is the key; the function looks it up (only its hash is stored).
+    httpApi.addRoutes({ path: '/public/track/{token}', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
     // Trackers authenticate with their own device token, checked inside the function.
     const gpsIntegration = new HttpLambdaIntegration('GpsIngestIntegration', gpsIngestFn);
     httpApi.addRoutes({ path: '/gps/osmand', methods: [HttpMethod.GET, HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });

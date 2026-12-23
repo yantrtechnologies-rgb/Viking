@@ -54,6 +54,7 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/maintenance\/vehicles\/:id/, 'vehicle'],
   [/\/maintenance\/schedules\/:id/, 'maintenance_schedule'],
   [/\/maintenance\/jobs\/:id/, 'maintenance_job'],
+  [/\/tracking-links\/:id/, 'tracking_link'],
   [/\/platform\/tenants\/:id/, 'tenant'],
   [/\/branches\/:id/, 'branch'],
   [/\/customers\/:id/, 'customer'],
@@ -190,6 +191,7 @@ beforeAll(async () => {
   await ok(h.call('POST', `/v1/trips/${t2.id}/unloading`, driverA(), { idempotencyKey: key(), stopId: drop, recipientName: 'Godown keeper', evidenceIds: [await photo()], lines: [{ tripItemId: itemId, qtyGood: 38 }] }), 201);
   await ok(h.call('PUT', `/v1/maintenance/vehicles/${truck}/schedules`, adminA(), { kind: 'ENGINE_OIL', everyKm: 10000, lastDoneKm: 0 }));
   await ok(h.call('POST', '/v1/maintenance/jobs', adminA(), { vehicleId: truck, kind: 'ELECTRICAL', description: 'Konark secret yard wiring', openedOn: '2026-01-05', offRoad: false }), 201);
+  await ok(h.call('POST', `/v1/trips/${t2.id}/tracking-links`, adminA(), {}), 201);
 });
 
 describe('cross-tenant isolation', () => {
@@ -241,6 +243,7 @@ async function probe(): Promise<Array<{ route: string; needs: string }>> {
     const msg = String(res.body?.message ?? '');
     const needs =
       r.path.startsWith('/v1/platform') ? 'platform administrator'
+      : r.path.startsWith('/public/') ? 'no account; only the link\'s own token, which expires and can be withdrawn'
       : /^Missing permission /.test(msg) ? msg.replace('Missing permission ', '')
       : res.status === 403 ? `refused: ${msg}`
       : res.status === 404 ? 'staff permission, or crew of that trip (checked on the record)'
