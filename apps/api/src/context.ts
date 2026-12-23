@@ -1,3 +1,4 @@
+import type { GeoProvider } from './routes/geo.js';
 import type { Database } from '@viking/db';
 import type { GpsPoint, Permission } from '@viking/domain';
 
@@ -84,6 +85,8 @@ export interface Deps {
   getClaims: (raw: unknown) => Claims | null;
   outbox?: OutboxPublisher;
   driverPins?: DriverPinStore;
+  /** Place search and route planning (a stand-in locally; its own function in AWS). */
+  geo?: GeoProvider;
   /** Writes phone GPS fixes like a tracker's (DynamoDB in AWS, in-memory in tests). */
   phoneGps?: (target: { tenantId: string; vehicleId: string; ownerId: string | null; userId: string }, points: GpsPoint[]) => Promise<{ stored: number; duplicates: number; rejected: number }>;
 }

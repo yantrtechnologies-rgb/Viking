@@ -58,6 +58,15 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
   const app = createApp({
     db,
     enforceMfa: opts.enforceMfa,
+    // Place search and routing stand-in: one place and two fixed routes, no network.
+    geo: {
+      suggest: async (text) => (text.toLowerCase().startsWith('cut') ? [{ id: 'p-cuttack', title: 'Cuttack', address: 'Cuttack, Odisha' }] : []),
+      place: async (id) => (id === 'p-cuttack' ? { id, name: 'Cuttack', address: 'Cuttack, Odisha', position: [85.883, 20.4625] } : null),
+      routes: async (from, to) => [
+        { line: [from, to], distanceKm: 30.2, durationMinutes: 48, roadLabel: 'NH16' },
+        { line: [from, [from[0] + 0.1, (from[1] + to[1]) / 2], to], distanceKm: 41.5, durationMinutes: 70, roadLabel: 'SH12' },
+      ],
+    },
     outbox,
     tracking,
     sealKey: seal.publicKey,

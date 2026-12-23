@@ -46,6 +46,9 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/fuel` | expense:write |
 | `POST /v1/fuel/:id/decision` | expense:approve |
 | `GET /v1/fuel/summary` | expense:read |
+| `GET /v1/geo/places/:placeId` | geofence:write |
+| `POST /v1/geo/places/suggest` | geofence:write |
+| `POST /v1/geo/routes` | geofence:write |
 | `GET /v1/geofences` | vehicle:read |
 | `POST /v1/geofences` | geofence:write |
 | `PUT /v1/geofences/:id` | geofence:write |
@@ -80,6 +83,11 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/payments/:id/allocate` | payment:write |
 | `POST /v1/payments/:id/reverse` | payment:write |
 | `GET /v1/permissions` | role:read |
+| `GET /v1/planned-routes` | vehicle:read |
+| `POST /v1/planned-routes` | geofence:write |
+| `GET /v1/planned-routes/:id` | vehicle:read |
+| `PUT /v1/planned-routes/:id` | geofence:write |
+| `POST /v1/planned-routes/:id/active` | geofence:write |
 | `GET /v1/platform/tenants` | platform administrator |
 | `POST /v1/platform/tenants` | platform administrator |
 | `POST /v1/platform/tenants/:id/resend-invitations` | platform administrator |
@@ -145,6 +153,8 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/trips/:id/loading` | cargo:write |
 | `POST /v1/trips/:id/positions` | refused: Only the trip crew can share their location |
 | `POST /v1/trips/:id/price` | trip:write |
+| `GET /v1/trips/:id/route` | trip:read |
+| `POST /v1/trips/:id/route` | trip:write |
 | `POST /v1/trips/:id/status` | trip:write |
 | `GET /v1/trips/:id/tracking-links` | trip:read |
 | `POST /v1/trips/:id/tracking-links` | trip:write |

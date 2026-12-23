@@ -12,6 +12,7 @@ import {
   type AlertSettings,
   type Fence,
   type GeofencePurpose,
+  type RouteToFollow,
   type TruckMemory,
 } from '@viking/domain';
 import type { TrackingStore } from './context.js';
@@ -58,10 +59,17 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
       }));
       const vehicleIds = positions.map((p) => p.vehicleId);
       const trips = await tx
-        .select({ id: schema.trip.id, vehicleId: schema.trip.vehicleId, status: schema.trip.status })
+        .select({ id: schema.trip.id, vehicleId: schema.trip.vehicleId, status: schema.trip.status, plannedRouteId: schema.trip.plannedRouteId })
         .from(schema.trip)
         .where(and(inArray(schema.trip.vehicleId, vehicleIds), inArray(schema.trip.status, [...ENGAGED_STAGES])));
       const tripOf = new Map(trips.map((t) => [t.vehicleId, t]));
+      // Routes to follow, only for trucks on the road (not while loading or unloading).
+      const routeIds = [...new Set(trips.filter((t) => t.plannedRouteId && ROAD_STAGES.has(t.status)).map((t) => t.plannedRouteId!))];
+      const routes = new Map<string, RouteToFollow>(
+        routeIds.length
+          ? (await tx.select().from(schema.plannedRoute).where(inArray(schema.plannedRoute.id, routeIds))).map((r) => [r.id, { id: r.id, name: r.name, line: r.line, corridorMetres: r.corridorMetres }])
+          : [],
+      );
       const memories = new Map(
         (await tx.select().from(schema.vehicleAlertState).where(inArray(schema.vehicleAlertState.vehicleId, vehicleIds))).map((r) => [r.vehicleId, r.memory as TruckMemory]),
       );
@@ -77,7 +85,7 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
           // A truck with no stored trail yet still has its latest position.
           if (!points.length) points = [{ ts: pos.deviceTs, lat: pos.lat, lng: pos.lng, speed: pos.speed, accuracy: pos.accuracy, source: pos.source }];
         }
-        const out = evaluateTruck({ vehicleId: pos.vehicleId, memory, points, fences, settings, now: nowIso, onTrip: Boolean(trip && ROAD_STAGES.has(trip.status)) });
+        const out = evaluateTruck({ vehicleId: pos.vehicleId, memory, points, fences, settings, now: nowIso, onTrip: Boolean(trip && ROAD_STAGES.has(trip.status)), route: trip?.plannedRouteId && ROAD_STAGES.has(trip.status) ? routes.get(trip.plannedRouteId) ?? null : null });
         result.vehicles++;
         if (out.alerts.length) {
           const inserted = await tx

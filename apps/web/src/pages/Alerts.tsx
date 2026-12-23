@@ -14,6 +14,7 @@ const KIND_LABEL: Record<AlertKind, string> = {
   OVERSPEED: 'Speeding',
   STOPPAGE: 'Long stop',
   NO_SIGNAL: 'No signal',
+  ROUTE_DEVIATION: 'Off route',
 };
 const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'progress'> = {
   GEOFENCE_ENTER: 'progress',
@@ -21,6 +22,7 @@ const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'prog
   OVERSPEED: 'exception',
   STOPPAGE: 'attention',
   NO_SIGNAL: 'attention',
+  ROUTE_DEVIATION: 'exception',
 };
 
 type View = 'OPEN' | 'ACKNOWLEDGED';

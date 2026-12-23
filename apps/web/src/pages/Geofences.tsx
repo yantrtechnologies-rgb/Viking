@@ -8,6 +8,7 @@ import { useFormState, useSave } from '../lib/form';
 import { humanize } from '../lib/format';
 import { drawGeofences } from '../lib/geo';
 import { useSession } from '../lib/session';
+import { PlaceSearch } from '../components/PlaceSearch';
 import type { Customer, Geofence, GeofencePurpose } from '../lib/types';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td } from '../components/ui';
 
@@ -18,6 +19,12 @@ const PURPOSES: Array<{ value: GeofencePurpose; label: string; hint: string }> =
   { value: 'CHECKPOINT', label: 'Checkpoint', hint: 'Toll plaza, border or weighbridge.' },
   { value: 'NO_GO', label: 'No-go area', hint: 'Always alerts when a truck enters.' },
   { value: 'OTHER', label: 'Other', hint: '' },
+];
+/** Sizes a non-technical person can choose between; "Custom" keeps the exact radius. */
+const SIZES: Array<{ metres: number; label: string; hint: string }> = [
+  { metres: 200, label: 'Small', hint: 'A yard, fuel pump or toll plaza (200 m)' },
+  { metres: 500, label: 'Medium', hint: 'A factory, warehouse or depot (500 m)' },
+  { metres: 2000, label: 'Large', hint: 'A port, mine or industrial area (2 km)' },
 ];
 const purposeLabel = (p: GeofencePurpose) => PURPOSES.find((x) => x.value === p)?.label ?? humanize(p);
 
@@ -96,7 +103,7 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
     customerId: fence?.customerId ?? '',
     lat: fence ? String(fence.lat) : '',
     lng: fence ? String(fence.lng) : '',
-    radiusMetres: String(fence?.radiusMetres ?? 300),
+    radiusMetres: String(fence?.radiusMetres ?? 500),
     alertOnEnter: fence ? String(fence.alertOnEnter) : 'true',
     alertOnExit: fence ? String(fence.alertOnExit) : 'true',
   });
@@ -104,6 +111,7 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
   const lat = Number(f.values.lat);
   const lng = Number(f.values.lng);
   const radius = Number(f.values.radiusMetres);
+  const [placeName, setPlaceName] = useState('');
   const placed = f.values.lat !== '' && f.values.lng !== '' && Number.isFinite(lat) && Number.isFinite(lng);
 
   const mapEl = useRef<HTMLDivElement>(null);
@@ -133,6 +141,7 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
     const m = map.current;
     if (!m) return;
     const shapes = others.map((o) => ({ ...o }));
+    if (placed && !m.getBounds().contains([lng, lat])) m.flyTo({ center: [lng, lat], zoom: Math.max(m.getZoom(), 14) });
     if (placed && radius >= 50) shapes.push({ id: 'editing', name: f.values.name || 'New geofence', purpose: f.values.purpose as GeofencePurpose, lat, lng, radiusMetres: radius } as Geofence);
     drawGeofences(m, shapes);
   }, [placed, lat, lng, radius, f.values.name, f.values.purpose, others]);
@@ -196,22 +205,58 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
             )}
           </Field>
         ) : null}
-        <div>
-          <p className="mb-1.5 text-[14px] font-medium">Centre</p>
-          <p className="mb-2 text-[13px] text-muted">Click the map to place the centre, or type the coordinates.</p>
-          <div ref={mapEl} className="h-[260px] w-full border border-rule" role="application" aria-label="Map: click to place the geofence centre" />
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Latitude" error={save.errors['lat']}>
-            {(id) => <Input id={id} inputMode="decimal" {...f.bind('lat')} />}
-          </Field>
-          <Field label="Longitude" error={save.errors['lng']}>
-            {(id) => <Input id={id} inputMode="decimal" {...f.bind('lng')} />}
-          </Field>
-          <Field label="Radius (metres)" error={save.errors['radiusMetres']}>
-            {(id) => <Input id={id} type="number" min={50} max={50000} step={50} {...f.bind('radiusMetres')} />}
-          </Field>
-        </div>
+        <Field label="Where is it?" hint="Search by name, then drag the map or click it to fine-tune the spot.">
+          {(id, d) => (
+            <PlaceSearch
+              id={id}
+              describedBy={d}
+              value={placed ? { name: placeName || (fence ? fence.name : 'Chosen spot'), address: null, position: [lng, lat] } : null}
+              onPick={(pl) => {
+                if (!pl) return;
+                setPlaceName(pl.name);
+                f.setValues((v) => ({ ...v, lat: pl.position[1].toFixed(6), lng: pl.position[0].toFixed(6), name: v.name || pl.name.split(',')[0]! }));
+                map.current?.flyTo({ center: pl.position, zoom: 15 });
+              }}
+            />
+          )}
+        </Field>
+        <div ref={mapEl} className="h-[260px] w-full border border-rule" role="application" aria-label="Map: click to move the geofence centre" />
+        <fieldset>
+          <legend className="mb-1.5 text-[14px] font-medium">How big is the place?</legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {SIZES.map((s) => (
+              <label key={s.metres} className={`flex cursor-pointer flex-col border px-3 py-2 text-[14px] ${radius === s.metres ? 'border-route bg-route-tint' : 'border-rule'}`}>
+                <input type="radio" name="size" className="sr-only" checked={radius === s.metres} onChange={() => f.setValues((v) => ({ ...v, radiusMetres: String(s.metres) }))} />
+                <span className="font-medium">{s.label}</span>
+                <span className="text-[12px] leading-snug text-muted">{s.hint}</span>
+              </label>
+            ))}
+            <label className={`flex cursor-pointer flex-col border px-3 py-2 text-[14px] ${SIZES.some((s) => s.metres === radius) ? 'border-rule' : 'border-route bg-route-tint'}`}>
+              <input type="radio" name="size" className="sr-only" checked={!SIZES.some((s) => s.metres === radius)} onChange={() => f.setValues((v) => ({ ...v, radiusMetres: '1000' }))} />
+              <span className="font-medium">Custom</span>
+              {SIZES.some((s) => s.metres === radius) ? (
+                <span className="text-[12px] leading-snug text-muted">Choose an exact size</span>
+              ) : (
+                <span className="mt-1 flex items-center gap-1 text-[12px]">
+                  <Input aria-label="Radius in metres" type="number" min={50} max={50000} step={50} className="h-8 w-20 px-2 text-[13px]" {...f.bind('radiusMetres')} />
+                  metres
+                </span>
+              )}
+            </label>
+          </div>
+          {save.errors['radiusMetres'] ? <p className="mt-1 text-[13px] text-signal">{save.errors['radiusMetres']}</p> : null}
+        </fieldset>
+        <details className="text-[14px]" open={Boolean(save.errors['lat'] || save.errors['lng'])}>
+          <summary className="cursor-pointer text-route">Enter coordinates instead</summary>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            <Field label="Latitude" error={save.errors['lat']}>
+              {(id) => <Input id={id} inputMode="decimal" placeholder="20.462500" {...f.bind('lat')} />}
+            </Field>
+            <Field label="Longitude" error={save.errors['lng']}>
+              {(id) => <Input id={id} inputMode="decimal" placeholder="85.883000" {...f.bind('lng')} />}
+            </Field>
+          </div>
+        </details>
         <fieldset className="flex flex-col gap-2 text-[14px]">
           <legend className="mb-1 font-medium">Alerts</legend>
           <label className="flex items-center gap-2">

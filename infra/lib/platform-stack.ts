@@ -583,7 +583,12 @@ export class PlatformStack extends Stack {
     // Customer tracking pages need no account, so they get a tight limit of their own and can
     // never use up the capacity the signed-in app relies on.
     // A free-form map passed to CloudFormation as is, so the keys use its capitalised names.
-    apiStage.routeSettings = { 'GET /public/track/{token}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 } };
+    apiStage.routeSettings = {
+      'GET /public/track/{token}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 },
+      // Place search and route planning are paid per request: limits that cover a busy office
+      // typing into search boxes, and stop a stolen session from running up a large bill.
+      'ANY /v1/geo/{proxy+}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 5 },
+    };
     const integration = new HttpLambdaIntegration('CoreApiIntegration', apiFn);
     httpApi.addRoutes({
       path: '/v1/{proxy+}',
@@ -596,6 +601,22 @@ export class PlatformStack extends Stack {
       ),
     });
     httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    // Place search and route planning. The business API has no internet access, so this small
+    // function runs outside the VPC; it holds no company data and accepts only office (web) tokens.
+    const geoFn = fn('GeoFunction', 'geo.ts', { memorySize: 256, timeout: Duration.seconds(10) });
+    geoFn.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['geo-places:Autocomplete', 'geo-places:GetPlace', 'geo-routes:CalculateRoutes'],
+        resources: [`arn:aws:geo-places:${this.region}::provider/default`, `arn:aws:geo-routes:${this.region}::provider/default`],
+      }),
+    );
+    const geoRoutes = httpApi.addRoutes({
+      path: '/v1/geo/{proxy+}',
+      methods: [HttpMethod.ANY],
+      integration: new HttpLambdaIntegration('GeoIntegration', geoFn),
+      authorizer: new HttpJwtAuthorizer('GeoAuthorizer', `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, { jwtAudience: [webClient.userPoolClientId] }),
+    });
+    for (const r of geoRoutes) apiStage.node.addDependency(r);
     // The link's random token is the key; the function looks it up (only its hash is stored).
     const publicRoutes = httpApi.addRoutes({ path: '/public/track/{token}', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
     // The stage's per-route limit names this route, so the route must exist first.

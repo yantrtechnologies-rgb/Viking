@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { schema, withScope } from '@viking/db';
 import type { AppEnv, Deps } from './context.js';
 import { toResponse } from './http.js';
-import { authenticate } from './middleware.js';
+import { authenticate, requirePermission } from './middleware.js';
 import { accessRoutes } from './routes/access.js';
 import { branchRoutes } from './routes/branches.js';
 import { customerRoutes } from './routes/customers.js';
@@ -27,6 +27,8 @@ import { detentionRoutes } from './routes/detention.js';
 import { maintenanceRoutes } from './routes/maintenance.js';
 import { publicRoutes, trackingLinkRoutes } from './routes/trackingLinks.js';
 import { inboxRoutes } from './routes/inbox.js';
+import { plannedRouteRoutes } from './routes/plannedRoutes.js';
+import { geoRoutes } from './routes/geo.js';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -76,6 +78,10 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', maintenanceRoutes);
   v1.route('/', trackingLinkRoutes);
   v1.route('/', inboxRoutes);
+  v1.route('/', plannedRouteRoutes);
+  // In AWS, /v1/geo/* is served by its own function (geo.ts); this copy serves the local demo and tests.
+  v1.use('/geo/*', requirePermission('geofence:write'));
+  v1.route('/', geoRoutes<AppEnv>(() => deps.geo));
   v1.route('/branches', branchRoutes);
   v1.route('/vehicles', vehicleRoutes);
   v1.route('/fleet-owners', fleetOwnerRoutes);

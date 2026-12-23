@@ -55,3 +55,43 @@ export function drawGeofences(map: MlMap, fences: FenceShape[]) {
   if (map.isStyleLoaded()) apply();
   else map.once('load', apply);
 }
+
+export interface RouteShape {
+  id: string;
+  line: Array<[number, number]>;
+  colour: string;
+  selected?: boolean;
+}
+
+/** Colours for route alternatives, in the order the planner returns them. */
+export const ROUTE_COLOURS = ['#1e5b3f', '#2c5e9e', '#8a4fb0'];
+
+/** Draws (or redraws) route lines; the selected one on top and thicker. Safe before the style loads. */
+export function drawRoutes(map: MlMap, routes: RouteShape[], fit = false) {
+  const ordered = [...routes].sort((a, b) => Number(Boolean(a.selected)) - Number(Boolean(b.selected)));
+  const data = {
+    type: 'FeatureCollection' as const,
+    features: ordered.map((r) => ({
+      type: 'Feature' as const,
+      properties: { id: r.id, colour: r.colour, width: r.selected ? 6 : 4, opacity: routes.some((x) => x.selected) && !r.selected ? 0.45 : 0.95 },
+      geometry: { type: 'LineString' as const, coordinates: r.line },
+    })),
+  };
+  const apply = () => {
+    const src = map.getSource('routes') as GeoJSONSource | undefined;
+    if (src) src.setData(data);
+    else {
+      map.addSource('routes', { type: 'geojson', data });
+      map.addLayer({ id: 'route-casing', type: 'line', source: 'routes', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['+', ['get', 'width'], 3], 'line-opacity': ['get', 'opacity'] } });
+      map.addLayer({ id: 'route-line', type: 'line', source: 'routes', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'colour'], 'line-width': ['get', 'width'], 'line-opacity': ['get', 'opacity'] } });
+    }
+    if (fit && routes.length) {
+      const pts = routes.flatMap((r) => r.line);
+      const lngs = pts.map((p) => p[0]);
+      const lats = pts.map((p) => p[1]);
+      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 40, duration: 400, maxZoom: 14 });
+    }
+  };
+  if (map.isStyleLoaded()) apply();
+  else map.once('load', apply);
+}

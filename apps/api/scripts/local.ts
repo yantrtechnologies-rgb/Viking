@@ -27,6 +27,7 @@ import { runAlertCheck } from '../src/alerting.js';
 import type { Claims, TrackingStore, TrailPoint, VehiclePosition } from '../src/context.js';
 import { verifyPin } from '../src/pin.js';
 import { loadDemoData, simulateTraffic, type DemoPerson } from './demo-data.js';
+import { demoGeoProvider } from './geoDemo.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -79,6 +80,7 @@ async function main() {
     db,
     enforceMfa: true,
     tracking,
+    geo: demoGeoProvider,
     sealKey: seal.publicKey,
     outbox: { publish: async () => undefined },
     driverPins: { setPin: async (login, pinHash) => void pins.set(login, { pinHash, deviceId: null, failures: 0, lockedUntil: null }) },

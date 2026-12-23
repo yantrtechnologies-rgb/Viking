@@ -55,6 +55,7 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/maintenance\/schedules\/:id/, 'maintenance_schedule'],
   [/\/maintenance\/jobs\/:id/, 'maintenance_job'],
   [/\/tracking-links\/:id/, 'tracking_link'],
+  [/\/planned-routes\/:id/, 'planned_route'],
   [/\/platform\/tenants\/:id/, 'tenant'],
   [/\/branches\/:id/, 'branch'],
   [/\/customers\/:id/, 'customer'],
@@ -192,6 +193,7 @@ beforeAll(async () => {
   await ok(h.call('PUT', `/v1/maintenance/vehicles/${truck}/schedules`, adminA(), { kind: 'ENGINE_OIL', everyKm: 10000, lastDoneKm: 0 }));
   await ok(h.call('POST', '/v1/maintenance/jobs', adminA(), { vehicleId: truck, kind: 'ELECTRICAL', description: 'Konark secret yard wiring', openedOn: '2026-01-05', offRoad: false }), 201);
   await ok(h.call('POST', `/v1/trips/${t2.id}/tracking-links`, adminA(), {}), 201);
+  await ok(h.call('POST', '/v1/planned-routes', adminA(), { name: 'Konark secret run', from: { name: 'Konark', position: [86.09, 19.88] }, to: { name: 'Puri', position: [85.83, 19.81] }, line: [[86.09, 19.88], [85.83, 19.81]], distanceKm: 35, durationMinutes: 50 }), 201);
 });
 
 describe('cross-tenant isolation', () => {

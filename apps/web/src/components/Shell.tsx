@@ -24,6 +24,7 @@ import {
   Route,
   Wrench,
   Inbox as InboxIcon,
+  Signpost,
   type LucideIcon, Hexagon, Siren } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import type { Permission } from '@viking/domain';
@@ -50,6 +51,7 @@ const companyNav: NavItem[] = [
   { to: '/map', label: 'Live fleet', icon: MapPinned, permission: 'vehicle:read' },
   { to: '/alerts', label: 'Alerts', icon: Siren, permission: 'alert:read' },
   { to: '/geofences', label: 'Geofences', icon: Hexagon, permission: 'vehicle:read', operatorOnly: true },
+  { to: '/routes', label: 'Routes', icon: Signpost, permission: 'vehicle:read', operatorOnly: true },
   { to: '/connections', label: 'GPS connections', icon: Satellite, permission: 'integration:write' },
   { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
   { to: '/discrepancies', label: 'Discrepancies', icon: PackageX, permission: 'pod:verify' },

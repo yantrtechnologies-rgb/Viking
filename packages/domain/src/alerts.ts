@@ -8,11 +8,12 @@
  */
 import { z } from 'zod';
 import { LOW_ACCURACY_METRES } from './tracking.js';
+import { OFF_ROUTE_FIXES, distanceToLineMetres, type LngLat } from './plannedRoutes.js';
 
 export const GEOFENCE_PURPOSES = ['DEPOT', 'CUSTOMER_SITE', 'FUEL_STATION', 'CHECKPOINT', 'NO_GO', 'OTHER'] as const;
 export type GeofencePurpose = (typeof GEOFENCE_PURPOSES)[number];
 
-export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL'] as const;
+export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED'] as const;
 
@@ -76,6 +77,17 @@ export interface TruckMemory {
   stillSince: string | null;
   stoppageAlerted: boolean;
   noSignalAlerted: boolean;
+  /** Precise fixes in a row outside the planned route's corridor (absent in older memories). */
+  offRouteFixes?: number;
+  offRoute?: boolean;
+}
+
+/** The route a truck on a trip is meant to follow. */
+export interface RouteToFollow {
+  id: string;
+  name: string;
+  line: LngLat[];
+  corridorMetres: number;
 }
 export const freshMemory = (): TruckMemory => ({ lastTs: null, inside: [], overspeeding: false, stillSince: null, stoppageAlerted: false, noSignalAlerted: false });
 
@@ -114,6 +126,8 @@ export function evaluateTruck(input: {
   settings: AlertSettings;
   now: string;
   onTrip: boolean;
+  /** Only while the truck is on the road on a trip that has a route to follow. */
+  route?: RouteToFollow | null;
 }): { alerts: RaisedAlert[]; memory: TruckMemory } {
   const { vehicleId, fences, settings, now, onTrip } = input;
   const m: TruckMemory = { ...input.memory, inside: [...input.memory.inside] };
@@ -141,6 +155,22 @@ export function evaluateTruck(input: {
           m.inside = m.inside.filter((id) => id !== f.id);
           if (f.alertOnExit) raise('GEOFENCE_EXIT', p.ts, p, f.id, { geofence: f.name, purpose: f.purpose });
         }
+      }
+    }
+
+    // Planned route: two precise fixes in a row outside the corridor make one alert; the truck is
+    // back once it is well inside again. Detours into known places (fuel, customer) are expected.
+    if (input.route && (p.accuracy ?? 0) <= LOW_ACCURACY_METRES) {
+      const off = distanceToLineMetres([p.lng, p.lat], input.route.line);
+      if (off > input.route.corridorMetres && m.inside.length === 0) {
+        m.offRouteFixes = (m.offRouteFixes ?? 0) + 1;
+        if (!m.offRoute && m.offRouteFixes >= OFF_ROUTE_FIXES) {
+          m.offRoute = true;
+          raise('ROUTE_DEVIATION', p.ts, p, null, { route: input.route.name, routeId: input.route.id, offKm: Math.round(off / 100) / 10 });
+        }
+      } else if (off <= input.route.corridorMetres * 0.8) {
+        m.offRouteFixes = 0;
+        m.offRoute = false;
       }
     }
 
@@ -195,5 +225,7 @@ export function describeAlert(kind: AlertKind, details: Record<string, unknown>)
       return `Stopped for ${details.minutes} minutes away from known places`;
     case 'NO_SIGNAL':
       return `No GPS signal for ${details.silentMinutes} minutes during a trip`;
+    case 'ROUTE_DEVIATION':
+      return `Off the planned route (${details.route}), ${details.offKm} km away`;
   }
 }
