@@ -55,3 +55,9 @@
     }
   }
 }
+
+/* Sidebar menu: a thin, dark scrollbar that matches the panel. */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
