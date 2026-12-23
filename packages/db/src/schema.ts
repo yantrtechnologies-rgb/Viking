@@ -857,3 +857,38 @@ export const vehicleAlertState = pgTable('vehicle_alert_state', {
   memory: jsonb('memory').notNull(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+export const maintenanceSchedule = pgTable('maintenance_schedule', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  kind: text('kind').notNull(),
+  everyKm: integer('every_km'),
+  everyDays: integer('every_days'),
+  lastDoneOn: date('last_done_on', { mode: 'string' }),
+  lastDoneKm: numeric('last_done_km', { mode: 'number' }),
+  updatedBy: uuid('updated_by'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const maintenanceJob = pgTable('maintenance_job', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  kind: text('kind').notNull(),
+  description: text('description').notNull(),
+  workshop: text('workshop'),
+  offRoad: boolean('off_road').notNull().default(true),
+  openedOn: date('opened_on', { mode: 'string' }).notNull(),
+  openedBy: uuid('opened_by'),
+  odometerKm: numeric('odometer_km', { mode: 'number' }),
+  status: text('status').notNull().default('OPEN'),
+  closedOn: date('closed_on', { mode: 'string' }),
+  closedBy: uuid('closed_by'),
+  partsCost: numeric('parts_cost', { mode: 'number' }).notNull().default(0),
+  labourCost: numeric('labour_cost', { mode: 'number' }).notNull().default(0),
+  billNo: text('bill_no'),
+  note: text('note'),
+  cancelReason: text('cancel_reason'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});

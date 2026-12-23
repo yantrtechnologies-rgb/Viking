@@ -51,6 +51,9 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/roi\/scenarios\/:id/, 'roi_scenario'],
   [/\/tally\/exports\/:id/, 'tally_export'],
   [/\/tracking\/vehicles\/:id/, 'vehicle'],
+  [/\/maintenance\/vehicles\/:id/, 'vehicle'],
+  [/\/maintenance\/schedules\/:id/, 'maintenance_schedule'],
+  [/\/maintenance\/jobs\/:id/, 'maintenance_job'],
   [/\/platform\/tenants\/:id/, 'tenant'],
   [/\/branches\/:id/, 'branch'],
   [/\/customers\/:id/, 'customer'],
@@ -185,6 +188,8 @@ beforeAll(async () => {
   await ok(h.call('POST', `/v1/trips/${t2.id}/loading`, driverA(), { idempotencyKey: key(), driverAcknowledged: true, evidenceIds: [await photo()], lines: [{ tripItemId: itemId, qtyGood: 40 }] }), 201);
   for (const s of ['LOADING', 'LOADED', 'IN_TRANSIT', 'ARRIVED']) await move2(s);
   await ok(h.call('POST', `/v1/trips/${t2.id}/unloading`, driverA(), { idempotencyKey: key(), stopId: drop, recipientName: 'Godown keeper', evidenceIds: [await photo()], lines: [{ tripItemId: itemId, qtyGood: 38 }] }), 201);
+  await ok(h.call('PUT', `/v1/maintenance/vehicles/${truck}/schedules`, adminA(), { kind: 'ENGINE_OIL', everyKm: 10000, lastDoneKm: 0 }));
+  await ok(h.call('POST', '/v1/maintenance/jobs', adminA(), { vehicleId: truck, kind: 'ELECTRICAL', description: 'Konark secret yard wiring', openedOn: '2026-01-05', offRoad: false }), 201);
 });
 
 describe('cross-tenant isolation', () => {

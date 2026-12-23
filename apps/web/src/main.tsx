@@ -25,6 +25,7 @@ import { Tally } from './pages/Tally';
 import { MfaSetup } from './pages/MfaSetup';
 import { Alerts } from './pages/Alerts';
 import { Geofences } from './pages/Geofences';
+import { Maintenance } from './pages/Maintenance';
 import { Profitability } from './pages/Profitability';
 import { Savings } from './pages/Savings';
 import { Roi } from './pages/Roi';
@@ -84,6 +85,7 @@ const companyRouter = createBrowserRouter([
       { path: '/trips/:id', element: <TripDetailPage /> },
       { path: '/vehicles', element: <Vehicles /> },
       { path: '/vehicles/:id', element: <VehicleDetail /> },
+      { path: '/maintenance', element: <Maintenance /> },
       { path: '/fleet-owners', element: <FleetOwners /> },
       { path: '/fleet-owners/:id', element: <FleetOwnerDetail /> },
       { path: '/customers', element: <Customers /> },

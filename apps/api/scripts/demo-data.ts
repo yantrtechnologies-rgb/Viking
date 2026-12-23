@@ -391,6 +391,21 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
   // A pollution certificate ran out after the last trip: the truck cannot be dispatched until renewed.
   await must(owner, 'POST', `/v1/vehicles/${v3}/documents`, { docType: 'PUC', validTo: istDate(ago(24 * 3)) });
 
+  // ---------------------------------------------------------------- maintenance
+  const warn = (what: string) => (e: unknown) => console.warn(what, String(e));
+  const service = (vehicleId: string, body: Record<string, unknown>) => must(ops, 'PUT', `/v1/maintenance/vehicles/${vehicleId}/schedules`, body).catch(warn('schedule'));
+  await service(v1, { kind: 'GENERAL_SERVICE', everyKm: 20000, everyDays: 180, lastDoneOn: istDate(ago(24 * 150)), lastDoneKm: 163500 });
+  await service(v1, { kind: 'ENGINE_OIL', everyKm: 10000, lastDoneKm: 171900 });
+  await service(v2, { kind: 'GENERAL_SERVICE', everyKm: 20000, everyDays: 180, lastDoneOn: istDate(ago(24 * 40)), lastDoneKm: 88000 });
+  await service(v2, { kind: 'TYRES', everyKm: 60000, lastDoneKm: 60000 });
+  await service(v3, { kind: 'GENERAL_SERVICE', everyKm: 20000, everyDays: 180, lastDoneOn: istDate(ago(24 * 90)), lastDoneKm: 228000 });
+  await service(v3, { kind: 'BATTERY', everyDays: 540 });
+  await service(v4, { kind: 'GENERAL_SERVICE', everyKm: 25000, everyDays: 180, lastDoneOn: istDate(ago(24 * 60)), lastDoneKm: 50000 });
+  // A brake job last month, and the clutch being done now (the truck is kept off trips).
+  const brakes = await must(ops, 'POST', '/v1/maintenance/jobs', { vehicleId: v3, kind: 'BRAKES', description: 'Rear brake shoes and drum skimming', workshop: 'Sai Motors, Cuttack', openedOn: istDate(ago(24 * 34)), odometerKm: 236200 }).catch(warn('job'));
+  if (brakes) await must(ops, 'POST', `/v1/maintenance/jobs/${brakes.id}/close`, { closedOn: istDate(ago(24 * 32)), partsCost: 14800, labourCost: 3500, billNo: 'SM/2611/0412', odometerKm: 236210 }).catch(warn('job close'));
+  await must(ops, 'POST', '/v1/maintenance/jobs', { vehicleId: v3, kind: 'CLUTCH', description: 'Clutch slipping on climbs: plate and pressure plate', workshop: 'Tata Motors authorised service, Bhubaneswar', openedOn: istDate(ago(24)), odometerKm: 240100 }).catch(warn('job'));
+
   // ---------------------------------------------------------------- GPS
   const moving: DemoResult['moving'] = [
     { vehicleId: l2, ownerId: dash.id, from: PLACES.Talcher!, to: PLACES.Raipur!, startedAt: ago(14 - 6.5), hours: 14 },

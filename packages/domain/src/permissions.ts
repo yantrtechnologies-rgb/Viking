@@ -47,6 +47,7 @@ export const PERMISSIONS = {
   'geofence:write': 'Create and change geofences',
   'alert:read': 'View alerts',
   'alert:write': 'Acknowledge alerts and change alert settings',
+  'maintenance:write': 'Record workshop visits and set service schedules',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -122,6 +123,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'geofence:write',
       'alert:read',
       'alert:write',
+      'maintenance:write',
     ],
   },
   {

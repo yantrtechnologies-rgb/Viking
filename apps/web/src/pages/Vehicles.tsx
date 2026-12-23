@@ -8,6 +8,7 @@ import { daysUntil, formatDate, formatNumber, humanize } from '../lib/format';
 import { clean, useFormState, useSave } from '../lib/form';
 import { useSession } from '../lib/session';
 import type { Branch, FleetOwner, Vehicle, VehicleDocument } from '../lib/types';
+import { VehicleMaintenance } from './Maintenance';
 import {
   Button,
   Empty,
@@ -333,6 +334,7 @@ export function VehicleDetail() {
           </Table>
         )}
       </section>
+      {!me.fleetOwnerId ? <VehicleMaintenance vehicleId={id} registrationNo={v.registrationNo} editable={can('maintenance:write')} /> : null}
       <VehicleDevices vehicleId={id} />
       {addingDoc ? <AddDocument vehicleId={id} onClose={() => setAddingDoc(false)} /> : null}
     </div>
