@@ -582,7 +582,8 @@ export class PlatformStack extends Stack {
     };
     // Customer tracking pages need no account, so they get a tight limit of their own and can
     // never use up the capacity the signed-in app relies on.
-    apiStage.routeSettings = { 'GET /public/track/{token}': { throttlingBurstLimit: 20, throttlingRateLimit: 10 } };
+    // A free-form map passed to CloudFormation as is, so the keys use its capitalised names.
+    apiStage.routeSettings = { 'GET /public/track/{token}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 } };
     const integration = new HttpLambdaIntegration('CoreApiIntegration', apiFn);
     httpApi.addRoutes({
       path: '/v1/{proxy+}',
