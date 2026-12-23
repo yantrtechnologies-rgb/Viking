@@ -48,6 +48,8 @@ export const PERMISSIONS = {
   'alert:read': 'View alerts',
   'alert:write': 'Acknowledge alerts and change alert settings',
   'maintenance:write': 'Record workshop visits, service schedules and tyres',
+  'leakage:read': 'View money earned but not billed',
+  'leakage:write': 'Check for unbilled money and confirm, recover or dismiss each case',
   'attendance:self': 'Mark your own attendance and ask for leave',
   'attendance:read': "View everyone's attendance and leave",
   'attendance:write': 'Correct attendance, decide leave requests and set leave allowances',
@@ -130,13 +132,14 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'attendance:self',
       'attendance:read',
       'attendance:write',
+      'leakage:read',
     ],
   },
   {
     name: 'ACCOUNTANT',
     description: 'Accounts and invoicing',
     isSystem: false,
-    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'accounts:export', 'report:read', 'savings:write', 'customer:read', 'customer:write', 'attendance:self', 'attendance:read'],
+    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'accounts:export', 'report:read', 'savings:write', 'customer:read', 'customer:write', 'attendance:self', 'attendance:read', 'leakage:read', 'leakage:write'],
   },
   {
     // Vendor portal. The database confines these users to their own fleet owner's

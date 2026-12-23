@@ -235,6 +235,19 @@ const BUILDERS: Builder[] = [
     },
   },
   {
+    needs: 'leakage:write',
+    build: async (tx) => {
+      const found = await tx
+        .select({ f: schema.leakageFinding, tripNo: schema.trip.tripNo })
+        .from(schema.leakageFinding)
+        .leftJoin(schema.trip, and(eq(schema.trip.id, schema.leakageFinding.tripId), eq(schema.trip.tenantId, schema.leakageFinding.tenantId)))
+        .where(eq(schema.leakageFinding.status, 'IDENTIFIED'))
+        .orderBy(desc(schema.leakageFinding.amount));
+      const LABEL: Record<string, string> = { UNBILLED_TRIP: 'Delivered, not invoiced', CLOSED_WITHOUT_INVOICE: 'Closed without an invoice', NO_FREIGHT: 'No freight amount', CHARGE_NOT_BILLED: 'Charge left off the invoice', DETENTION_NOT_BILLED: 'Detention not billed' };
+      return group('leakage', 'Unbilled money to check', 'Confirm each case, then bill it or dismiss it with a reason.', '/revenue-protection', found.map((x) => ({ id: x.f.id, title: `${LABEL[x.f.kind] ?? words(x.f.kind)}${x.tripNo ? `, trip ${x.tripNo}` : ''}`, detail: x.f.detail, amount: x.f.amount, at: x.f.detectedOn, href: '/revenue-protection' })));
+    },
+  },
+  {
     needs: 'attendance:write',
     build: async (tx, p) => {
       const waiting = await tx

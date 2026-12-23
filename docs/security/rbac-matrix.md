@@ -72,6 +72,11 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/invoices/:id/credit-notes` | invoice:issue |
 | `POST /v1/invoices/:id/issue` | invoice:issue |
 | `GET /v1/invoices/billable` | invoice:write |
+| `GET /v1/leakage` | leakage:read |
+| `POST /v1/leakage/:id/dismiss` | leakage:write |
+| `POST /v1/leakage/:id/recover` | leakage:write |
+| `POST /v1/leakage/:id/validate` | leakage:write |
+| `POST /v1/leakage/scan` | leakage:write |
 | `GET /v1/leave` | attendance:read |
 | `GET /v1/leave-allowances` | attendance:read |
 | `PUT /v1/leave-allowances` | attendance:write |
