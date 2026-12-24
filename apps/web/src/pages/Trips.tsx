@@ -9,6 +9,7 @@ import { TripCosts } from './Fuel';
 import { TripDetention } from './Detention';
 import { TripTracking } from './TrackingLinks';
 import { TripRoute } from './PlannedRoutes';
+import { TripBoard, TripCalendar } from './TripViews';
 import { formatDate, formatDateTime, formatRupees, humanize } from '../lib/format';
 import { useSave } from '../lib/form';
 import { useSession } from '../lib/session';
@@ -71,11 +72,15 @@ const tripTone = (s: string) =>
 export function Trips() {
   const { can, me } = useSession();
   const [status, setStatus] = useState('');
+  const [view, setView] = useState<'list' | 'board' | 'calendar'>('list');
   const [booking, setBooking] = useState(false);
+  // The board and the calendar show every stage; only the list is filtered.
+  const filter = view === 'list' ? status : '';
   const trips = useQuery({
-    queryKey: ['trips', status],
-    queryFn: () => api<{ items: TripRow[] }>(`/v1/trips${status ? `?status=${status}` : ''}`),
+    queryKey: ['trips', filter],
+    queryFn: () => api<{ items: TripRow[] }>(`/v1/trips${filter ? `?status=${filter}` : ''}`),
   });
+  const office = can('trip:read') && !me.fleetOwnerId;
   const canBook = can('trip:write') && !me.fleetOwnerId;
 
   return (
@@ -91,18 +96,37 @@ export function Trips() {
         }
         actions={canBook ? <Button onClick={() => setBooking(true)}>Book a trip</Button> : undefined}
       />
-      <div className="flex items-center gap-3">
-        <label htmlFor="trip-status" className="text-[14px] text-muted">
-          Show
-        </label>
-        <Select id="trip-status" className="w-56" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All stages</option>
-          {TRIP_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {humanize(s)}
-            </option>
-          ))}
-        </Select>
+      <div className="flex flex-wrap items-center gap-3">
+        {office ? (
+          <div role="tablist" aria-label="How to show trips" className="flex border border-rule">
+            {(
+              [
+                ['list', 'List'],
+                ['board', 'Board'],
+                ['calendar', 'Calendar'],
+              ] as const
+            ).map(([key, label]) => (
+              <button key={key} role="tab" aria-selected={view === key} className={view === key ? 'bg-ink px-3 py-1.5 text-[14px] font-medium text-white' : 'px-3 py-1.5 text-[14px]'} onClick={() => setView(key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {view === 'list' ? (
+          <>
+            <label htmlFor="trip-status" className="text-[14px] text-muted">
+              Show
+            </label>
+            <Select id="trip-status" className="w-56" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">All stages</option>
+              {TRIP_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {humanize(s)}
+                </option>
+              ))}
+            </Select>
+          </>
+        ) : null}
       </div>
       {trips.isLoading ? (
         <Loading />
@@ -112,6 +136,10 @@ export function Trips() {
         <Empty title={status ? `No trips at ${humanize(status).toLowerCase()}` : 'No trips yet'} action={canBook && !status ? <Button onClick={() => setBooking(true)}>Book the first trip</Button> : undefined}>
           {canBook ? 'Book a trip with its pickup and delivery points, then assign a truck and driver.' : undefined}
         </Empty>
+      ) : view === 'board' ? (
+        <TripBoard trips={trips.data.items} />
+      ) : view === 'calendar' ? (
+        <TripCalendar trips={trips.data.items} />
       ) : (
         <Table head={['Trip', me.fleetOwnerId ? 'Route' : 'Customer', 'Truck', 'Planned start', 'Freight', 'Stage']}>
           {trips.data.items.map((t) => (

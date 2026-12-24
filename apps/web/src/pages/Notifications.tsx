@@ -79,7 +79,7 @@ export function Notifications() {
       ) : data ? (
         <>
           {!data.connected ? (
-            <p role="status" className="border border-rule bg-paper-2 px-4 py-3 text-[14px]">
+            <p role="status" className="border border-rule bg-surface px-4 py-3 text-[14px]">
               WhatsApp is not connected yet, so no messages go out. You can set up your rules now; they start working as soon as the
               number{data.sender ? ` ${data.sender}` : ''} is registered with WhatsApp.
             </p>
