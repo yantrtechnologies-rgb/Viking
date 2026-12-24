@@ -6,6 +6,7 @@ import { clean, useFormState, useSave } from '../lib/form';
 import { useSession } from '../lib/session';
 import type { Customer } from '../lib/types';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Sheet, Table, Td } from '../components/ui';
+import { CustomerPortalLinks } from './CustomerPortalLinks';
 
 export function Customers() {
   const { can } = useSession();
@@ -15,6 +16,7 @@ export function Customers() {
     queryFn: () => api<{ items: Customer[] }>(`/v1/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   });
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
+  const [sharing, setSharing] = useState<Customer | null>(null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -41,7 +43,10 @@ export function Customers() {
               <Td className="tabular-nums">{c.phone}</Td>
               <Td>{c.paymentTermsDays} days</Td>
               <Td className="tabular-nums">{formatRupees(c.creditLimit)}</Td>
-              <Td className="text-right">
+              <Td className="whitespace-nowrap text-right">
+                <Button variant="ghost" onClick={() => setSharing(c)}>
+                  Customer page
+                </Button>
                 {can('customer:write') ? (
                   <Button variant="ghost" onClick={() => setEditing(c)}>
                     Edit
@@ -53,6 +58,7 @@ export function Customers() {
         </Table>
       )}
       {editing ? <CustomerForm customer={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {sharing ? <CustomerPortalLinks customer={sharing} onClose={() => setSharing(null)} /> : null}
     </div>
   );
 }

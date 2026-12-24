@@ -179,6 +179,7 @@ function Root() {
 const root = createRoot(document.getElementById('root')!);
 const driverApp = location.pathname === '/driver' || location.pathname.startsWith('/driver/');
 const trackToken = /^\/track\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
+const portalToken = /^\/portal\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
 loadConfig()
   .then(async (cfg) => {
     if (trackToken) {
@@ -187,6 +188,16 @@ loadConfig()
       root.render(
         <StrictMode>
           <TrackPage token={trackToken} />
+        </StrictMode>,
+      );
+      return;
+    }
+    if (portalToken) {
+      // A customer's own page of consignments and dues: no account and no sign-in code at all.
+      const { PortalPage } = await import('./pages/Portal');
+      root.render(
+        <StrictMode>
+          <PortalPage token={portalToken} />
         </StrictMode>,
       );
       return;

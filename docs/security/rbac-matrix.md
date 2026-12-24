@@ -5,6 +5,7 @@ A change here is a change to who can do what: review it before accepting the new
 
 | Route | Needs |
 |---|---|
+| `GET /public/portal/:token` | no account; only the link's own token, which expires and can be withdrawn |
 | `GET /public/track/:token` | no account; only the link's own token, which expires and can be withdrawn |
 | `GET /v1/alert-settings` | alert:read |
 | `PUT /v1/alert-settings` | alert:write |
@@ -29,6 +30,8 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/customers/:id` | customer:read |
 | `PATCH /v1/customers/:id` | customer:write |
 | `GET /v1/customers/:id/credit` | quote:read |
+| `GET /v1/customers/:id/portal-links` | customer:read |
+| `POST /v1/customers/:id/portal-links` | customer:write |
 | `GET /v1/customers/:id/statement` | invoice:read |
 | `POST /v1/devices/:id/retire` | device:write |
 | `GET /v1/discrepancies` | pod:verify |
@@ -128,6 +131,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `PATCH /v1/platform/tenants/:id/status` | platform administrator |
 | `GET /v1/platform/usage` | platform administrator |
 | `POST /v1/pods/:id/decision` | pod:verify |
+| `POST /v1/portal-links/:id/revoke` | customer:write |
 | `GET /v1/products` | inventory:read |
 | `POST /v1/products` | inventory:write |
 | `PUT /v1/products/:id` | inventory:write |

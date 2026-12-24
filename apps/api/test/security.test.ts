@@ -64,6 +64,8 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/quotations\/:id/, 'quotation'],
   [/\/notification-rules\/:id/, 'notification_rule'],
   [/\/booking-templates\/:id/, 'booking_template'],
+  [/\/portal-links\/:id/, 'customer_portal_link'],
+  [/\/customers\/:id\/portal-links/, 'customer'],
   [/\/warehouses\/:id/, 'warehouse'],
   [/\/products\/:id/, 'product'],
   [/\/stock\/counts\/:id/, 'stock_count'],
@@ -210,6 +212,7 @@ beforeAll(async () => {
   await ok(h.call('POST', '/v1/quotations', adminA(), { customerId, origin: 'Konark secret yard', destination: 'Puri', amount: 12345, validUntil: today }), 201);
   await ok(h.call('POST', '/v1/notification-rules', adminA(), { name: 'Konark secret rule', kinds: ['SOS'], recipients: [{ name: 'Secret person', phone: '9861000077', level: 1 }], escalateAfterMinutes: null, active: true }), 201);
   await ok(h.call('POST', '/v1/booking-templates', adminA(), { name: 'Konark secret run', customerId, freightAmount: 54321, stops: [{ kind: 'PICKUP', name: 'Konark secret yard' }, { kind: 'DELIVERY', name: 'Puri' }], weekdays: [1], startTime: '06:00', startsOn: today, endsOn: null, active: true }), 201);
+  await ok(h.call('POST', `/v1/customers/${customerId}/portal-links`, adminA(), {}), 201);
   const storeA = (await ok(h.call('POST', '/v1/warehouses', adminA(), { name: 'Konark secret store', branchId: branch.id }), 201)).id;
   const itemA = (await ok(h.call('POST', '/v1/products', adminA(), { sku: 'SECRET-1', name: 'Konark secret part', unit: 'PIECE', reorderLevel: null }), 201)).id;
   await ok(h.call('POST', '/v1/stock/counts', adminA(), { warehouseId: storeA, productId: itemA, countedQty: 3 }), 201);

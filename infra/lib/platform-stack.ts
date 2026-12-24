@@ -623,6 +623,7 @@ export class PlatformStack extends Stack {
     // A free-form map passed to CloudFormation as is, so the keys use its capitalised names.
     apiStage.routeSettings = {
       'GET /public/track/{token}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 },
+      'GET /public/portal/{token}': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5 },
       // Place search and route planning are paid per request: limits that cover a busy office
       // typing into search boxes, and stop a stolen session from running up a large bill.
       'ANY /v1/geo/{proxy+}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 5 },
@@ -660,6 +661,9 @@ export class PlatformStack extends Stack {
     const publicRoutes = httpApi.addRoutes({ path: '/public/track/{token}', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
     // The stage's per-route limit names this route, so the route must exist first.
     for (const r of publicRoutes) apiStage.node.addDependency(r);
+    // The customer page: all of one customer's consignments and dues, by the same kind of link.
+    const portalRoutes = httpApi.addRoutes({ path: '/public/portal/{token}', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    for (const r of portalRoutes) apiStage.node.addDependency(r);
     // Trackers authenticate with their own device token, checked inside the function.
     const gpsIntegration = new HttpLambdaIntegration('GpsIngestIntegration', gpsIngestFn);
     httpApi.addRoutes({ path: '/gps/osmand', methods: [HttpMethod.GET, HttpMethod.POST], integration: gpsIntegration, authorizer: new HttpNoneAuthorizer() });
