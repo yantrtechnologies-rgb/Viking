@@ -1125,3 +1125,80 @@ export const bookingTemplate = pgTable('booking_template', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
   version: integer('version').notNull().default(1),
 });
+
+// ---------------------------------------------------------------- stock
+export const warehouse = pgTable('warehouse', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  branchId: uuid('branch_id').notNull(),
+  name: text('name').notNull(),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const product = pgTable('product', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  sku: text('sku').notNull(),
+  name: text('name').notNull(),
+  unit: text('unit').notNull(),
+  reorderLevel: numeric('reorder_level', { mode: 'number' }),
+  averageCost: numeric('average_cost', { mode: 'number' }),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const stockCount = pgTable('stock_count', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  warehouseId: uuid('warehouse_id').notNull(),
+  productId: uuid('product_id').notNull(),
+  ownership: text('ownership').notNull(),
+  systemQty: numeric('system_qty', { mode: 'number' }).notNull(),
+  countedQty: numeric('counted_qty', { mode: 'number' }).notNull(),
+  note: text('note'),
+  status: text('status').notNull().default('PENDING'),
+  countedBy: uuid('counted_by').notNull(),
+  decidedBy: uuid('decided_by'),
+  decidedAt: ts('decided_at'),
+  decisionNote: text('decision_note'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const stockLedger = pgTable('stock_ledger', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  warehouseId: uuid('warehouse_id').notNull(),
+  productId: uuid('product_id').notNull(),
+  ownership: text('ownership').notNull(),
+  kind: text('kind').notNull(),
+  qty: numeric('qty', { mode: 'number' }).notNull(),
+  balanceAfter: numeric('balance_after', { mode: 'number' }).notNull(),
+  unitCost: numeric('unit_cost', { mode: 'number' }),
+  reference: text('reference'),
+  note: text('note'),
+  vehicleId: uuid('vehicle_id'),
+  tripId: uuid('trip_id'),
+  transferId: uuid('transfer_id'),
+  stockCountId: uuid('stock_count_id'),
+  idempotencyKey: text('idempotency_key').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const stockBalance = pgTable(
+  'stock_balance',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    warehouseId: uuid('warehouse_id').notNull(),
+    productId: uuid('product_id').notNull(),
+    ownership: text('ownership').notNull(),
+    qty: numeric('qty', { mode: 'number' }).notNull().default(0),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.warehouseId, t.productId, t.ownership] })],
+);

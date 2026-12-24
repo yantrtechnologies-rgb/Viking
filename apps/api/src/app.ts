@@ -32,6 +32,7 @@ import { quotationRoutes } from './routes/quotations.js';
 import { emergencyRoutes } from './routes/emergency.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { bookingTemplateRoutes } from './routes/bookingTemplates.js';
+import { inventoryRoutes } from './routes/inventory.js';
 import { publicRoutes, trackingLinkRoutes } from './routes/trackingLinks.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { plannedRouteRoutes } from './routes/plannedRoutes.js';
@@ -93,6 +94,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', emergencyRoutes);
   v1.route('/', notificationRoutes);
   v1.route('/', bookingTemplateRoutes);
+  v1.route('/', inventoryRoutes);
   v1.route('/', trackingLinkRoutes);
   v1.route('/', inboxRoutes);
   v1.route('/', plannedRouteRoutes);

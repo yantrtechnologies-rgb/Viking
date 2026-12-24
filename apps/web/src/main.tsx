@@ -30,6 +30,7 @@ import { Tyres } from './pages/Tyres';
 import { Quotations } from './pages/Quotations';
 import { Notifications } from './pages/Notifications';
 import { RegularBookings } from './pages/RegularBookings';
+import { Stock } from './pages/Stock';
 import { RevenueProtection } from './pages/RevenueProtection';
 import { Attendance, MyAttendance } from './pages/Attendance';
 import { Inbox } from './pages/Inbox';
@@ -98,6 +99,7 @@ const companyRouter = createBrowserRouter([
       { path: '/quotations', element: <Quotations /> },
       { path: '/whatsapp-alerts', element: <Notifications /> },
       { path: '/regular-bookings', element: <RegularBookings /> },
+      { path: '/stock', element: <Stock /> },
       { path: '/revenue-protection', element: <RevenueProtection /> },
       { path: '/my-attendance', element: <MyAttendance /> },
       { path: '/attendance', element: <Attendance /> },

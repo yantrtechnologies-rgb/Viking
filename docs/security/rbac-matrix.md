@@ -123,6 +123,10 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/platform/tenants/:id/resend-invitations` | platform administrator |
 | `PATCH /v1/platform/tenants/:id/status` | platform administrator |
 | `POST /v1/pods/:id/decision` | pod:verify |
+| `GET /v1/products` | inventory:read |
+| `POST /v1/products` | inventory:write |
+| `PUT /v1/products/:id` | inventory:write |
+| `GET /v1/products/:id/ledger` | inventory:read |
 | `GET /v1/quotations` | quote:read |
 | `POST /v1/quotations` | quote:write |
 | `GET /v1/quotations/:id` | quote:read |
@@ -168,6 +172,14 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/settlements/:id/cancel` | settlement:approve |
 | `POST /v1/settlements/:id/pay` | settlement:approve |
 | `POST /v1/settlements/:id/recalculate` | settlement:write |
+| `GET /v1/stock` | inventory:read |
+| `GET /v1/stock/counts` | inventory:read |
+| `POST /v1/stock/counts` | inventory:write |
+| `POST /v1/stock/counts/:id/approve` | inventory:approve |
+| `POST /v1/stock/counts/:id/reject` | inventory:approve |
+| `POST /v1/stock/issue` | inventory:write |
+| `POST /v1/stock/receive` | inventory:write |
+| `POST /v1/stock/transfer` | inventory:write |
 | `GET /v1/tally/exports` | accounts:export |
 | `POST /v1/tally/exports` | accounts:export |
 | `GET /v1/tally/exports/:id/files` | accounts:export |
@@ -219,3 +231,6 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/vehicles/:id/devices` | device:write |
 | `POST /v1/vehicles/:id/documents` | vehicle:write |
 | `GET /v1/vehicles/documents/expiring` | vehicle:read |
+| `GET /v1/warehouses` | inventory:read |
+| `POST /v1/warehouses` | inventory:write |
+| `PUT /v1/warehouses/:id` | inventory:write |

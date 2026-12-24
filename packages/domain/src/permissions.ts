@@ -48,6 +48,9 @@ export const PERMISSIONS = {
   'alert:read': 'View alerts',
   'alert:write': 'Acknowledge alerts and change alert settings',
   'notification:write': 'Decide who is told on WhatsApp about alerts',
+  'inventory:read': 'View stores, items and stock',
+  'inventory:write': 'Receive, issue, move and count stock; add items and stores',
+  'inventory:approve': 'Approve stock counts made by someone else',
   'maintenance:write': 'Record workshop visits, service schedules and tyres',
   'quote:read': "View quotations and customers' credit position",
   'quote:write': "Prepare quotations and record the customer's answer",
@@ -138,13 +141,16 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'leakage:read',
       'quote:read',
       'quote:write',
+      'inventory:read',
+      'inventory:write',
+      'inventory:approve',
     ],
   },
   {
     name: 'ACCOUNTANT',
     description: 'Accounts and invoicing',
     isSystem: false,
-    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'accounts:export', 'report:read', 'savings:write', 'customer:read', 'customer:write', 'attendance:self', 'attendance:read', 'leakage:read', 'leakage:write', 'quote:read'],
+    permissions: ['branch:read', 'vehicle:read', 'fleet_owner:read', 'trip:read', 'expense:read', 'expense:approve', 'invoice:read', 'invoice:write', 'invoice:issue', 'payment:write', 'settlement:read', 'settlement:write', 'settlement:approve', 'rate:read', 'rate:write', 'accounts:export', 'report:read', 'savings:write', 'customer:read', 'customer:write', 'attendance:self', 'attendance:read', 'leakage:read', 'leakage:write', 'quote:read', 'inventory:read'],
   },
   {
     // Vendor portal. The database confines these users to their own fleet owner's
