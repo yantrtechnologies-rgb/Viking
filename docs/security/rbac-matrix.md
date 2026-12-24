@@ -24,6 +24,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/customers` | customer:write |
 | `GET /v1/customers/:id` | customer:read |
 | `PATCH /v1/customers/:id` | customer:write |
+| `GET /v1/customers/:id/credit` | quote:read |
 | `GET /v1/customers/:id/statement` | invoice:read |
 | `POST /v1/devices/:id/retire` | device:write |
 | `GET /v1/discrepancies` | pod:verify |
@@ -112,6 +113,14 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/platform/tenants/:id/resend-invitations` | platform administrator |
 | `PATCH /v1/platform/tenants/:id/status` | platform administrator |
 | `POST /v1/pods/:id/decision` | pod:verify |
+| `GET /v1/quotations` | quote:read |
+| `POST /v1/quotations` | quote:write |
+| `GET /v1/quotations/:id` | quote:read |
+| `PUT /v1/quotations/:id` | quote:write |
+| `POST /v1/quotations/:id/accept` | quote:write |
+| `POST /v1/quotations/:id/convert` | quote:write |
+| `POST /v1/quotations/:id/decline` | quote:write |
+| `POST /v1/quotations/:id/send` | quote:write |
 | `GET /v1/rate-cards` | rate:read |
 | `POST /v1/rate-cards` | rate:write |
 | `GET /v1/rate-cards/:id` | rate:read |
