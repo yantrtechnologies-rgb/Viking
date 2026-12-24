@@ -24,3 +24,4 @@ export * from './plannedRoutes.js';
 export * from './notifications.js';
 export * from './bookingTemplates.js';
 export * from './inventory.js';
+export * from './plans.js';

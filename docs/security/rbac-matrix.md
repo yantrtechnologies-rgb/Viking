@@ -118,10 +118,15 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/planned-routes/:id` | vehicle:read |
 | `PUT /v1/planned-routes/:id` | geofence:write |
 | `POST /v1/planned-routes/:id/active` | geofence:write |
+| `GET /v1/platform/plans` | platform administrator |
+| `POST /v1/platform/plans` | platform administrator |
+| `PUT /v1/platform/plans/:id` | platform administrator |
 | `GET /v1/platform/tenants` | platform administrator |
 | `POST /v1/platform/tenants` | platform administrator |
+| `PUT /v1/platform/tenants/:id/plan` | platform administrator |
 | `POST /v1/platform/tenants/:id/resend-invitations` | platform administrator |
 | `PATCH /v1/platform/tenants/:id/status` | platform administrator |
+| `GET /v1/platform/usage` | platform administrator |
 | `POST /v1/pods/:id/decision` | pod:verify |
 | `GET /v1/products` | inventory:read |
 | `POST /v1/products` | inventory:write |

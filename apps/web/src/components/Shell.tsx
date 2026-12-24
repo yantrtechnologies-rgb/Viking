@@ -87,7 +87,10 @@ const companyNav: NavItem[] = [
   { to: '/audit', label: 'Audit trail', icon: ClipboardList, permission: 'audit:read' },
 ];
 
-const platformNav: NavItem[] = [{ to: '/platform', label: 'Companies', icon: ShieldCheck }];
+const platformNav: NavItem[] = [
+  { to: '/platform', label: 'Companies', icon: ShieldCheck },
+  { to: '/platform/usage', label: 'Plans and usage', icon: Gauge },
+];
 
 export function Shell() {
   const { me, can, signOut } = useSession();
@@ -116,7 +119,7 @@ export function Shell() {
               <li key={to}>
                 <NavLink
                   to={to}
-                  end={to === '/'}
+                  end={to === '/' || to === '/platform'}
                   className={({ isActive }) =>
                     cn(
                       'flex items-center gap-3 rounded-md border-l-[3px] border-transparent px-3 py-[7px] text-[15px] hover:bg-white/5 hover:text-white',
@@ -156,7 +159,7 @@ export function Shell() {
             <NavLink
               key={to}
               to={to}
-              end={to === '/'}
+              end={to === '/' || to === '/platform'}
               className={({ isActive }) =>
                 cn('whitespace-nowrap rounded px-2.5 py-1 text-[14px]', isActive ? 'bg-route text-white' : 'text-ink-soft')
               }

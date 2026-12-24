@@ -26,6 +26,8 @@ export const tenant = pgTable('tenant', {
   slug: text('slug').notNull(),
   status: text('status').notNull().default('ACTIVE'),
   fleetLimit: integer('fleet_limit').notNull().default(50),
+  /** The plan the company is on; the fleet limit is copied from it when the plan is assigned. */
+  planId: uuid('plan_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
@@ -1202,3 +1204,13 @@ export const stockBalance = pgTable(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.warehouseId, t.productId, t.ownership] })],
 );
+
+export const plan = pgTable('plan', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  fleetLimit: integer('fleet_limit').notNull(),
+  monthlyPrice: numeric('monthly_price', { mode: 'number' }).notNull(),
+  active: boolean('active').notNull().default(true),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});

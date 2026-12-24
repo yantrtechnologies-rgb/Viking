@@ -45,6 +45,7 @@ import { isLocalDemo, leaveLocalPerson } from './lib/devAuth';
 import { Audit, Overview } from './pages/Overview';
 import { People, Roles } from './pages/People';
 import { Platform } from './pages/Platform';
+import { PlatformUsage } from './pages/PlatformUsage';
 import { TripDetailPage, Trips } from './pages/Trips';
 import { VehicleDetail, Vehicles } from './pages/Vehicles';
 
@@ -141,6 +142,7 @@ const platformRouter = createBrowserRouter([
     element: <Shell />,
     children: [
       { path: '/platform', element: <Platform /> },
+      { path: '/platform/usage', element: <PlatformUsage /> },
       { path: '*', element: <Navigate to="/platform" replace /> },
     ],
   },

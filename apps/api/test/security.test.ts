@@ -68,6 +68,8 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/products\/:id/, 'product'],
   [/\/stock\/counts\/:id/, 'stock_count'],
   [/\/platform\/tenants\/:id/, 'tenant'],
+  // Plans belong to the platform, not to a company; any real id will do for the probe.
+  [/\/platform\/plans\/:id/, 'tenant'],
   [/\/branches\/:id/, 'branch'],
   [/\/customers\/:id/, 'customer'],
   [/\/discrepancies\/:id/, 'discrepancy_case'],
