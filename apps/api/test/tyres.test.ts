@@ -105,6 +105,11 @@ describe('tyres', () => {
     expect(list.items.map((t: any) => t.wear)).toEqual(['LOW_TREAD', 'WORN_OUT', 'OK']);
     expect(list.summary.needAttention).toBeGreaterThanOrEqual(2);
     expect((await h.call('GET', '/v1/tyres?status=NOPE', manager())).status).toBe(400);
+    // They wait in the inbox of whoever looks after maintenance, the most urgent first.
+    const inTray = (await ok(h.call('GET', '/v1/inbox', manager()))).groups.find((g: any) => g.key === 'tyres');
+    expect(inTray.items.slice(0, 2).map((i: any) => i.title.split(',')[0])).toEqual(['Low tread', 'Past its expected life']);
+    expect(inTray.items[0].detail).toBe(`Tyre ${low.serialNo}: tread 2.5 mm`);
+    expect((await ok(h.call('GET', '/v1/inbox', accountant()))).groups.find((g: any) => g.key === 'tyres')).toBeUndefined();
   });
 
   it('retreads start a new life and add to the cost; a scrapped tyre is closed for good', async () => {

@@ -13,6 +13,7 @@ import type { Me } from '../../lib/types';
 import { Button, ErrorNote, Field, Input, Loading, Plate, Status, cn } from '../../components/ui';
 import { TripCargo } from '../Cargo';
 import { AddExpense, RecordFuel } from '../Fuel';
+import { AttendanceCard, DriverLeave } from './DriverAttendance';
 
 /**
  * The driver app (installable web app at /driver): the driver's own trips, one big button
@@ -302,6 +303,7 @@ function MyTrips() {
   const done = items.filter((t) => !ACTIVE.includes(t.status) && t.status !== 'BOOKED').slice(0, 10);
   return (
     <>
+      <AttendanceCard />
       <div className="flex items-center justify-between">
         <h1 className="text-[22px] font-semibold">Your trips</h1>
         <button onClick={() => void trips.refetch()} className="flex items-center gap-1.5 text-[14px] text-route" aria-label="Refresh trips">
@@ -480,6 +482,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/driver', element: <MyTrips /> },
       { path: '/driver/trips/:id', element: <TripScreen /> },
+      { path: '/driver/leave', element: <DriverLeave /> },
       { path: '*', element: <Navigate to="/driver" replace /> },
     ],
   },

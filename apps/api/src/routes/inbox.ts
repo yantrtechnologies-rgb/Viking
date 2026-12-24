@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { schema, withScope, type Tx } from '@viking/db';
-import { serviceDue, type Permission } from '@viking/domain';
+import { serviceDue, tyreLife, tyrePositionLabel, type Permission } from '@viking/domain';
 import type { AppEnv, Principal } from '../context.js';
 import { todayIst } from '../ledger.js';
 import { scopeOf } from '../middleware.js';
@@ -232,6 +232,37 @@ const BUILDERS: Builder[] = [
       const reg = await regOf(tx, open.map((a) => a.vehicleId));
       const LABEL: Record<string, string> = { GEOFENCE_ENTER: 'Arrived at a geofence', GEOFENCE_EXIT: 'Left a geofence', OVERSPEED: 'Speeding', STOPPAGE: 'Long stop', NO_SIGNAL: 'No signal', ROUTE_DEVIATION: 'Off the planned route' };
       return group('alerts', 'Alerts to acknowledge', 'Look into each alert and acknowledge it with a note.', '/alerts', open.map((a) => ({ id: a.id, title: `${LABEL[a.kind] ?? words(a.kind)}, ${reg.get(a.vehicleId) ?? 'truck'}`, detail: '', amount: null, at: iso(a.at), href: '/alerts' })), false);
+    },
+  },
+  {
+    needs: 'maintenance:write',
+    build: async (tx) => {
+      const fitted = await tx
+        .select({ tyre: schema.tyre, registrationNo: schema.vehicle.registrationNo, odometerKm: schema.vehicle.odometerKm })
+        .from(schema.tyre)
+        .innerJoin(schema.vehicle, and(eq(schema.vehicle.id, schema.tyre.vehicleId), eq(schema.vehicle.tenantId, schema.tyre.tenantId)))
+        .where(eq(schema.tyre.status, 'FITTED'));
+      const WHY = { LOW_TREAD: 'Low tread', WORN_OUT: 'Past its expected life', WEARING_OUT: 'Wearing out' } as const;
+      const RANK = { LOW_TREAD: 0, WORN_OUT: 1, WEARING_OUT: 2 } as const;
+      const worn = fitted
+        .map((r) => ({ ...r, life: tyreLife(r.tyre, r.odometerKm) }))
+        .filter((r): r is typeof r & { life: { wear: keyof typeof WHY } } => r.life.wear !== 'OK')
+        .sort((a, b) => RANK[a.life.wear] - RANK[b.life.wear] || a.life.kmLeft - b.life.kmLeft);
+      return group(
+        'tyres',
+        'Tyres to change',
+        'Check each tyre and take it off for retreading or scrap.',
+        '/tyres',
+        worn.map((r) => ({
+          id: r.tyre.id,
+          title: `${WHY[r.life.wear]}, ${r.registrationNo} ${tyrePositionLabel(r.tyre.position ?? 'SPARE').toLowerCase()}`,
+          detail: `Tyre ${r.tyre.serialNo}: ${r.life.wear === 'LOW_TREAD' ? `tread ${r.tyre.treadMm} mm` : `${r.life.lifeKm} km run of ${r.tyre.expectedLifeKm} km expected`}`,
+          amount: null,
+          at: r.tyre.fittedOn,
+          href: '/tyres',
+        })),
+        false,
+      );
     },
   },
   {
