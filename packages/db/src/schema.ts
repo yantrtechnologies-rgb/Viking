@@ -215,6 +215,9 @@ export const trip = pgTable('trip', {
   detentionWaivedAt: ts('detention_waived_at'),
   detentionWaivedBy: uuid('detention_waived_by'),
   detentionWaiveReason: text('detention_waive_reason'),
+  /** Set when the trip was booked from a regular booking, with the day it was booked for. */
+  bookingTemplateId: uuid('booking_template_id'),
+  bookedFor: date('booked_for', { mode: 'string' }),
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -1102,4 +1105,23 @@ export const notification = pgTable('notification', {
   channel: text('channel').notNull().default('WHATSAPP'),
   body: text('body').notNull(),
   createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const bookingTemplate = pgTable('booking_template', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  name: text('name').notNull(),
+  customerId: uuid('customer_id').notNull(),
+  goodsSummary: text('goods_summary'),
+  freightAmount: numeric('freight_amount', { mode: 'number' }).notNull(),
+  stops: jsonb('stops').notNull(),
+  weekdays: smallint('weekdays').array().notNull(),
+  startTime: text('start_time').notNull(),
+  startsOn: date('starts_on', { mode: 'string' }).notNull(),
+  endsOn: date('ends_on', { mode: 'string' }),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
 });

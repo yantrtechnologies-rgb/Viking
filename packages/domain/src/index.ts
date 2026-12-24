@@ -22,3 +22,4 @@ export * from './quotations.js';
 export * from './trackingLinks.js';
 export * from './plannedRoutes.js';
 export * from './notifications.js';
+export * from './bookingTemplates.js';

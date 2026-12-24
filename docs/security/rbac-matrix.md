@@ -16,6 +16,10 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/audit` | audit:read |
 | `GET /v1/billing-settings` | invoice:read |
 | `PUT /v1/billing-settings` | invoice:issue |
+| `GET /v1/booking-templates` | trip:read |
+| `POST /v1/booking-templates` | trip:write |
+| `PUT /v1/booking-templates/:id` | trip:write |
+| `POST /v1/booking-templates/:id/book` | trip:write |
 | `GET /v1/branches` | branch:read |
 | `POST /v1/branches` | branch:write |
 | `PATCH /v1/branches/:id` | branch:write |

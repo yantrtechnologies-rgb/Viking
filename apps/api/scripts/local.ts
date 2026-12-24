@@ -25,6 +25,7 @@ import { decidePinAttempt, type PinRecord } from '@viking/domain';
 import { createApp } from '../src/app.js';
 import { runAlertCheck } from '../src/alerting.js';
 import { runNotifications } from '../src/notifications.js';
+import { runRegularBookings } from '../src/bookingTemplates.js';
 import type { Claims, TrackingStore, TrailPoint, VehiclePosition } from '../src/context.js';
 import { verifyPin } from '../src/pin.js';
 import { loadDemoData, simulateTraffic, type DemoPerson } from './demo-data.js';
@@ -133,7 +134,7 @@ async function main() {
 
   // Trucks on the road keep moving; alerts are checked every minute, as in AWS.
   setInterval(() => void simulateTraffic(demo, { sql, writePoint }).catch((e) => console.error('traffic', e)), 20_000);
-  setInterval(() => void runAlertCheck({ db, tracking }).then(() => runNotifications(db)).catch((e) => console.error('alerts', e)), 60_000);
+  setInterval(() => void runAlertCheck({ db, tracking }).then(() => runNotifications(db)).then(() => runRegularBookings(db)).catch((e) => console.error('alerts', e)), 60_000);
 
   const people: Array<DemoPerson & { token: string }> = demo.people.map((p) => ({ ...p, token: encode(p.claims) }));
   const config = {
