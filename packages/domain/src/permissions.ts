@@ -47,6 +47,7 @@ export const PERMISSIONS = {
   'geofence:write': 'Create and change geofences',
   'alert:read': 'View alerts',
   'alert:write': 'Acknowledge alerts and change alert settings',
+  'notification:write': 'Decide who is told on WhatsApp about alerts',
   'maintenance:write': 'Record workshop visits, service schedules and tyres',
   'quote:read': "View quotations and customers' credit position",
   'quote:write': "Prepare quotations and record the customer's answer",

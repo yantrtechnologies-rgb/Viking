@@ -98,6 +98,11 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/me/attendance/check-out` | attendance:self |
 | `POST /v1/me/leave` | attendance:self |
 | `POST /v1/me/leave/:id/cancel` | attendance:self |
+| `GET /v1/notification-rules` | alert:read |
+| `POST /v1/notification-rules` | notification:write |
+| `DELETE /v1/notification-rules/:id` | notification:write |
+| `PUT /v1/notification-rules/:id` | notification:write |
+| `GET /v1/notifications` | alert:read |
 | `GET /v1/payments` | invoice:read |
 | `POST /v1/payments` | payment:write |
 | `GET /v1/payments/:id` | invoice:read |

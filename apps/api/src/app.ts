@@ -30,6 +30,7 @@ import { attendanceRoutes } from './routes/attendance.js';
 import { leakageRoutes } from './routes/leakage.js';
 import { quotationRoutes } from './routes/quotations.js';
 import { emergencyRoutes } from './routes/emergency.js';
+import { notificationRoutes } from './routes/notifications.js';
 import { publicRoutes, trackingLinkRoutes } from './routes/trackingLinks.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { plannedRouteRoutes } from './routes/plannedRoutes.js';
@@ -89,6 +90,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', leakageRoutes);
   v1.route('/', quotationRoutes);
   v1.route('/', emergencyRoutes);
+  v1.route('/', notificationRoutes);
   v1.route('/', trackingLinkRoutes);
   v1.route('/', inboxRoutes);
   v1.route('/', plannedRouteRoutes);

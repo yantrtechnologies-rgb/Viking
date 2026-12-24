@@ -335,6 +335,9 @@ export class PlatformStack extends Stack {
     userPool.addTrigger(UserPoolOperation.CREATE_AUTH_CHALLENGE, driverSignInFn);
     userPool.addTrigger(UserPoolOperation.VERIFY_AUTH_CHALLENGE_RESPONSE, driverSignInFn);
 
+    // WhatsApp: the number messages come from, and its id once registered (see the notify worker).
+    const whatsappSender = (this.node.tryGetContext('whatsappSender') as string | undefined) ?? '';
+    const whatsappPhoneNumberId = (this.node.tryGetContext('whatsappPhoneNumberId') as string | undefined) ?? '';
     const apiFn = fn('CoreApiFunction', 'api.ts', {
       ...inVpc('CoreApiSg'),
       environment: {
@@ -343,12 +346,14 @@ export class PlatformStack extends Stack {
         TRACKING_TABLE: trackingTable.tableName,
         TELEMETRY_TABLE: telemetryTable.tableName,
         DRIVER_PIN_TABLE: driverPinTable.tableName,
+        WHATSAPP_SENDER: whatsappSender,
+        WHATSAPP_PHONE_NUMBER_ID: whatsappPhoneNumberId,
         // Accounts with money or user-management permissions must use two-step sign-in.
         ENFORCE_MFA: 'true',
       },
     });
     db.grantConnect(apiFn, APP_DB_USER);
-    outboxTable.grantWriteData(apiFn);
+    outboxTable.grantReadWriteData(apiFn); // also reads what the WhatsApp sender reported
     driverPinTable.grantWriteData(apiFn); // sets new PINs; never reads them back
 
     // Evidence: loading / delivery photos, signatures, documents. Versioned, private,
@@ -399,9 +404,10 @@ export class PlatformStack extends Stack {
     const alertFn = fn('AlertCheckerFunction', 'alertChecker.ts', {
       ...inVpc('AlertCheckerSg'),
       timeout: Duration.seconds(50),
-      environment: { ...dbEnv, TRACKING_TABLE: trackingTable.tableName, TELEMETRY_TABLE: telemetryTable.tableName },
+      environment: { ...dbEnv, TRACKING_TABLE: trackingTable.tableName, TELEMETRY_TABLE: telemetryTable.tableName, OUTBOX_TABLE: outboxTable.tableName },
     });
     db.grantConnect(alertFn, APP_DB_USER);
+    outboxTable.grantWriteData(alertFn); // queues WhatsApp messages for the notify worker
     trackingTable.grantReadData(alertFn);
     telemetryTable.grantReadData(alertFn);
     new Rule(this, 'AlertCheckSchedule', {
@@ -460,6 +466,38 @@ export class PlatformStack extends Stack {
         bisectBatchOnError: true,
         reportBatchItemFailures: true,
         onFailure: new SqsDlq(identityDlq),
+      }),
+    );
+
+    // Notify worker: outbox stream -> WhatsApp (AWS End User Messaging Social), outside the VPC.
+    // `whatsappPhoneNumberId` is empty until the number is registered with WhatsApp; until
+    // then the worker sends nothing and the app says WhatsApp is not connected.
+    const notifyDlq = new Queue(this, 'NotifyWorkerDlq', {
+      retentionPeriod: Duration.days(14),
+      encryption: QueueEncryption.SQS_MANAGED,
+      enforceSSL: true,
+    });
+    const notifyFn = fn('NotifyWorkerFunction', 'notifyWorker.ts', {
+      environment: { OUTBOX_TABLE: outboxTable.tableName, WHATSAPP_PHONE_NUMBER_ID: whatsappPhoneNumberId },
+    });
+    outboxTable.grantWriteData(notifyFn);
+    if (whatsappPhoneNumberId) {
+      notifyFn.addToRolePolicy(
+        new PolicyStatement({
+          actions: ['social-messaging:SendWhatsAppMessage'],
+          resources: [`arn:aws:social-messaging:${this.region}:${this.account}:phone-number-id/${whatsappPhoneNumberId.replace(/^phone-number-id-/, '')}`],
+        }),
+      );
+    }
+    notifyFn.addEventSource(
+      new DynamoEventSource(outboxTable, {
+        startingPosition: StartingPosition.LATEST,
+        batchSize: 10,
+        retryAttempts: 5,
+        bisectBatchOnError: true,
+        reportBatchItemFailures: true,
+        onFailure: new SqsDlq(notifyDlq),
+        filters: [FilterCriteria.filter({ eventName: ['INSERT'], dynamodb: { NewImage: { type: { S: ['notification.whatsapp'] } } } })],
       }),
     );
 

@@ -13,6 +13,7 @@ import { dynamoTrackingStore } from './trackingStore.js';
 import { s3EvidenceStore } from './evidenceStore.js';
 import { dynamoDriverPinStore } from './driverPinStore.js';
 import { storePoints } from './telemetryWriter.js';
+import { whatsappChannel } from './notificationResults.js';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -30,6 +31,7 @@ const app = createApp(
       const r = await storePoints({ tenantId: t.tenantId, vehicleId: t.vehicleId, ownerId: t.ownerId, deviceId: `phone:${t.userId}`, source: 'PHONE' }, points);
       return { stored: r.stored, duplicates: r.duplicates, rejected: r.rejected.length };
     },
+    notifications: whatsappChannel(process.env.OUTBOX_TABLE as string, process.env.WHATSAPP_SENDER, process.env.WHATSAPP_PHONE_NUMBER_ID),
     driverPins: process.env.DRIVER_PIN_TABLE ? dynamoDriverPinStore(process.env.DRIVER_PIN_TABLE) : undefined,
     integrationHealth: async (id) => {
       const res = await ddb.send(new GetCommand({ TableName: process.env.TRACKING_TABLE, Key: integrationKeys.integration(id) }));

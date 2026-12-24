@@ -71,8 +71,24 @@ export interface DriverPinStore {
   setPin(login: string, pinHash: string): Promise<void>;
 }
 
+/** What the WhatsApp sender reported for a message (kept outside the database). */
+export interface NotificationResult {
+  state: 'SENT' | 'FAILED';
+  error?: string;
+  at: string;
+}
+
+export interface NotificationChannel {
+  /** The WhatsApp number messages come from, for display. */
+  sender: string | null;
+  /** False until the number is registered with WhatsApp and linked; nothing is sent before that. */
+  connected: boolean;
+  results(tenantId: string, ids: string[]): Promise<Map<string, NotificationResult>>;
+}
+
 export interface Deps {
   db: Database;
+  notifications?: NotificationChannel;
   /** Refuse accounts with sensitive permissions until they use two-step sign-in. */
   enforceMfa?: boolean;
   evidence?: EvidenceStore;

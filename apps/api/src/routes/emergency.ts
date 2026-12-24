@@ -5,6 +5,8 @@ import { AppError, describeAlert, emergencySchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, parseBody } from '../http.js';
 import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { queueNotifications } from '../notifications.js';
+import { relayOutbox } from '../outbox.js';
 
 /** SOS and breakdown reports from the crew of a trip. They reach the office as open alerts. */
 export const emergencyRoutes = new Hono<AppEnv>();
@@ -34,7 +36,10 @@ emergencyRoutes.post('/emergency', requirePermission('trip:progress'), async (c)
       .onConflictDoNothing()
       .returning();
     if (made) await writeAudit(tx, { tenantId, actorUserId: p.userId, action: `emergency.${input.kind.toLowerCase()}`, entity: 'alert', entityId: made.id, after: { tripId: trip.id, note: input.note } });
+    // An alarm should not wait for the minute checker: tell the people on the rules now.
+    if (made) await queueNotifications(tx, tenantId, now);
     return { raised: Boolean(made), title: describeAlert(input.kind, details) };
   });
+  if (out.raised) await relayOutbox(c.get('deps'), { tenantId }).catch(() => undefined);
   return c.json(out, out.raised ? 201 : 200);
 });

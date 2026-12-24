@@ -28,6 +28,7 @@ import { Geofences } from './pages/Geofences';
 import { Maintenance } from './pages/Maintenance';
 import { Tyres } from './pages/Tyres';
 import { Quotations } from './pages/Quotations';
+import { Notifications } from './pages/Notifications';
 import { RevenueProtection } from './pages/RevenueProtection';
 import { Attendance, MyAttendance } from './pages/Attendance';
 import { Inbox } from './pages/Inbox';
@@ -94,6 +95,7 @@ const companyRouter = createBrowserRouter([
       { path: '/maintenance', element: <Maintenance /> },
       { path: '/tyres', element: <Tyres /> },
       { path: '/quotations', element: <Quotations /> },
+      { path: '/whatsapp-alerts', element: <Notifications /> },
       { path: '/revenue-protection', element: <RevenueProtection /> },
       { path: '/my-attendance', element: <MyAttendance /> },
       { path: '/attendance', element: <Attendance /> },

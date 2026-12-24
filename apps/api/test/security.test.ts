@@ -62,6 +62,7 @@ const ID_TABLE: Array<[RegExp, string]> = [
   [/\/leave\/:id/, 'leave_request'],
   [/\/leakage\/:id/, 'leakage_finding'],
   [/\/quotations\/:id/, 'quotation'],
+  [/\/notification-rules\/:id/, 'notification_rule'],
   [/\/platform\/tenants\/:id/, 'tenant'],
   [/\/branches\/:id/, 'branch'],
   [/\/customers\/:id/, 'customer'],
@@ -201,6 +202,7 @@ beforeAll(async () => {
   await ok(h.call('POST', '/v1/me/leave', adminA(), { kind: 'UNPAID', fromDay: leaveDay, toDay: leaveDay, reason: 'Konark secret leave' }), 201);
   await h.asSuperuser(() => h.pg.query(`insert into leakage_finding (tenant_id, kind, source_kind, source_id, amount, detail, detected_on) values ($1, 'NO_FREIGHT', 'TRIP', gen_random_uuid(), 0, 'Konark secret finding', current_date)`, [tenantA]));
   await ok(h.call('POST', '/v1/quotations', adminA(), { customerId, origin: 'Konark secret yard', destination: 'Puri', amount: 12345, validUntil: today }), 201);
+  await ok(h.call('POST', '/v1/notification-rules', adminA(), { name: 'Konark secret rule', kinds: ['SOS'], recipients: [{ name: 'Secret person', phone: '9861000077', level: 1 }], escalateAfterMinutes: null, active: true }), 201);
   await ok(h.call('POST', '/v1/tyres', adminA(), { serialNo: 'KONARKSECRET1', brand: 'Konark secret brand', size: '10.00R20', purchasedOn: '2026-01-05', cost: 20000, expectedLifeKm: 60000 }), 201);
   await ok(h.call('POST', `/v1/trips/${t2.id}/tracking-links`, adminA(), {}), 201);
   await ok(h.call('POST', '/v1/planned-routes', adminA(), { name: 'Konark secret run', from: { name: 'Konark', position: [86.09, 19.88] }, to: { name: 'Puri', position: [85.83, 19.81] }, line: [[86.09, 19.88], [85.83, 19.81]], distanceKm: 35, durationMinutes: 50 }), 201);

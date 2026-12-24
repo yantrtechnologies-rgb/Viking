@@ -2,6 +2,8 @@
   "app": "npx tsx bin/viking.ts",
   "requireApproval": "broadening",
   "context": {
+    "whatsappSender": "+91 98611 83558",
+    "whatsappPhoneNumberId": "",
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
     "@aws-cdk/core:checkSecretUsage": true,
     "@aws-cdk/core:target-partitions": [
