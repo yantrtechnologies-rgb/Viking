@@ -13,7 +13,16 @@ import { OFF_ROUTE_FIXES, distanceToLineMetres, type LngLat } from './plannedRou
 export const GEOFENCE_PURPOSES = ['DEPOT', 'CUSTOMER_SITE', 'FUEL_STATION', 'CHECKPOINT', 'NO_GO', 'OTHER'] as const;
 export type GeofencePurpose = (typeof GEOFENCE_PURPOSES)[number];
 
-export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION'] as const;
+export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION', 'SOS', 'BREAKDOWN'] as const;
+/** Raised by the crew from the driver app, not by the GPS checker. */
+export const EMERGENCY_KINDS = ['SOS', 'BREAKDOWN'] as const;
+export const emergencySchema = z.object({
+  tripId: z.uuid(),
+  kind: z.enum(EMERGENCY_KINDS),
+  note: z.string().trim().max(500).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED'] as const;
 
@@ -227,5 +236,9 @@ export function describeAlert(kind: AlertKind, details: Record<string, unknown>)
       return `No GPS signal for ${details.silentMinutes} minutes during a trip`;
     case 'ROUTE_DEVIATION':
       return `Off the planned route (${details.route}), ${details.offKm} km away`;
+    case 'SOS':
+      return `SOS from ${details.driver}${details.phone ? ` (${details.phone})` : ''}${details.note ? `: ${details.note}` : ''}`;
+    case 'BREAKDOWN':
+      return `Breakdown reported by ${details.driver}${details.phone ? ` (${details.phone})` : ''}${details.note ? `: ${details.note}` : ''}`;
   }
 }

@@ -36,6 +36,7 @@ import type { Permission } from '@viking/domain';
 import { useSession } from '../lib/session';
 import { cn } from './ui';
 import { useInboxCount } from '../pages/Inbox';
+import { SosBanner } from '../pages/Alerts';
 
 interface NavItem {
   to: string;
@@ -159,6 +160,7 @@ export function Shell() {
             </NavLink>
           ))}
         </nav>
+        {me.tenantId && !vendor && can('alert:read') ? <SosBanner /> : null}
         <main className="mx-auto w-full max-w-[1240px] flex-1 px-5 py-8 md:px-10 print:max-w-none print:p-0">
           <Outlet />
         </main>

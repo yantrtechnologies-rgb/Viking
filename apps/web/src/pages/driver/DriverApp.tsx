@@ -14,6 +14,7 @@ import { Button, ErrorNote, Field, Input, Loading, Plate, Status, cn } from '../
 import { TripCargo } from '../Cargo';
 import { AddExpense, RecordFuel } from '../Fuel';
 import { AttendanceCard, DriverLeave } from './DriverAttendance';
+import { Emergency } from './Emergency';
 
 /**
  * The driver app (installable web app at /driver): the driver's own trips, one big button
@@ -467,6 +468,8 @@ function TripScreen() {
       <div className="driver-cargo">
         <TripCargo tripId={t.id} status={t.status} stops={t.stops} />
       </div>
+
+      {onTrip && t.vehicle && ACTIVE.concat(['UNLOADED']).includes(t.status) ? <Emergency tripId={t.id} here={here} /> : null}
 
       {t.plannedStart ? <p className="text-[13px] text-muted">Planned start {formatDateTime(t.plannedStart)}</p> : null}
       {sheet === 'fuel' && t.vehicle ? <RecordFuel tripId={t.id} vehicleId={t.vehicle.id} onClose={() => setSheet(null)} /> : null}

@@ -33,6 +33,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/drivers` | user:read |
 | `POST /v1/drivers` | user:write |
 | `POST /v1/drivers/:id/pin` | user:write |
+| `POST /v1/emergency` | trip:progress |
 | `GET /v1/evidence/:id/url` | staff permission, or crew of that trip (checked on the record) |
 | `GET /v1/expenses` | expense:read |
 | `POST /v1/expenses` | expense:write |

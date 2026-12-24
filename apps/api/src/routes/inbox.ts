@@ -230,7 +230,7 @@ const BUILDERS: Builder[] = [
         .orderBy(desc(schema.alert.occurredAt))
         .limit(200);
       const reg = await regOf(tx, open.map((a) => a.vehicleId));
-      const LABEL: Record<string, string> = { GEOFENCE_ENTER: 'Arrived at a geofence', GEOFENCE_EXIT: 'Left a geofence', OVERSPEED: 'Speeding', STOPPAGE: 'Long stop', NO_SIGNAL: 'No signal', ROUTE_DEVIATION: 'Off the planned route' };
+      const LABEL: Record<string, string> = { GEOFENCE_ENTER: 'Arrived at a geofence', GEOFENCE_EXIT: 'Left a geofence', OVERSPEED: 'Speeding', STOPPAGE: 'Long stop', NO_SIGNAL: 'No signal', ROUTE_DEVIATION: 'Off the planned route', SOS: 'SOS', BREAKDOWN: 'Breakdown' };
       return group('alerts', 'Alerts to acknowledge', 'Look into each alert and acknowledge it with a note.', '/alerts', open.map((a) => ({ id: a.id, title: `${LABEL[a.kind] ?? words(a.kind)}, ${reg.get(a.vehicleId) ?? 'truck'}`, detail: '', amount: null, at: iso(a.at), href: '/alerts' })), false);
     },
   },

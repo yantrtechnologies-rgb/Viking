@@ -15,6 +15,8 @@ const KIND_LABEL: Record<AlertKind, string> = {
   STOPPAGE: 'Long stop',
   NO_SIGNAL: 'No signal',
   ROUTE_DEVIATION: 'Off route',
+  SOS: 'SOS',
+  BREAKDOWN: 'Breakdown',
 };
 const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'progress'> = {
   GEOFENCE_ENTER: 'progress',
@@ -23,6 +25,8 @@ const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'prog
   STOPPAGE: 'attention',
   NO_SIGNAL: 'attention',
   ROUTE_DEVIATION: 'exception',
+  SOS: 'exception',
+  BREAKDOWN: 'exception',
 };
 
 type View = 'OPEN' | 'ACKNOWLEDGED';
@@ -222,5 +226,28 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Shown on every office page while a driver's SOS is waiting to be acknowledged. */
+export function SosBanner() {
+  const q = useQuery({
+    queryKey: ['alerts', 'sos'],
+    queryFn: () => api<{ items: AlertItem[] }>('/v1/alerts?status=OPEN&kind=SOS&limit=5'),
+    refetchInterval: 30_000,
+  });
+  const open = q.data?.items ?? [];
+  if (!open.length) return null;
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-signal px-5 py-3 text-[15px] font-medium text-white md:px-10 print:hidden">
+      <span>
+        {open[0]!.title}, truck {open[0]!.registrationNo}
+        {open[0]!.tripNo ? `, trip ${open[0]!.tripNo}` : ''}
+        {open.length > 1 ? ` (and ${open.length - 1} more)` : ''}
+      </span>
+      <Link to="/alerts" className="underline">
+        Open alerts
+      </Link>
+    </div>
   );
 }

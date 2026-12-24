@@ -152,7 +152,7 @@ export interface Geofence {
   version: number;
 }
 
-export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION';
+export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION' | 'SOS' | 'BREAKDOWN';
 
 export interface AlertItem {
   id: string;
