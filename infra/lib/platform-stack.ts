@@ -562,6 +562,38 @@ export class PlatformStack extends Stack {
     });
     apiFn.addEnvironment('SEAL_PUBLIC_KEY', sealKeyPair.getAttString('PublicKey'));
 
+    // One-time demo company loader (apps/api/scripts/demoLoader.ts). Only present when the
+    // stack is deployed with `-c demoLoader=true`; the next ordinary deployment removes it.
+    if (this.node.tryGetContext('demoLoader') === 'true') {
+      const loaderFn = fn('DemoLoaderFunction', '../../scripts/demoLoader.ts', {
+        ...inVpc('DemoLoaderSg'),
+        memorySize: 1024,
+        timeout: Duration.minutes(14),
+        environment: {
+          ...dbEnv,
+          OUTBOX_TABLE: outboxTable.tableName,
+          TRACKING_TABLE: trackingTable.tableName,
+          TELEMETRY_TABLE: telemetryTable.tableName,
+          DRIVER_PIN_TABLE: driverPinTable.tableName,
+          EVIDENCE_BUCKET: evidenceBucket.bucketName,
+          SEAL_PUBLIC_KEY: sealKeyPair.getAttString('PublicKey'),
+        },
+      });
+      db.grantConnect(loaderFn, APP_DB_USER);
+      outboxTable.grantReadWriteData(loaderFn);
+      driverPinTable.grantWriteData(loaderFn);
+      evidenceBucket.grantPut(loaderFn);
+      evidenceBucket.grantRead(loaderFn);
+      trackingTable.grantReadWriteData(loaderFn);
+      telemetryTable.grantReadWriteData(loaderFn);
+      const starterFn = fn('DemoLoaderStarterFunction', '../../scripts/demoLoaderStarter.ts', {
+        timeout: Duration.minutes(15),
+        environment: { DB_SECRET_ARN: db.secret!.secretArn, LOADER_FUNCTION: loaderFn.functionName, DB_NAME },
+      });
+      db.secret!.grantRead(starterFn);
+      loaderFn.grantInvoke(starterFn);
+    }
+
     // Poller for provider APIs (Tata Fleet Edge, GPS vendor platforms), every minute.
     const pollerFn = fn('GpsPollerFunction', 'gpsPoller.ts', {
       memorySize: 512,

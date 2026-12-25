@@ -1,13 +1,13 @@
 /**
  * Demo data: one transport company in Odisha with a week of real-looking work, made through
  * the API exactly as people would (so every rule and record is the real one). Used by the
- * local server (scripts/local.ts).
+ * local server (scripts/local.ts) and, once, by the live demo loader (scripts/demoLoader.ts).
  */
 import type { Claims, TrailPoint } from '../src/context.js';
 
 type Call = (method: string, path: string, claims: Claims | null, body?: unknown) => Promise<{ status: number; body: any }>;
 type Sql = <T>(q: string, params?: unknown[]) => Promise<T[]>;
-type WritePoint = (tenantId: string, vehicleId: string, ownerId: string | null, deviceId: string, source: 'DEVICE' | 'PHONE', p: Omit<TrailPoint, 'source'>) => boolean;
+type WritePoint = (tenantId: string, vehicleId: string, ownerId: string | null, deviceId: string, source: 'DEVICE' | 'PHONE', p: Omit<TrailPoint, 'source'>) => boolean | Promise<boolean>;
 
 export interface DemoPerson {
   label: string;
@@ -42,7 +42,29 @@ const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const istDate = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
 
-export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql: Sql; writePoint: WritePoint }): Promise<DemoResult> {
+/** Where the four office people's invitations go. On this computer nobody reads them. */
+export interface DemoEmails {
+  owner: string;
+  ops: string;
+  accounts: string;
+  vendor: string;
+}
+const LOCAL_EMAILS: DemoEmails = { owner: 'owner@mahanadi.demo', ops: 'ops@mahanadi.demo', accounts: 'accounts@mahanadi.demo', vendor: 'dash@dashtransport.demo' };
+
+export async function loadDemoData({
+  call,
+  sql,
+  writePoint,
+  emails = LOCAL_EMAILS,
+  live = false,
+}: {
+  call: Call;
+  sql: Sql;
+  writePoint: WritePoint;
+  emails?: DemoEmails;
+  /** On the live site: nothing that would make Viking contact an address or server that is not real. */
+  live?: boolean;
+}): Promise<DemoResult> {
   const now = Date.now();
   const ago = (h: number) => now - h * HOUR;
   const must = async (who: Claims | null, method: string, path: string, body?: unknown) => {
@@ -56,14 +78,14 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
   const onboarded = await must(platform, 'POST', '/v1/platform/tenants', {
     name: 'Mahanadi Roadlines (Demo)',
     slug: 'mahanadi',
-    admin: { email: 'owner@mahanadi.demo', fullName: 'Sanjay Mohanty' },
+    admin: { email: emails.owner, fullName: 'Sanjay Mohanty' },
   });
   const tenantId: string = onboarded.tenant.id;
   const person = (sub: string, email: string, mfa = true): Claims => ({ sub, email, tenantId, groups: [], mfa });
-  const owner = person('demo-owner', 'owner@mahanadi.demo');
-  const ops = person('demo-ops', 'ops@mahanadi.demo');
-  const accounts = person('demo-accounts', 'accounts@mahanadi.demo');
-  const vendor = person('demo-vendor', 'dash@dashtransport.demo', false);
+  const owner = person('demo-owner', emails.owner);
+  const ops = person('demo-ops', emails.ops);
+  const accounts = person('demo-accounts', emails.accounts);
+  const vendor = person('demo-vendor', emails.vendor, false);
   await must(owner, 'GET', '/v1/me');
 
   const branches = (await must(owner, 'GET', '/v1/branches')).items;
@@ -73,8 +95,8 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
 
   const roles = (await must(owner, 'GET', '/v1/roles')).items as Array<{ id: string; name: string }>;
   const role = (n: string) => roles.find((r) => r.name === n)!.id;
-  await must(owner, 'POST', '/v1/users', { email: 'ops@mahanadi.demo', fullName: 'Priya Das', roleIds: [role('MANAGER')] });
-  await must(owner, 'POST', '/v1/users', { email: 'accounts@mahanadi.demo', fullName: 'Amit Panda', roleIds: [role('ACCOUNTANT')] });
+  await must(owner, 'POST', '/v1/users', { email: emails.ops, fullName: 'Priya Das', roleIds: [role('MANAGER')] });
+  await must(owner, 'POST', '/v1/users', { email: emails.accounts, fullName: 'Amit Panda', roleIds: [role('ACCOUNTANT')] });
   for (const who of [ops, accounts]) await must(who, 'GET', '/v1/me');
 
   const drivers: DemoResult['drivers'] = [];
@@ -99,7 +121,7 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
 
   // ---------------------------------------------------------------- fleet owner (leased trucks)
   const dash = await must(owner, 'POST', '/v1/fleet-owners', { name: 'Dash Transport', ownerType: 'FIRM', phone: '9437333444', pan: 'AAPFD1234K', address: 'Angul, Odisha' });
-  await must(owner, 'POST', `/v1/fleet-owners/${dash.id}/users`, { email: 'dash@dashtransport.demo', fullName: 'Pradeep Dash' });
+  await must(owner, 'POST', `/v1/fleet-owners/${dash.id}/users`, { email: emails.vendor, fullName: 'Pradeep Dash' });
   await must(vendor, 'GET', '/v1/me');
   const monthStart = istDate(now).slice(0, 8) + '01';
   const leaseFrom = istDate(ago(24 * 40));
@@ -121,7 +143,8 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
   // GPS: two trucks have a tracker, a Tata telematics connection is set up.
   await must(owner, 'POST', `/v1/vehicles/${v1}/devices`, { deviceId: '358899051234567', protocol: 'TRACCAR_FORWARD', label: 'Cab unit' });
   await must(owner, 'POST', `/v1/vehicles/${v2}/devices`, { deviceId: '358899057654321', protocol: 'TRACCAR_FORWARD', label: 'Cab unit' });
-  await must(owner, 'POST', '/v1/integrations', {
+  // Not on the live site: the poller would keep calling a server that does not exist.
+  if (!live) await must(owner, 'POST', '/v1/integrations', {
     name: 'Tata Fleet Edge',
     provider: 'TATA_FLEET_EDGE',
     kind: 'PULL_API',
@@ -133,7 +156,7 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
   // ---------------------------------------------------------------- customers and rates
   const cust = async (name: string, gstin: string, billingAddress: string, extra: Record<string, unknown> = {}) =>
     (await must(owner, 'POST', '/v1/customers', { name, gstin, billingAddress, paymentTermsDays: 30, ...extra })).id as string;
-  const paradipPort = await cust('Paradip Fertilisers Ltd', '21AABCP1234F1Z2', 'Musadia, Paradip, Odisha 754142', { creditLimit: 1500000, email: 'logistics@paradipfert.demo' });
+  const paradipPort = await cust('Paradip Fertilisers Ltd', '21AABCP1234F1Z2', 'Musadia, Paradip, Odisha 754142', { creditLimit: 1500000, ...(live ? {} : { email: 'logistics@paradipfert.demo' }) });
   const vedanta = await cust('Jharsuguda Aluminium Works', '21AACCJ5678A1Z9', 'Bhurkamunda, Jharsuguda, Odisha 768202', { paymentTermsDays: 45 });
   const angulSteel = await cust('Angul Steel & Power', '21AADCA9012S1Z4', 'Banarpal, Angul, Odisha 759128', { paymentTermsDays: 15 });
   const kolkataTraders = await cust('Howrah Cement Traders', '19AAEFH3456C1Z1', 'G.T. Road, Howrah, West Bengal 711101', { creditLimit: 400000 });
@@ -415,7 +438,7 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
   for (const m of moving) {
     for (let t = m.startedAt; t <= now; t += 5 * 60_000) {
       const f = Math.min(1, (t - m.startedAt) / (m.hours * HOUR));
-      writePoint(tenantId, m.vehicleId, m.ownerId, m.ownerId ? 'tata:OD35G4412' : 'phone:demo', m.ownerId ? 'DEVICE' : 'PHONE', {
+      await writePoint(tenantId, m.vehicleId, m.ownerId, m.ownerId ? 'tata:OD35G4412' : 'phone:demo', m.ownerId ? 'DEVICE' : 'PHONE', {
         ts: iso(t),
         lat: m.from[0] + (m.to[0] - m.from[0]) * f + Math.sin(t / 9e5) * 0.01,
         lng: m.from[1] + (m.to[1] - m.from[1]) * f,
@@ -429,8 +452,8 @@ export async function loadDemoData({ call, sql, writePoint }: { call: Call; sql:
     const [lat, lng] = PLACES[place]!;
     const own = vid === l1 ? dash.id : null;
     const old = vid === v3 ? ago(3) : ago(0.1); // one tracker has gone quiet
-    writePoint(tenantId, vid, own, `dev-${vid.slice(0, 6)}`, 'DEVICE', { ts: iso(old - HOUR), lat: lat + 0.004, lng: lng + 0.003, speed: 0, accuracy: 6 });
-    writePoint(tenantId, vid, own, `dev-${vid.slice(0, 6)}`, 'DEVICE', { ts: iso(old), lat: lat + 0.004, lng: lng + 0.003, speed: 0, accuracy: 6 });
+    await writePoint(tenantId, vid, own, `dev-${vid.slice(0, 6)}`, 'DEVICE', { ts: iso(old - HOUR), lat: lat + 0.004, lng: lng + 0.003, speed: 0, accuracy: 6 });
+    await writePoint(tenantId, vid, own, `dev-${vid.slice(0, 6)}`, 'DEVICE', { ts: iso(old), lat: lat + 0.004, lng: lng + 0.003, speed: 0, accuracy: 6 });
   }
 
   return {
@@ -452,7 +475,7 @@ export async function simulateTraffic(demo: DemoResult, { writePoint }: { sql: S
   const now = Date.now();
   for (const m of demo.moving) {
     const f = Math.min(1, (now - m.startedAt) / (m.hours * HOUR));
-    writePoint(demo.tenantId, m.vehicleId, m.ownerId, m.ownerId ? 'tata:OD35G4412' : 'phone:demo', m.ownerId ? 'DEVICE' : 'PHONE', {
+    await writePoint(demo.tenantId, m.vehicleId, m.ownerId, m.ownerId ? 'tata:OD35G4412' : 'phone:demo', m.ownerId ? 'DEVICE' : 'PHONE', {
       ts: iso(now),
       lat: m.from[0] + (m.to[0] - m.from[0]) * f + Math.sin(now / 9e5) * 0.01,
       lng: m.from[1] + (m.to[1] - m.from[1]) * f,
