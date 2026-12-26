@@ -34,6 +34,7 @@ import {
   Inbox as InboxIcon,
   Signpost,
   ChevronDown,
+  LifeBuoy,
   type LucideIcon, Hexagon, Siren } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
@@ -146,6 +147,7 @@ const companyNav: NavGroup[] = [
       { to: '/audit', label: 'Audit trail', icon: ClipboardList, permission: 'audit:read' },
     ],
   },
+  { items: [{ to: '/help', label: 'Help', icon: LifeBuoy }] },
 ];
 
 const platformNav: NavGroup[] = [
@@ -153,12 +155,13 @@ const platformNav: NavGroup[] = [
     items: [
       { to: '/platform', label: 'Companies', icon: ShieldCheck },
       { to: '/platform/usage', label: 'Plans and usage', icon: Gauge },
+      { to: '/help', label: 'Help', icon: LifeBuoy },
     ],
   },
 ];
 
 /** With this few pages a person sees them all at once; headings would only add clicks. */
-const FLAT_MENU_LIMIT = 6;
+const FLAT_MENU_LIMIT = 8;
 const OPEN_GROUPS_KEY = 'viking.menu.open';
 
 const isExact = (to: string) => to === '/' || to === '/platform';
@@ -251,7 +254,7 @@ export function Shell() {
           {groups.map((group, index) => {
             if (!group.label) {
               return (
-                <ul key={`top-${index}`} className="mb-2 flex flex-col gap-0.5">
+                <ul key={`top-${index}`} className={cn('flex flex-col gap-0.5', index === 0 ? 'mb-2' : 'border-t border-white/[0.07] pt-2')}>
                   {group.items.map((item) => sideLink(item, false))}
                 </ul>
               );

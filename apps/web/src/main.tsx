@@ -112,6 +112,8 @@ const companyRouter = createBrowserRouter([
       { path: '/people', element: <People /> },
       { path: '/roles', element: <Roles /> },
       { path: '/audit', element: <Audit /> },
+      // The guide is long; it loads only when someone opens it.
+      { path: '/help', lazy: async () => ({ Component: (await import('./pages/Help')).Help }) },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
@@ -132,6 +134,8 @@ const vendorRouter = createBrowserRouter([
       { path: '/fleet-owners/:id', element: <FleetOwnerDetail /> },
       { path: '/settlements', element: <Settlements /> },
       { path: '/settlements/:id', element: <SettlementDetailPage /> },
+      // The guide is long; it loads only when someone opens it.
+      { path: '/help', lazy: async () => ({ Component: (await import('./pages/Help')).Help }) },
       { path: '*', element: <Navigate to="/vehicles" replace /> },
     ],
   },
@@ -143,6 +147,8 @@ const platformRouter = createBrowserRouter([
     children: [
       { path: '/platform', element: <Platform /> },
       { path: '/platform/usage', element: <PlatformUsage /> },
+      // The guide is long; it loads only when someone opens it.
+      { path: '/help', lazy: async () => ({ Component: (await import('./pages/Help')).Help }) },
       { path: '*', element: <Navigate to="/platform" replace /> },
     ],
   },

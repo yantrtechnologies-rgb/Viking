@@ -1,0 +1,35 @@
+import { fleetSections } from './fleet';
+import { moneySections } from './money';
+import { startSections } from './start';
+import { trackingSections } from './tracking';
+import { tripSections } from './trips';
+import type { GuideSection } from './types';
+
+export type { GuideSection, GuideSetting, GuideTask, GuideTopic } from './types';
+
+const all = [...startSections, ...tripSections, ...trackingSections, ...moneySections, ...fleetSections];
+const byId = new Map(all.map((s) => [s.id, s]));
+
+/** The order follows the side menu, then the driver app, then the platform. */
+const ORDER = ['getting-started', 'trips', 'tracking', 'customers', 'payments', 'vendors', 'fleet', 'reports', 'team', 'driver-app', 'platform'];
+
+export const guide: GuideSection[] = [
+  ...ORDER.map((id) => byId.get(id)).filter((s): s is GuideSection => Boolean(s)),
+  ...all.filter((s) => !ORDER.includes(s.id)),
+];
+
+/** Pages a fleet owner's login can open; the guide shows them these and nothing about the office's own work. */
+const VENDOR_PATHS = new Set(['/map', '/connections', '/trips', '/vehicles', '/costs', '/fleet-owners', '/settlements']);
+const VENDOR_SECTIONS = new Set(['getting-started', 'vendors']);
+
+export function guideFor(reader: 'company' | 'vendor' | 'platform'): GuideSection[] {
+  if (reader === 'platform') return guide;
+  if (reader === 'company') return guide.filter((s) => s.id !== 'platform');
+  return guide
+    .filter((s) => s.id !== 'platform' && s.id !== 'driver-app')
+    .map((s) => ({
+      ...s,
+      topics: s.topics.filter((t) => (t.path ? VENDOR_PATHS.has(t.path) : VENDOR_SECTIONS.has(s.id))),
+    }))
+    .filter((s) => s.topics.length > 0);
+}
