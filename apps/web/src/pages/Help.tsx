@@ -133,7 +133,15 @@ export function Help() {
     <div>
       <PageHeader
         title="Help"
-        description="What each part of Viking is for, how to set it up, and how to do the everyday work in it."
+        description={
+          <>
+            What each part of Viking is for, how to set it up, and how to do the everyday work in it. How your information is handled is in the{' '}
+            <a href="/privacy" target="_blank" rel="noreferrer" className="text-route underline">
+              privacy policy
+            </a>
+            .
+          </>
+        }
         actions={
           <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
             <Printer size={16} aria-hidden /> Print or save as PDF

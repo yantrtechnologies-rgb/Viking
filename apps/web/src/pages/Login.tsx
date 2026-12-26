@@ -120,6 +120,11 @@ export function Login() {
                 </a>{' '}
                 and sign in with your Employee ID and PIN.
               </p>
+              <p className="text-[14px] text-muted">
+                <a href="/privacy" className="underline">
+                  Privacy policy
+                </a>
+              </p>
             </form>
           )}
 

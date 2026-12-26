@@ -165,6 +165,9 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <a href="/" className="text-[14px] text-muted underline">
         Office staff sign in here
       </a>
+      <a href="/privacy" className="text-[14px] text-muted underline">
+        Privacy policy
+      </a>
     </main>
   );
 }

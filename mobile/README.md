@@ -46,8 +46,8 @@ Without those two files the project still builds test versions (`npm run android
 2. Create an app named "Viking Driver", category Business, free.
 3. Upload `app-release.aab` to an internal testing track first, then promote it to production.
 4. The listing needs: the 512 px icon (`../apps/web/public/icons/viking-512.png`), a 1024 x 500
-   feature graphic, at least two phone screenshots, a short and a full description, and a
-   privacy policy web address.
+   feature graphic, at least two phone screenshots, a short and a full description, and the
+   privacy policy address, https://viking.xolnet.in/privacy.
 5. Data safety form: the app collects precise location and photos, tied to the driver's
    account, for the transport company's own operations; data is encrypted in transit.
 6. A new personal developer account must run a closed test with at least 12 testers for 14 days
@@ -75,7 +75,7 @@ step Windows does not allow.
 1. Enrol in the Apple Developer Program (yearly fee).
 2. In App Store Connect, create an app with bundle ID `in.xolnet.viking.driver`.
 3. Upload the archive from Xcode, add screenshots (6.7 inch and 6.5 inch iPhone), a description
-   and a privacy policy web address, and fill in App Privacy (location and photos, linked to
+   and the privacy policy address (https://viking.xolnet.in/privacy), and fill in App Privacy (location and photos, linked to
    the user, used for app functionality).
 4. App Review needs a working sign-in: give them the company code, Employee ID and PIN of a
    demo driver in the review notes.

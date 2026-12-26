@@ -185,9 +185,20 @@ function Root() {
 const root = createRoot(document.getElementById('root')!);
 const driverApp = location.pathname === '/driver' || location.pathname.startsWith('/driver/');
 const trackToken = /^\/track\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
+const privacyPage = /^\/privacy\/?$/.test(location.pathname);
 const portalToken = /^\/portal\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
 loadConfig()
   .then(async (cfg) => {
+    if (privacyPage) {
+      // The privacy policy: public, and what the app stores link to.
+      const { PrivacyPage } = await import('./pages/Privacy');
+      root.render(
+        <StrictMode>
+          <PrivacyPage />
+        </StrictMode>,
+      );
+      return;
+    }
     if (trackToken) {
       // A customer's tracking page: no account and no sign-in code at all.
       const { TrackPage } = await import('./pages/Track');

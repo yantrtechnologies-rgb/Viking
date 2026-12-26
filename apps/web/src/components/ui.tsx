@@ -170,7 +170,7 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
 }
 
 // ------------------------------------------------------------------ layout pieces
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
       <div className="max-w-[62ch]">
