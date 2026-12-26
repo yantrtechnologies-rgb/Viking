@@ -225,6 +225,7 @@ export const tripSections: GuideSection[] = [
               meaning:
                 'On "Add goods". The stop where this item is delivered. Leave as "Any drop" if it is split across drops. Choosing a stop matters: a shortage on that item is then raised as soon as its own delivery is recorded, instead of at the end of the trip.',
             },
+            { name: 'Total weight (tonnes)', meaning: 'On "Add goods". The weight of the whole quantity, in tonnes, for example 22.5. Optional, but needed when the customer\'s rate is per tonne: the trip is priced on the total weight of all its goods.' },
             { name: 'Declared value (₹)', meaning: 'On "Add goods". The value of the whole quantity. Optional. It is used to estimate the value of any shortage or damage.' },
             { name: 'Fragile', meaning: 'On "Add goods". Tick it to mark the item as fragile in the goods list.' },
             {
@@ -246,7 +247,7 @@ export const tripSections: GuideSection[] = [
               'In "Goods and delivery", click "Add goods".',
               'Enter the "Description", "Quantity" and "Unit".',
               'Choose "Picked up at" and "Delivered at" if the trip has more than one pickup or delivery.',
-              'Enter the "Declared value (₹)" and tick "Fragile" if it applies.',
+              'Enter the "Total weight (tonnes)" if the rate is per tonne, and the "Declared value (₹)". Tick "Fragile" if it applies.',
               'Click "Add another line" for each further item.',
               'Click "Save goods".',
             ],
@@ -370,7 +371,7 @@ export const tripSections: GuideSection[] = [
           'A customer\'s own rate card is used before the standard card, and a lane for the trip\'s truck type is used before a lane for any truck. Between cards of the same kind, the one that came into force most recently is used.',
           'The trip is priced on the rates in force on its planned start date, or the date it was booked if it has no planned start.',
           'A trip can be priced from a rate card at any stage up to Pod verified. It cannot be re-priced once it is invoiced, or while it sits on a draft invoice: remove it from the invoice first.',
-          'A lane charged per tonne needs the weight of the goods, and a lane set for a particular truck type needs a truck to be assigned.',
+          'A lane charged per tonne needs the weight of the goods, which you enter as "Total weight (tonnes)" on "Add goods". A lane set for a particular truck type needs a truck to be assigned.',
           'Removing or changing a lane does not change trips already priced. They keep their freight until you price them again.',
           'Waiting at loading is counted from Truck arrived to Loaded, and waiting at unloading from Arrived to Unloaded. The free hours apply separately at each place.',
           'Beyond the free hours, each day or part of a day is charged at the full daily rate.',

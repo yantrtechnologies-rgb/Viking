@@ -24,6 +24,7 @@ interface Item {
   hsnCode: string | null;
   uom: string;
   quantity: number;
+  weightKg?: number | string | null;
   declaredValue: number | null;
   fragile: boolean;
   hazardous: boolean;
@@ -180,6 +181,7 @@ export function TripCargo({ tripId, status, stops }: { tripId: string; status: s
               <Td className="text-[14px]">{stops.find((s) => s.id === i.stopId)?.name ?? <span className="text-muted">Any drop</span>}</Td>
               <Td className="tabular-nums">
                 {formatNumber(i.quantity)} {i.uom.toLowerCase()}
+                {i.weightKg != null && Number(i.weightKg) > 0 ? <span className="block text-[13px] text-muted">{formatNumber(Number(i.weightKg) / 1000)} t</span> : null}
               </Td>
               <Td className="tabular-nums">{c.events.some((e) => e.kind === 'LOADING') ? `${formatNumber(loadedQty(i.id))} ${i.uom.toLowerCase()}` : 'Not yet'}</Td>
               <Td className="tabular-nums">{formatRupees(i.declaredValue)}</Td>
@@ -270,6 +272,7 @@ function AddGoods({ tripId, stops, onClose }: { tripId: string; stops: Stop[]; o
     hsnCode: '',
     uom: 'NOS',
     quantity: '',
+    weightTonnes: '',
     declaredValue: '',
     fragile: false,
     pickupStopId: pickups.length === 1 ? pickups[0]!.id : '',
@@ -286,6 +289,7 @@ function AddGoods({ tripId, stops, onClose }: { tripId: string; stops: Stop[]; o
         quantity: Number(r.quantity),
         fragile: r.fragile,
         ...(r.hsnCode ? { hsnCode: r.hsnCode } : {}),
+        ...(r.weightTonnes ? { weightKg: Math.round(Number(r.weightTonnes) * 1000) } : {}),
         ...(r.declaredValue ? { declaredValue: Number(r.declaredValue) } : {}),
         ...(r.pickupStopId ? { pickupStopId: r.pickupStopId } : {}),
         ...(r.stopId ? { stopId: r.stopId } : {}),
@@ -320,7 +324,12 @@ function AddGoods({ tripId, stops, onClose }: { tripId: string; stops: Stop[]; o
                 )}
               </Field>
             </div>
-            <Field label="Declared value (₹)">{(id) => <Input id={id} type="number" min={0} value={r.declaredValue} onChange={(e) => set(i, { declaredValue: e.target.value })} />}</Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Total weight (tonnes)" hint="Needed when the rate is per tonne." error={save.errors[`items.${i}.weightKg`]}>
+                {(id, d) => <Input id={id} aria-describedby={d} type="number" min={0} step="any" value={r.weightTonnes} onChange={(e) => set(i, { weightTonnes: e.target.value })} />}
+              </Field>
+              <Field label="Declared value (₹)">{(id) => <Input id={id} type="number" min={0} value={r.declaredValue} onChange={(e) => set(i, { declaredValue: e.target.value })} />}</Field>
+            </div>
             <label className="flex items-center gap-2 text-[15px]">
               <input type="checkbox" className="accent-[#1e5b3f]" checked={r.fragile} onChange={(e) => set(i, { fragile: e.target.checked })} /> Fragile
             </label>
