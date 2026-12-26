@@ -1,0 +1,18 @@
+{
+  "appId": "in.xolnet.viking.driver",
+  "appName": "Viking Driver",
+  "webDir": "www",
+  "backgroundColor": "#F5F6F4",
+  "appendUserAgent": "VikingDriverApp/1.0",
+  "server": {
+    "url": "https://viking.xolnet.in/driver",
+    "errorPath": "offline.html",
+    "allowNavigation": ["viking.xolnet.in"]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "always"
+  }
+}

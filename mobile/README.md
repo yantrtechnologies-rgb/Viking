@@ -1,0 +1,88 @@
+# Viking Driver: Android and iOS apps
+
+A thin app around the driver web app. It opens `https://viking.xolnet.in/driver`, so every
+change deployed to the site reaches the phones without a new store release. A new release is
+only needed when something in this folder changes: the icon, the name, a permission.
+
+| | |
+|---|---|
+| App name | Viking Driver |
+| App ID (Android package, iOS bundle) | `in.xolnet.viking.driver` |
+| Permissions | Location (while the app is in use), camera |
+| Settings | `capacitor.config.json` |
+
+## Android
+
+Needs Android Studio (its Java and the Android SDK are used). From `mobile/`:
+
+```
+npm install
+set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr
+set ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk
+npm run android:release
+```
+
+This writes two files under `android/app/build/outputs/`:
+
+- `bundle/release/app-release.aab`: the file Google Play asks for.
+- `apk/release/app-release.apk`: installs straight onto a phone, for testing or for handing to
+  a driver before the app is on Play.
+
+Before each new upload to Play, raise `versionCode` by one (and `versionName` as you like) in
+`android/app/build.gradle`. Play refuses a version code it has seen before.
+
+### The signing key
+
+`keys/viking-driver-upload.jks` and `android/keystore.properties` sign the release. They are
+not in the repository and must never be. **Keep a copy of both somewhere safe**: Play only
+accepts updates signed with the same upload key. If the key is lost, Google can reset it for an
+app that uses Play App Signing (the default), but that takes a support request.
+
+Without those two files the project still builds test versions (`npm run android:debug`).
+
+### Publishing on Google Play
+
+1. Create a Google Play Console developer account (one-time fee, identity check).
+2. Create an app named "Viking Driver", category Business, free.
+3. Upload `app-release.aab` to an internal testing track first, then promote it to production.
+4. The listing needs: the 512 px icon (`../apps/web/public/icons/viking-512.png`), a 1024 x 500
+   feature graphic, at least two phone screenshots, a short and a full description, and a
+   privacy policy web address.
+5. Data safety form: the app collects precise location and photos, tied to the driver's
+   account, for the transport company's own operations; data is encrypted in transit.
+6. A new personal developer account must run a closed test with at least 12 testers for 14 days
+   before production. An organisation account does not have that rule.
+
+## iOS
+
+The project is in `ios/`. It can only be built on a Mac with Xcode, or on a cloud Mac build
+service. On the Mac, from `mobile/`:
+
+```
+npm install
+npx cap sync ios
+npx cap open ios
+```
+
+In Xcode: choose the Apple developer team under Signing & Capabilities, then Product > Archive,
+then Distribute App to App Store Connect.
+
+`npx cap sync ios` must be run once on the Mac: it links the app library into the project, a
+step Windows does not allow.
+
+### Publishing on the App Store
+
+1. Enrol in the Apple Developer Program (yearly fee).
+2. In App Store Connect, create an app with bundle ID `in.xolnet.viking.driver`.
+3. Upload the archive from Xcode, add screenshots (6.7 inch and 6.5 inch iPhone), a description
+   and a privacy policy web address, and fill in App Privacy (location and photos, linked to
+   the user, used for app functionality).
+4. App Review needs a working sign-in: give them the company code, Employee ID and PIN of a
+   demo driver in the review notes.
+5. Apple sometimes rejects apps that only show a website (guideline 4.2). The camera, location
+   and offline use count in this app's favour; say so in the review notes.
+
+## Icons and launch screens
+
+Drawn by `../scripts/make-app-icons.py` (run with `python`), which also writes
+`store/icon-1024.png` for the store listings.

@@ -1,0 +1,17 @@
+node_modules/
+# Build output
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+ios/App/build/
+ios/App/Pods/
+ios/DerivedData/
+# The app's signing key and its passwords never go in the repository
+keys/
+android/keystore.properties
+*.jks
+*.keystore
+# Built apps
+dist/
