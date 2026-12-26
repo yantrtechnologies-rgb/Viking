@@ -31,6 +31,7 @@ import {
   ClientAttributes,
   Mfa,
   UserPoolOperation,
+  UserPoolEmail,
   StringAttribute,
   UserPool,
   UserPoolClient,
@@ -168,6 +169,15 @@ export class PlatformStack extends Stack {
       mfaSecondFactor: { otp: true, sms: false },
       passwordPolicy: { minLength: 10, requireDigits: true, requireLowercase: true, requireUppercase: true },
       accountRecovery: AccountRecovery.EMAIL_ONLY,
+      // Invitations, password resets and codes come from the company's own address, sent through
+      // SES (xolnet.in is verified there with DKIM). Replies go to the same mailbox.
+      email: UserPoolEmail.withSES({
+        fromEmail: 'viking@xolnet.in',
+        fromName: 'Viking',
+        replyTo: 'viking@xolnet.in',
+        sesRegion: 'ap-south-1',
+        sesVerifiedDomain: 'xolnet.in',
+      }),
       // The invitation names the site: Cognito's default text has no link.
       userInvitation: {
         emailSubject: 'Your Viking account is ready',
