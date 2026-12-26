@@ -3,7 +3,7 @@
   "requireApproval": "broadening",
   "context": {
     "whatsappSender": "+91 98611 83558",
-    "whatsappPhoneNumberId": "",
+    "whatsappPhoneNumberId": "phone-number-id-4c24370d693f41e181319ac39ef91210",
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
     "@aws-cdk/core:checkSecretUsage": true,
     "@aws-cdk/core:target-partitions": [
