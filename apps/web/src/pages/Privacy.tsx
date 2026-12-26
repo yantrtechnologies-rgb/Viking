@@ -207,7 +207,7 @@ export function PrivacyPage() {
             <br />
             Pragati Vihar, Ainthapali
             <br />
-            Sambalpur, Odisha, India
+            Sambalpur, Odisha 768004, India
           </address>
           <p className="mt-3 text-[16px]">
             Email:{' '}
