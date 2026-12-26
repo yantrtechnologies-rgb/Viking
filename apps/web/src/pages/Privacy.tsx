@@ -19,7 +19,7 @@ const PARTS: Part[] = [
     id: 'who',
     title: 'Who this policy is from',
     paragraphs: [
-      'Viking is a transport management service made and run by Xolnet Technologies, India. It is used by transport companies to run their trucks, trips, billing and staff. This policy covers the Viking website at viking.xolnet.in, the Viking Driver app for Android and iPhone, and the pages Viking shows to a transport company’s customers.',
+      'Viking is a transport management service made and run by Xolnet Technologies Private Limited (“Xolnet Technologies”), a company in Sambalpur, Odisha, India. It is used by transport companies to run their trucks, trips, billing and staff. This policy covers the Viking website at viking.xolnet.in, the Viking Driver app for Android and iPhone, and the pages Viking shows to a transport company’s customers.',
       'Most of the information in Viking belongs to the transport company that uses it. That company decides who is added, what is recorded and how long it is needed; Xolnet Technologies stores and processes it for them. If you are a driver, helper, office user or fleet owner, your transport company is the first place to ask about your information. For the account details Xolnet Technologies itself needs to provide the service, Xolnet Technologies is responsible.',
     ],
   },
@@ -198,8 +198,17 @@ export function PrivacyPage() {
         <section id="contact" className="mt-10 scroll-mt-6">
           <h2 className="text-[22px] font-semibold">How to contact us</h2>
           <p className="mt-3 max-w-[68ch] text-[16px] leading-[1.65] text-ink-soft">
-            Questions, requests and complaints about privacy go to the grievance officer at Xolnet Technologies, Sambalpur, Odisha, India.
+            Questions, requests and complaints about privacy go to our grievance officer.
           </p>
+          <address className="mt-3 text-[16px] not-italic leading-[1.65] text-ink-soft">
+            Amit Patel, Grievance Officer
+            <br />
+            Xolnet Technologies Private Limited
+            <br />
+            Pragati Vihar, Ainthapali
+            <br />
+            Sambalpur, Odisha, India
+          </address>
           <p className="mt-3 text-[16px]">
             Email:{' '}
             <a href={`mailto:${CONTACT}`} className="font-medium text-route underline">
