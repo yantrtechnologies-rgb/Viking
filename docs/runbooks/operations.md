@@ -59,5 +59,26 @@ See `restore-drill.md`. The drill was run in December 2026.
 
 ## Load tests
 
-Not run against the live system. They need the owner's explicit go-ahead each time, because
-they cost money and can slow real users. Run them against a separate stack if one is created.
+They need the owner's explicit go-ahead each time, because they load the live system.
+
+**Know this first:** the account allows only 10 Lambda functions to run at once (27 December
+2026), shared by the whole app. About 100 tracker positions a second would use all of it and
+real users would get errors. Ask AWS to raise "Concurrent executions" for Lambda in Mumbai
+(Service Quotas) before testing above about 500 trucks, and before signing a large fleet.
+
+How a test is run:
+
+1. Deploy with the setup function: from `infra/`,
+   `npx cdk deploy VikingPlatform --profile viking-cdk --require-approval never -c loadTest=true`
+2. Make a throwaway company with trackers (its number plates start ZZ99LT, which no state uses):
+   invoke the LoadTestSetup function with
+   `{ "action": "setup", "trucks": 500, "adminEmail": "<an inbox you own>" }` and save the answer
+   to a file. One invitation email goes to that inbox. The answer holds the trackers' tokens;
+   keep the file out of the repository.
+3. Run `node scripts/load-test.mjs --base https://api.viking.xolnet.in --devices <file> --trucks 50 --seconds 180`,
+   then 200, then 500. It stops by itself if more than 5% of requests fail.
+4. After each step check Lambda "Throttles" in CloudWatch and Platform health. Stop at the
+   first throttle.
+5. Close the company: invoke the function with `{ "action": "close", "tenantId": "..." }`.
+   The company stays in the list as suspended; its positions delete themselves after 90 days.
+6. Deploy again without `-c loadTest=true` to remove the setup function.
