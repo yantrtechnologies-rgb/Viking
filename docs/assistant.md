@@ -1,6 +1,6 @@
 # Ask Viking: the in-app assistant
 
-Built 27 December 2026. Off until a model is chosen (see "Switching it on").
+Built 27 December 2026. Off until AWS grants access to the model (see "Switching it on").
 
 ## What it does
 
@@ -58,11 +58,20 @@ The function, the route and the alarm add well under ₹10 a month.
 
 ## Switching it on
 
-1. AWS must finish verifying the account for AI models. On 27 December 2026 Bedrock answered
-   "Your account is currently being verified".
-2. Put the model in `infra/cdk.json` as `assistantModel`, for example
-   `"in.anthropic.claude-haiku-5-5"`, and deploy.
-3. Ask a few real questions and read the AssistantFunction log for the token counts.
+**Chosen model (27 December 2026): Claude Haiku 5.5 with India-only routing**,
+`in.anthropic.claude-haiku-5-5`.
+
+1. **Submit Anthropic's use case details for the account.** AWS asks for this once before any
+   Claude model can be used. On 27 December 2026 it had not been submitted: Bedrock answered
+   "Model use case details have not been submitted for this account" and "not available for
+   this account" for every Claude model. In the AWS console, in Mumbai: Amazon Bedrock → Model
+   catalog → any Claude model → submit use case details. It asks for the company's name and
+   website, the industry, who will use it and what for. AWS says to allow 15 minutes afterwards.
+2. Put the model in `infra/cdk.json` as `"assistantModel": "in.anthropic.claude-haiku-5-5"`
+   and deploy. Do not set it before step 1 is done: with a model set and no access, the button
+   shows and every question fails.
+3. Ask a few real questions (on topic, off topic, an attempt to redirect it, one in Hindi) and
+   read the AssistantFunction log for the token counts and timings.
 
 To switch it off, empty `assistantModel` and deploy. To leave it out for some companies,
 untick "The assistant" on their plan.
