@@ -61,16 +61,24 @@ The function, the route and the alarm add well under ₹10 a month.
 **Chosen model (27 December 2026): Claude Haiku 5.5 with India-only routing**,
 `in.anthropic.claude-haiku-5-5`.
 
-1. **Submit Anthropic's use case details for the account.** AWS asks for this once before any
+1. **Submit Anthropic's use case details for the account.** Done on 27 December 2026 (Software as a
+   Service, external users). What follows is how it was found to be missing.
+    AWS asks for this once before any
    Claude model can be used. On 27 December 2026 it had not been submitted: Bedrock answered
    "Model use case details have not been submitted for this account" and "not available for
    this account" for every Claude model. In the AWS console, in Mumbai: Amazon Bedrock → Model
    catalog → any Claude model → submit use case details. It asks for the company's name and
    website, the industry, who will use it and what for. AWS says to allow 15 minutes afterwards.
-2. Put the model in `infra/cdk.json` as `"assistantModel": "in.anthropic.claude-haiku-5-5"`
-   and deploy. Do not set it before step 1 is done: with a model set and no access, the button
+2. **Get a token quota for the model.** This account's Bedrock quotas for Claude are zero
+   (27 December 2026), which is why Bedrock answers "not available for this account" for the
+   current models and "Too many tokens per day" for Haiku 4.5. In Service Quotas → Amazon
+   Bedrock, in Mumbai, ask to raise "Cross-region model inference tokens per minute for
+   Anthropic Claude Haiku 5.5" (code L-47520EB7). 200,000 a minute covers about 30 questions a
+   minute.
+3. Put the model in `infra/cdk.json` as `"assistantModel": "in.anthropic.claude-haiku-5-5"`
+   and deploy. Do not set it before steps 1 and 2 are done: with a model set and no access, the button
    shows and every question fails.
-3. Ask a few real questions (on topic, off topic, an attempt to redirect it, one in Hindi) and
+4. Ask a few real questions (on topic, off topic, an attempt to redirect it, one in Hindi) and
    read the AssistantFunction log for the token counts and timings.
 
 To switch it off, empty `assistantModel` and deploy. To leave it out for some companies,
