@@ -1,13 +1,16 @@
 import { fleetSections } from './fleet';
 import { moneySections } from './money';
 import { startSections } from './start';
+import { telematicsTopics } from './telematics';
 import { trackingSections } from './tracking';
 import { tripSections } from './trips';
 import type { GuideSection } from './types';
 
 export type { GuideSection, GuideSetting, GuideTask, GuideTopic } from './types';
 
-const all = [...startSections, ...tripSections, ...trackingSections, ...moneySections, ...fleetSections];
+const all = [...startSections, ...tripSections, ...trackingSections, ...moneySections, ...fleetSections].map((s) =>
+  s.id === 'tracking' ? { ...s, topics: [...s.topics, ...telematicsTopics] } : s,
+);
 const byId = new Map(all.map((s) => [s.id, s]));
 
 /** The order follows the side menu, then the driver app, then the platform. */

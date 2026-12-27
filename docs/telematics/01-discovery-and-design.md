@@ -263,3 +263,24 @@ Still open:
   photos and confirmations Viking already records.
 - **Hardware compatibility** is confirmed model by model, on a real device, before it goes in
   the compatibility list.
+
+## 9. Progress
+
+| Phase | State |
+|---|---|
+| 2a. Framework | Built and live (27 December 2026): adapters, provider catalogue with capabilities, simulated provider, retry and backoff, rate limits, fetch interval, Test now, 14-day sync log, edit, key replacement, disconnect. |
+| 2b. Registration | Built, not yet deployed: chassis number, engine number and year of manufacture on the truck forms; Edit details; tracker inventory with lifecycle statuses and configurable quiet and offline times; tracker details (maker, model, SIM, firmware, fitting date); consent record for fleet owners' trucks, enforced at ingest. |
+| 2c onwards | Not started. |
+
+Differences from the design above, decided while building:
+
+- **The sync log is kept in DynamoDB, not PostgreSQL.** The fetcher runs outside the private network and cannot reach the database; the log deletes itself after 14 days.
+- **A tracker still cannot exist without a truck.** Unassigned stock is not tracked; a tracker is registered on a truck and retired from it.
+- **Provider IDs per truck (customer ID, fleet ID, external vehicle ID) are not stored yet.** They belong with the real Tata adapter, whose documents will say which are needed.
+- **Consent applies from now on.** Trucks indexed before this change keep being fed until their record is next saved.
+
+Existing faults found and fixed along the way:
+
+- Any change to a truck reset its odometer to 0 and tried to mark it company-owned, so changing a leased truck failed. The same fault reset a fleet owner's type to "individual" and a customer's payment terms to 30 days on any edit.
+- Location history was readable by drivers and helpers.
+- The truck limit could be bypassed by reactivating an inactive truck.

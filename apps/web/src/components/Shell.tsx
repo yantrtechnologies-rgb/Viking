@@ -34,6 +34,7 @@ import {
   Inbox as InboxIcon,
   Signpost,
   ChevronDown,
+  Radio,
   LifeBuoy,
   type LucideIcon, Hexagon, Siren } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -86,6 +87,7 @@ const companyNav: NavGroup[] = [
       { to: '/routes', label: 'Routes', icon: Signpost, permission: 'vehicle:read', operatorOnly: true },
       { to: '/geofences', label: 'Geofences', icon: Hexagon, permission: 'vehicle:read', operatorOnly: true },
       { to: '/connections', label: 'GPS connections', icon: Satellite, permission: 'integration:write' },
+      { to: '/trackers', label: 'Trackers', icon: Radio, permission: 'device:write', operatorOnly: true },
     ],
   },
   {

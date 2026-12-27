@@ -40,7 +40,8 @@ export async function handler(event: DynamoDBStreamEvent): Promise<DynamoDBBatch
         continue;
       }
       if (type === 'vehicle.indexed') {
-        const ref = { kind: 'VEHICLE_INDEX', vehicleId: p.vehicleId, ownerId: p.ownerId ?? null };
+        // consent: false means a fleet owner's truck whose owner has not agreed to share its position.
+        const ref = { kind: 'VEHICLE_INDEX', vehicleId: p.vehicleId, ownerId: p.ownerId ?? null, ...(typeof p.consent === 'boolean' ? { consent: p.consent } : {}) };
         await ddb.send(new PutCommand({ TableName: TABLE, Item: { ...integrationKeys.vehicleIndex(p.tenantId, 'REGISTRATION', String(p.registrationNo)), ...ref } }));
         if (p.chassisNo) await ddb.send(new PutCommand({ TableName: TABLE, Item: { ...integrationKeys.vehicleIndex(p.tenantId, 'CHASSIS', p.chassisNo), ...ref } }));
         if (p.previousChassisNo && p.previousChassisNo !== p.chassisNo) {

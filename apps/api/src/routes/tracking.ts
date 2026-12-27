@@ -55,7 +55,7 @@ trackingRoutes.post('/vehicles/:id/devices', requirePermission('device:write'), 
     const vehicle = assertFound(v, 'Vehicle');
     const [d] = await tx
       .insert(schema.gpsDevice)
-      .values({ tenantId, vehicleId, deviceId: input.deviceId, protocol: input.protocol, label: input.label, tokenHash: hashDeviceToken(token), createdBy: p.userId })
+      .values({ ...input, tenantId, vehicleId, tokenHash: hashDeviceToken(token), createdBy: p.userId })
       .returning();
     const created = assertFound(d, 'Device');
     await enqueueEvent(tx, tenantId, 'device.registered', {

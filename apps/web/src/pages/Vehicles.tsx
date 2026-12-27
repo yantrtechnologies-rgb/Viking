@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { VEHICLE_DOCUMENT_TYPES, VEHICLE_STATUSES } from '@viking/domain';
 import { api } from '../lib/api';
 import { VehicleDevices } from './Devices';
+import { VehicleDataConsent } from './DataConsent';
 import { daysUntil, formatDate, formatNumber, humanize } from '../lib/format';
 import { clean, useFormState, useSave } from '../lib/form';
 import { useSession } from '../lib/session';
@@ -122,6 +123,9 @@ function AddVehicle({ owners, onClose }: { owners: FleetOwner[]; onClose: () => 
     fuelTankLitres: '',
     expectedKmpl: '',
     odometerKm: '',
+    chassisNo: '',
+    engineNo: '',
+    yearOfManufacture: '',
   });
   const save = useSave<object, Vehicle>('POST', '/v1/vehicles', [['vehicles'], ['fleet-owners']], (v) => {
     onClose();
@@ -140,6 +144,7 @@ function AddVehicle({ owners, onClose }: { owners: FleetOwner[]; onClose: () => 
         fuelTankLitres: num(f.values.fuelTankLitres),
         expectedKmpl: num(f.values.expectedKmpl),
         odometerKm: num(f.values.odometerKm),
+        yearOfManufacture: num(f.values.yearOfManufacture),
       }),
     );
 
@@ -225,6 +230,17 @@ function AddVehicle({ owners, onClose }: { owners: FleetOwner[]; onClose: () => 
             {(id) => <Input id={id} type="number" min={0} {...f.bind('odometerKm')} />}
           </Field>
         </div>
+        <Field label="Chassis number (VIN)" hint="On the registration certificate. Truck makers\u2019 telematics usually identify a truck by this." error={save.errors['chassisNo']}>
+          {(id, d) => <Input id={id} aria-describedby={d} {...f.bind('chassisNo')} className="uppercase" />}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Engine number" error={save.errors['engineNo']}>
+            {(id) => <Input id={id} {...f.bind('engineNo')} className="uppercase" />}
+          </Field>
+          <Field label="Year of manufacture" error={save.errors['yearOfManufacture']}>
+            {(id) => <Input id={id} type="number" min={1980} max={2100} {...f.bind('yearOfManufacture')} />}
+          </Field>
+        </div>
         <ErrorNote error={save.error} />
       </form>
     </Sheet>
@@ -239,6 +255,7 @@ export function VehicleDetail() {
     queryFn: () => api<Vehicle & { documents: VehicleDocument[] }>(`/v1/vehicles/${id}`),
   });
   const [addingDoc, setAddingDoc] = useState(false);
+  const [editing, setEditing] = useState(false);
   const statusSave = useSave<{ status: string; version: number }>('PATCH', `/v1/vehicles/${id}`, [['vehicle', id], ['vehicles']]);
   const editable = can('vehicle:write') && !me.fleetOwnerId;
 
@@ -291,12 +308,22 @@ export function VehicleDetail() {
           ['Fuel tank', v.fuelTankLitres ? `${formatNumber(v.fuelTankLitres)} litres` : 'Not recorded'],
           ['Expected mileage', v.expectedKmpl ? `${v.expectedKmpl} km/l` : 'Not recorded'],
           ['Odometer', `${formatNumber(v.odometerKm)} km`],
+          ['Chassis number (VIN)', v.chassisNo ?? 'Not recorded'],
+          ['Engine number', v.engineNo ?? 'Not recorded'],
+          ['Year of manufacture', v.yearOfManufacture ? String(v.yearOfManufacture) : 'Not recorded'],
         ].map(([k, val]) => (
           <div key={k}>
             <dt className="text-[13px] text-muted">{k}</dt>
-            <dd className="text-[17px] font-medium tabular-nums">{val}</dd>
+            <dd className="break-all text-[17px] font-medium tabular-nums">{val}</dd>
           </div>
         ))}
+        {editable ? (
+          <div className="flex items-end">
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Edit details
+            </Button>
+          </div>
+        ) : null}
       </dl>
 
       <section className="flex flex-col gap-4">
@@ -338,8 +365,96 @@ export function VehicleDetail() {
       {!me.fleetOwnerId ? <VehicleMaintenance vehicleId={id} registrationNo={v.registrationNo} editable={can('maintenance:write')} /> : null}
       {!me.fleetOwnerId ? <VehicleTyres vehicleId={id} editable={can('maintenance:write')} /> : null}
       <VehicleDevices vehicleId={id} />
+      {can('integration:write') ? <VehicleDataConsent vehicleId={id} /> : null}
+      {editing ? <EditVehicle vehicle={v} onClose={() => setEditing(false)} /> : null}
       {addingDoc ? <AddDocument vehicleId={id} onClose={() => setAddingDoc(false)} /> : null}
     </div>
+  );
+}
+
+/** Corrects what is recorded about a truck. The registration number, owner and branch are not changed here. */
+function EditVehicle({ vehicle, onClose }: { vehicle: Vehicle; onClose: () => void }) {
+  const text = (v: string | number | null) => (v === null || v === undefined ? '' : String(v));
+  const f = useFormState({
+    vehicleType: vehicle.vehicleType,
+    make: text(vehicle.make),
+    model: text(vehicle.model),
+    capacityKg: text(vehicle.capacityKg),
+    fuelTankLitres: text(vehicle.fuelTankLitres),
+    expectedKmpl: text(vehicle.expectedKmpl),
+    odometerKm: text(vehicle.odometerKm),
+    chassisNo: text(vehicle.chassisNo),
+    engineNo: text(vehicle.engineNo),
+    yearOfManufacture: text(vehicle.yearOfManufacture),
+  });
+  const save = useSave<object>('PATCH', `/v1/vehicles/${vehicle.id}`, [['vehicle', vehicle.id], ['vehicles']], onClose);
+  const num = (s: string) => (s === '' ? undefined : Number(s));
+  const submit = () =>
+    save.mutate({
+      ...clean({
+        vehicleType: f.values.vehicleType,
+        make: f.values.make,
+        model: f.values.model,
+        capacityKg: num(f.values.capacityKg),
+        fuelTankLitres: num(f.values.fuelTankLitres),
+        expectedKmpl: num(f.values.expectedKmpl),
+        odometerKm: num(f.values.odometerKm),
+        chassisNo: f.values.chassisNo.trim().toUpperCase(),
+        engineNo: f.values.engineNo.trim().toUpperCase(),
+        yearOfManufacture: num(f.values.yearOfManufacture),
+      }),
+      version: vehicle.version,
+    });
+  return (
+    <Sheet
+      open
+      title={`Edit ${vehicle.registrationNo}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button busy={save.isPending} onClick={submit}>
+            Save changes
+          </Button>
+        </>
+      }
+    >
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <Field label="Vehicle type" error={save.errors['vehicleType']}>
+          {(id) => <Input id={id} {...f.bind('vehicleType')} required />}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Make">{(id) => <Input id={id} {...f.bind('make')} />}</Field>
+          <Field label="Model">{(id) => <Input id={id} {...f.bind('model')} />}</Field>
+          <Field label="Capacity (kg)" error={save.errors['capacityKg']}>
+            {(id) => <Input id={id} type="number" min={0} {...f.bind('capacityKg')} />}
+          </Field>
+          <Field label="Fuel tank (litres)" error={save.errors['fuelTankLitres']}>
+            {(id) => <Input id={id} type="number" min={0} {...f.bind('fuelTankLitres')} />}
+          </Field>
+          <Field label="Expected mileage (km/l)" error={save.errors['expectedKmpl']}>
+            {(id) => <Input id={id} type="number" min={0} step="0.1" {...f.bind('expectedKmpl')} />}
+          </Field>
+          <Field label="Odometer (km)" error={save.errors['odometerKm']}>
+            {(id) => <Input id={id} type="number" min={0} {...f.bind('odometerKm')} />}
+          </Field>
+        </div>
+        <Field label="Chassis number (VIN)" hint="Used to match this truck in a truck maker\u2019s telematics." error={save.errors['chassisNo']}>
+          {(id, d) => <Input id={id} aria-describedby={d} {...f.bind('chassisNo')} className="uppercase" />}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Engine number" error={save.errors['engineNo']}>
+            {(id) => <Input id={id} {...f.bind('engineNo')} className="uppercase" />}
+          </Field>
+          <Field label="Year of manufacture" error={save.errors['yearOfManufacture']}>
+            {(id) => <Input id={id} type="number" min={1980} max={2100} {...f.bind('yearOfManufacture')} />}
+          </Field>
+        </div>
+        <ErrorNote error={save.error} />
+      </form>
+    </Sheet>
   );
 }
 

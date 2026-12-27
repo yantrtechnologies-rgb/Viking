@@ -68,6 +68,8 @@ export const fleetOwnerSchema = z.object({
 });
 
 export const fleetOwnerUpdateSchema = fleetOwnerSchema.partial().extend({
+  // Left out means unchanged, not the new-record default.
+  ownerType: z.enum(['INDIVIDUAL', 'FIRM', 'COMPANY']).optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
   version: z.number().int().positive(),
 });
@@ -96,6 +98,7 @@ const vehicleBase = z.object({
   ownership: z.enum(OWNERSHIP_TYPES).default('OWNED'),
   engineNo: z.string().trim().max(40).optional(),
   chassisNo: z.string().trim().max(40).optional(),
+  yearOfManufacture: z.number().int().min(1980).max(2100).optional(),
   odometerKm: z.number().min(0).max(10_000_000).default(0),
 });
 
@@ -109,6 +112,10 @@ export const vehicleUpdateSchema = vehicleBase
   .omit({ registrationNo: true })
   .partial()
   .extend({
+    // The defaults that suit a new truck must not apply to a change: left out means unchanged,
+    // not "company-owned" and "odometer 0".
+    ownership: z.enum(OWNERSHIP_TYPES).optional(),
+    odometerKm: z.number().min(0).max(10_000_000).optional(),
     status: z.enum(VEHICLE_STATUSES).optional(),
     version: z.number().int().positive(),
   });
@@ -136,6 +143,8 @@ export const customerSchema = z.object({
 });
 
 export const customerUpdateSchema = customerSchema.partial().extend({
+  // Left out means unchanged, not the new-record default of 30 days.
+  paymentTermsDays: z.number().int().min(0).max(365).optional(),
   version: z.number().int().positive(),
 });
 

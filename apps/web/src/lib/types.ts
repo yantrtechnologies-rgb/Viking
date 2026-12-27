@@ -59,6 +59,9 @@ export interface Vehicle {
   fuelTankLitres: number | null;
   expectedKmpl: number | null;
   ownership: 'OWNED' | 'LEASED' | 'THIRD_PARTY';
+  chassisNo: string | null;
+  engineNo: string | null;
+  yearOfManufacture: number | null;
   odometerKm: number;
   status: VehicleStatus;
   version: number;

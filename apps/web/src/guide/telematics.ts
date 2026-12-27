@@ -1,0 +1,86 @@
+import type { GuideTopic } from './types';
+
+/** Topics added with the telematics work; index.ts places them at the end of Tracking. */
+export const telematicsTopics: GuideTopic[] = [
+  {
+    id: 'trackers',
+    title: 'Trackers',
+    where: 'Tracking → Trackers',
+    path: '/trackers',
+    who: 'By default the company admin and the manager.',
+    purpose: [
+      'Trackers lists every GPS tracker registered on a truck, in one place, with whether it is reporting. Use it to spot a tracker that has gone quiet before a trip is affected, and to keep a record of what is fitted where: the maker, model, SIM and fitting date.',
+      'Only trackers registered on a truck\u2019s own page appear here. Trucks fed by a GPS provider connection or by the driver\u2019s phone have no tracker of their own in Viking, so they are not listed.',
+    ],
+    setup: {
+      intro: 'Click Quiet and offline times to set how long a tracker may go without a position.',
+      settings: [
+        { name: 'Quiet after', meaning: 'Minutes without a position before a tracker is shown as Quiet. 1 to 1,440; starts at 15. Set it a little above how often your trackers report.' },
+        { name: 'Offline after', meaning: 'Minutes without a position before a tracker is shown as Offline. Must be more than the quiet time; starts at 60.' },
+        { name: 'Label', meaning: 'On Edit details. A name for your own use, for example "dashboard unit".' },
+        { name: 'Maker, Model, Serial number, Firmware version', meaning: 'On Edit details. What the tracker is. For your records only.' },
+        { name: 'SIM provider, SIM number (ICCID)', meaning: 'On Edit details. The SIM in the tracker. The SIM number is the 18 to 22 digits printed on the SIM.' },
+        { name: 'Fitted on', meaning: 'On Edit details. The date the tracker was fitted to the truck.' },
+        { name: 'Reports every (seconds)', meaning: 'On Edit details. How often the tracker is set to report, 5 to 3,600 seconds. This records the setting; it does not change the tracker.' },
+      ],
+    },
+    tasks: [
+      {
+        title: 'See which trackers have stopped reporting',
+        steps: ['Open Tracking → Trackers.', 'Click Quiet or Offline above the list to show only those.', 'Click the truck\u2019s number plate to open the truck.'],
+      },
+      {
+        title: 'Record what a tracker is',
+        steps: ['Click Edit details on the tracker\u2019s row.', 'Fill in the maker, model, SIM and fitting date.', 'Click Save details.'],
+        note: 'Emptying a box clears what was recorded there.',
+      },
+      {
+        title: 'Change the quiet and offline times',
+        steps: ['Click Quiet and offline times.', 'Enter the two times in minutes.', 'Click Save.'],
+      },
+    ],
+    goodToKnow: [
+      'The statuses are: Waiting for its first position, Reporting, Quiet, Offline and Retired.',
+      '"Last heard" is filled in when the truck\u2019s latest position came from this tracker. If the driver\u2019s phone or a provider reported more recently, the tracker shows as waiting until it reports again.',
+      'A tracker\u2019s ID and truck cannot be changed. Retire it on the truck\u2019s page and register it again.',
+      'A tracker is registered and retired on the truck\u2019s own page, under GPS tracker.',
+    ],
+  },
+  {
+    id: 'position-sharing-consent',
+    title: 'Consent to share a fleet owner\u2019s truck position',
+    where: 'Fleet → Vehicles, on the truck\u2019s page',
+    who: 'By default the company admin, the manager, and the fleet owner for their own trucks.',
+    purpose: [
+      'A truck that belongs to a fleet owner is fed by a GPS connection for the whole company only once its owner has agreed. The section "Sharing this truck\u2019s position" on the truck\u2019s page shows whether the owner has agreed, who recorded it and when.',
+      'The owner can agree in their own login. Or the company can record how the owner agreed, for example a clause in the lease. Either can withdraw it later.',
+    ],
+    tasks: [
+      {
+        title: 'Record that the owner agreed (company)',
+        steps: [
+          'Open the truck from Fleet → Vehicles.',
+          'Under Sharing this truck\u2019s position, click Record the owner\u2019s consent.',
+          'In How the owner agreed, say where the agreement is written down, for example "Clause 9 of the lease dated 1 April 2026".',
+          'Click Record consent.',
+        ],
+        note: 'It is recorded with your name and the time, and written to the audit trail.',
+      },
+      {
+        title: 'Agree to share your truck\u2019s position (fleet owner)',
+        steps: ['Open your truck from Vehicles.', 'Under Sharing this truck\u2019s position, click Agree to share.', 'Click I agree.'],
+      },
+      {
+        title: 'Withdraw consent',
+        steps: ['On the truck\u2019s page, click Withdraw consent.', 'Give the reason.', 'Click Withdraw consent.'],
+        note: 'Company-wide GPS connections stop feeding the truck at once. Positions already stored are kept.',
+      },
+    ],
+    goodToKnow: [
+      'The company\u2019s own trucks need nobody else\u2019s agreement, so the section does not appear on them.',
+      'The fleet owner\u2019s own GPS connection, a tracker registered on the truck and the driver\u2019s phone are not affected by this.',
+      'If the truck changes owner, the old owner\u2019s consent ends and the new owner must agree.',
+      'This applies to trucks added or changed after the feature was switched on. A truck added earlier keeps being fed until its record is next saved.',
+    ],
+  },
+];

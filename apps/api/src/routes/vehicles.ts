@@ -1,11 +1,13 @@
-import { and, asc, count, eq, lte, ne } from 'drizzle-orm';
+import { and, asc, count, eq, lte, ne, isNull } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { enqueueEvent, schema, withScope, writeAudit } from '@viking/db';
+import { schema, withScope, writeAudit } from '@viking/db';
 import { AppError, vehicleDocumentSchema, vehicleSchema, vehicleUpdateSchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { relayOutbox } from '../outbox.js';
+import { publishVehicleIndex } from './devices.js';
 
 export const vehicleRoutes = new Hono<AppEnv>();
 
@@ -52,13 +54,7 @@ vehicleRoutes.post('/', requirePermission('vehicle:write'), async (c) => {
     const [v] = await tx.insert(schema.vehicle).values({ tenantId, ...input }).returning();
     const created = assertFound(v, 'Vehicle');
     // Lets GPS connections match this truck by registration or chassis number.
-    await enqueueEvent(tx, tenantId, 'vehicle.indexed', {
-      tenantId,
-      vehicleId: created.id,
-      ownerId: created.ownerId,
-      registrationNo: created.registrationNo,
-      chassisNo: created.chassisNo,
-    });
+    await publishVehicleIndex(tx, tenantId, created.id);
     await writeAudit(tx, {
       tenantId,
       actorUserId: p.userId,
@@ -69,6 +65,8 @@ vehicleRoutes.post('/', requirePermission('vehicle:write'), async (c) => {
     });
     return created;
   });
+  // So a new truck can be matched by GPS connections straight away.
+  await relayOutbox(c.get('deps'), { tenantId }).catch(() => undefined);
   return c.json(row, 201);
 });
 
@@ -142,14 +140,14 @@ vehicleRoutes.patch('/:id', requirePermission('vehicle:write'), async (c) => {
       .returning();
     if (!v) throw new AppError('CONFLICT', 'This vehicle was changed by someone else; reload and try again');
     if ('chassisNo' in changes || 'ownerId' in changes) {
-      await enqueueEvent(tx, tenantId, 'vehicle.indexed', {
-        tenantId,
-        vehicleId: v.id,
-        ownerId: v.ownerId,
-        registrationNo: v.registrationNo,
-        chassisNo: v.chassisNo,
-        previousChassisNo: before!.chassisNo,
-      });
+      // A truck that changes hands needs its new owner's consent: the old one does not carry over.
+      if ('ownerId' in changes && changes.ownerId !== before!.ownerId) {
+        await tx
+          .update(schema.vehicleDataConsent)
+          .set({ withdrawnAt: new Date(), withdrawnBy: p.userId, withdrawnReason: 'The truck changed owner' })
+          .where(and(eq(schema.vehicleDataConsent.vehicleId, id), isNull(schema.vehicleDataConsent.withdrawnAt)));
+      }
+      await publishVehicleIndex(tx, tenantId, v.id, before!.chassisNo);
     }
     await writeAudit(tx, {
       tenantId,
@@ -162,6 +160,7 @@ vehicleRoutes.patch('/:id', requirePermission('vehicle:write'), async (c) => {
     });
     return v;
   });
+  await relayOutbox(c.get('deps'), { tenantId }).catch(() => undefined);
   return c.json(row);
 });
 

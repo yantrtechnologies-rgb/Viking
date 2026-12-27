@@ -94,7 +94,12 @@ async function resolve(integration: IntegrationRecord, mapping: FieldMapping, id
     const res = await ddb.send(
       new GetCommand({ TableName: TABLE, Key: integrationKeys.vehicleIndex(integration.tenantId, mapping.identifierType, identifier) }),
     );
-    if (res.Item) ref = { vehicleId: res.Item.vehicleId, ownerId: res.Item.ownerId ?? null };
+    if (res.Item) {
+      ref = { vehicleId: res.Item.vehicleId, ownerId: res.Item.ownerId ?? null };
+      // A company-wide connection may not feed a fleet owner's truck whose owner has not agreed.
+      // (The owner's own connection needs no such record: connecting it is the agreement.)
+      if (res.Item.consent === false && integration.fleetOwnerId !== ref.ownerId) ref = null;
+    }
   }
   // A fleet owner's connection may only ever feed that owner's trucks.
   if (ref && integration.fleetOwnerId && ref.ownerId !== integration.fleetOwnerId) ref = null;

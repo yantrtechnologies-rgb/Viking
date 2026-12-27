@@ -75,6 +75,7 @@ const companyRouter = createBrowserRouter([
       { path: '/alerts', element: <Alerts /> },
       { path: '/geofences', element: <Geofences /> },
       { path: '/connections', element: <Connections /> },
+      { path: '/trackers', lazy: async () => ({ Component: (await import('./pages/Trackers')).Trackers }) },
       { path: '/discrepancies', element: <Discrepancies /> },
       { path: '/costs', element: <FuelAndExpenses /> },
       { path: '/invoices', element: <Invoices /> },

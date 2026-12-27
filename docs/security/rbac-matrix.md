@@ -33,6 +33,8 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/customers/:id/portal-links` | customer:read |
 | `POST /v1/customers/:id/portal-links` | customer:write |
 | `GET /v1/customers/:id/statement` | invoice:read |
+| `GET /v1/devices` | device:write |
+| `PATCH /v1/devices/:id` | device:write |
 | `POST /v1/devices/:id/retire` | device:write |
 | `GET /v1/discrepancies` | pod:verify |
 | `GET /v1/discrepancies/:id` | pod:verify |
@@ -200,6 +202,8 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/tally/settings` | accounts:export |
 | `PUT /v1/tally/settings` | accounts:export |
 | `POST /v1/tracking-links/:id/revoke` | trip:write |
+| `GET /v1/tracking/device-thresholds` | device:write |
+| `PUT /v1/tracking/device-thresholds` | device:write |
 | `GET /v1/tracking/positions` | vehicle:read |
 | `GET /v1/tracking/vehicles/:id/trail` | tracking:history |
 | `GET /v1/trips` | trip:read |
@@ -240,6 +244,9 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/vehicles` | vehicle:write |
 | `GET /v1/vehicles/:id` | vehicle:read |
 | `PATCH /v1/vehicles/:id` | vehicle:write |
+| `GET /v1/vehicles/:id/data-consent` | integration:write |
+| `POST /v1/vehicles/:id/data-consent` | integration:write |
+| `POST /v1/vehicles/:id/data-consent/withdraw` | integration:write |
 | `GET /v1/vehicles/:id/devices` | vehicle:read |
 | `POST /v1/vehicles/:id/devices` | device:write |
 | `POST /v1/vehicles/:id/documents` | vehicle:write |

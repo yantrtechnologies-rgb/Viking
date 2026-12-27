@@ -10,6 +10,21 @@ import { z } from 'zod';
 export const DEVICE_PROTOCOLS = ['OSMAND_HTTP', 'TRACCAR_FORWARD', 'VIKING_JSON'] as const;
 export type DeviceProtocol = (typeof DEVICE_PROTOCOLS)[number];
 
+/** What can be recorded about the tracker itself. All optional: nothing here is needed for it to report. */
+const deviceDetailFields = {
+  manufacturer: z.string().trim().max(60).optional(),
+  model: z.string().trim().max(60).optional(),
+  serialNo: z.string().trim().max(60).optional(),
+  firmware: z.string().trim().max(40).optional(),
+  simProvider: z.string().trim().max(40).optional(),
+  simIccid: z.string().trim().regex(/^[0-9]{18,22}$/, 'A SIM number (ICCID) has 18 to 22 digits').optional(),
+  installedOn: z.iso.date().optional(),
+  /** How often the tracker is set to report, in seconds. */
+  reportingSeconds: z.number().int().min(5).max(3600).optional(),
+};
+const nullable = <T extends Record<string, z.ZodType>>(shape: T) =>
+  Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, v.nullable()])) as { [K in keyof T]: z.ZodNullable<T[K]> };
+
 export const registerDeviceSchema = z.object({
   /** Usually the IMEI printed on the tracker; letters, digits, dash and underscore. */
   deviceId: z
@@ -20,7 +35,61 @@ export const registerDeviceSchema = z.object({
     .regex(/^[A-Za-z0-9_-]+$/, 'letters, digits, dashes and underscores only'),
   protocol: z.enum(DEVICE_PROTOCOLS).default('OSMAND_HTTP'),
   label: z.string().trim().max(80).optional(),
+  ...deviceDetailFields,
 });
+
+/** Changing what is recorded about a tracker. Its ID, protocol and truck are fixed: retire it and register again to change those. */
+export const deviceDetailsSchema = z.object({ label: z.string().trim().max(80).nullable().optional(), ...nullable(deviceDetailFields) });
+
+// ------------------------------------------------------------------ device lifecycle
+/**
+ * Where a registered tracker is in its life. (A provider connection has its own states:
+ * see ConnectionState in telematics.ts for a refused key or a failing provider.)
+ */
+export const DEVICE_LIFECYCLE = ['PENDING_ACTIVATION', 'ACTIVE', 'STALE', 'OFFLINE', 'DECOMMISSIONED'] as const;
+export type DeviceLifecycle = (typeof DEVICE_LIFECYCLE)[number];
+export const DEVICE_LIFECYCLE_LABEL: Record<DeviceLifecycle, string> = {
+  PENDING_ACTIVATION: 'Waiting for its first position',
+  ACTIVE: 'Reporting',
+  STALE: 'Quiet',
+  OFFLINE: 'Offline',
+  DECOMMISSIONED: 'Retired',
+};
+
+export const DEVICE_STALE_MINUTES_DEFAULT = 15;
+export const DEVICE_OFFLINE_MINUTES_DEFAULT = 60;
+export const deviceThresholdsSchema = z
+  .object({
+    deviceStaleMinutes: z.number().int().min(1).max(1440),
+    deviceOfflineMinutes: z.number().int().min(2).max(10080),
+  })
+  .refine((t) => t.deviceOfflineMinutes > t.deviceStaleMinutes, { message: 'Offline must be later than quiet', path: ['deviceOfflineMinutes'] });
+export type DeviceThresholds = z.infer<typeof deviceThresholdsSchema>;
+
+export function deviceLifecycle(
+  d: { status: string; lastSeenAt: string | null },
+  thresholds: DeviceThresholds = { deviceStaleMinutes: DEVICE_STALE_MINUTES_DEFAULT, deviceOfflineMinutes: DEVICE_OFFLINE_MINUTES_DEFAULT },
+  nowMs = Date.now(),
+): DeviceLifecycle {
+  if (d.status !== 'ACTIVE') return 'DECOMMISSIONED';
+  if (!d.lastSeenAt) return 'PENDING_ACTIVATION';
+  const quietMinutes = (nowMs - Date.parse(d.lastSeenAt)) / 60_000;
+  if (quietMinutes >= thresholds.deviceOfflineMinutes) return 'OFFLINE';
+  return quietMinutes >= thresholds.deviceStaleMinutes ? 'STALE' : 'ACTIVE';
+}
+
+// ------------------------------------------------------------------ consent to share a truck's position
+export const dataConsentSchema = z.object({
+  /** How the owner agreed, in the recorder's words: "Clause 9 of the lease dated 1 April 2026". */
+  basis: z.string().trim().min(5).max(300),
+});
+export const dataConsentWithdrawSchema = z.object({ reason: z.string().trim().min(3).max(300) });
+
+/**
+ * Whether a company-wide provider connection may feed this truck. The company's own trucks
+ * need nobody else's agreement; a fleet owner's truck needs a consent that has not been withdrawn.
+ */
+export const mayShareVehicleData = (v: { ownerId: string | null }, hasActiveConsent: boolean): boolean => v.ownerId === null || hasActiveConsent;
 
 export const gpsPointSchema = z.object({
   /** Time the fix was taken on the device (ISO 8601 or epoch milliseconds). */

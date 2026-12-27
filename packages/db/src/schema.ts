@@ -125,6 +125,7 @@ export const vehicle = pgTable('vehicle', {
   ownership: text('ownership').notNull().default('OWNED'),
   engineNo: text('engine_no'),
   chassisNo: text('chassis_no'),
+  yearOfManufacture: integer('year_of_manufacture'),
   odometerKm: numeric('odometer_km', { mode: 'number' }).notNull().default(0),
   status: text('status').notNull().default('AVAILABLE'),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -275,9 +276,32 @@ export const gpsDevice = pgTable('gps_device', {
   label: text('label'),
   tokenHash: text('token_hash').notNull(),
   status: text('status').notNull().default('ACTIVE'),
+  manufacturer: text('manufacturer'),
+  model: text('model'),
+  serialNo: text('serial_no'),
+  firmware: text('firmware'),
+  simProvider: text('sim_provider'),
+  simIccid: text('sim_iccid'),
+  installedOn: date('installed_on', { mode: 'string' }),
+  reportingSeconds: integer('reporting_seconds'),
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
   retiredAt: ts('retired_at'),
+});
+
+/** Who agreed that a truck's position may be shared, and when it was withdrawn. */
+export const vehicleDataConsent = pgTable('vehicle_data_consent', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  fleetOwnerId: uuid('fleet_owner_id'),
+  givenBy: uuid('given_by').notNull(),
+  givenByFleetOwner: boolean('given_by_fleet_owner').notNull().default(false),
+  basis: text('basis').notNull(),
+  givenAt: ts('given_at').notNull().defaultNow(),
+  withdrawnAt: ts('withdrawn_at'),
+  withdrawnBy: uuid('withdrawn_by'),
+  withdrawnReason: text('withdrawn_reason'),
 });
 
 export const gpsIntegration = pgTable('gps_integration', {
@@ -835,6 +859,8 @@ export const alertSettings = pgTable('alert_settings', {
   overspeedKmph: integer('overspeed_kmph'),
   stoppageMinutes: integer('stoppage_minutes'),
   noSignalMinutes: integer('no_signal_minutes'),
+  deviceStaleMinutes: integer('device_stale_minutes').notNull().default(15),
+  deviceOfflineMinutes: integer('device_offline_minutes').notNull().default(60),
   updatedBy: uuid('updated_by'),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
