@@ -9,7 +9,7 @@ import { schema, withScope, writeAudit } from '@viking/db';
 import { AppError, JOURNEY_MAX_DAYS, hasFeature, analyseFuel, roughEta, summariseJourney, thinTrack } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam } from '../http.js';
-import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { historyFloor, requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const journeyRoutes = new Hono<AppEnv>();
 
@@ -60,7 +60,10 @@ journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), r
 
   const to = found.ended ? found.ended.getTime() : now;
   // A trip left open for weeks is read from its last JOURNEY_MAX_DAYS only.
-  const from = Math.max(found.started.getTime(), to - JOURNEY_MAX_DAYS * 86_400_000);
+  const floor = await historyFloor(deps.db, tenantId, now);
+  // Not further back than the trip's own start, the longest journey read, or what the plan keeps.
+  const from = Math.max(found.started.getTime(), to - JOURNEY_MAX_DAYS * 86_400_000, floor.from.getTime());
+  if (from >= to) return c.json({ started: false, ongoing: false, vehicle: found.vehicle, planned, reason: `This trip ended more than ${floor.days} days ago, which is as far back as your plan keeps location history` });
   const points = await deps.tracking.trail(tenantId, found.vehicle.id, new Date(from).toISOString(), new Date(to).toISOString());
   const summary = summariseJourney(points);
   const ongoing = !found.ended;

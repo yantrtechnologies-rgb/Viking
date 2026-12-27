@@ -6,7 +6,7 @@ import { enqueueEvent, schema, withScope, writeAudit } from '@viking/db';
 import { AppError, DEVICE_OFFLINE_MINUTES_DEFAULT, freshness, LOW_ACCURACY_METRES, MOTION_STATES, motionState, registerDeviceSchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requireFeature, requireOperator, requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { historyFloor, requireFeature, requireOperator, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 import { relayOutbox } from '../outbox.js';
 
 export const trackingRoutes = new Hono<AppEnv>();
@@ -162,6 +162,8 @@ trackingRoutes.get('/tracking/vehicles/:id/trail', requirePermission('tracking:h
   const from = q.data.from ? new Date(q.data.from) : new Date(to.getTime() - 6 * 3600_000);
   if (from >= to) throw new AppError('VALIDATION', 'from must be before to');
   if (to.getTime() - from.getTime() > 24 * 3600_000) throw new AppError('VALIDATION', 'Ask for at most 24 hours at a time');
+  const floor = await historyFloor(deps.db, tenantId);
+  if (from < floor.from) throw new AppError('LIMIT_REACHED', `Your plan keeps ${floor.days} days of location history. Ask for a later period, or ask Xolnet to extend it.`);
   await withScope(deps.db, scopeOf(p), async (tx) => {
     const [v] = await tx.select({ id: schema.vehicle.id }).from(schema.vehicle).where(eq(schema.vehicle.id, vehicleId));
     assertFound(v, 'Vehicle');

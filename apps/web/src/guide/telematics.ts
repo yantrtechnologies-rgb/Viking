@@ -516,4 +516,67 @@ export const telematicsTopics: GuideTopic[] = [
       'When a trip unloads, its GPS distance is kept on the trip. Reports → Profitability, by trip, shows GPS kilometres and revenue per GPS kilometre.',
     ],
   },
+  {
+    id: 'fuel-power-alerts',
+    title: 'Alerts for a sudden fuel drop and a tracker losing power',
+    where: 'Tracking → Alerts (Alert settings)',
+    who: 'Anyone who can manage alerts.',
+    purpose: [
+      'Two alerts that catch what people do to a parked truck. A sudden fuel drop means the tank level fell sharply within half an hour while the truck did not move. A tracker losing its power feed means someone has unplugged the tracker or taken the battery off. Both are on for every company unless switched off.',
+    ],
+    tasks: [
+      {
+        title: 'Switch either alert on or off',
+        steps: [
+          'Open Tracking → Alerts and click Alert settings.',
+          'Tick or untick "Alert on a sudden fuel drop" and "Alert when a tracker loses its power feed".',
+          'Save.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'The fuel alert needs a tracker with a fuel sensor and the "Fuel from the tracker" extra on your plan. A fall counts when it is at least 15 litres, or 8 percent of the tank if that is more.',
+      'A tank sensor swings on slopes. Treat a fuel alert as a reason to ask the driver, not as proof.',
+      'One fall raises one alert, however long the truck then stands.',
+      'The power alert needs a tracker that reports battery voltage. It is raised at 5 volts or less and can be raised again only after the reading is back to 9 volts or more.',
+      'A weak battery (for example 10 volts on a 12 volt truck) does not raise the power alert.',
+      'Both can be sent by WhatsApp or email: add them to a rule under Tracking → WhatsApp alerts.',
+    ],
+  },
+  {
+    id: 'signed-webhooks-plan-limits',
+    title: 'Signed webhook calls, and limits a plan can set',
+    where: 'Tracking → GPS connections; for Xolnet, Platform → Plans and usage',
+    who: 'Signed calls: whoever sets up GPS connections. Plan limits: the platform admin at Xolnet.',
+    purpose: [
+      'A provider that pushes positions to Viking can sign each call. A signed call proves the sender knows the connection\u2019s token without sending it, and cannot be copied and sent again later. Once the provider signs, you can tell the connection to accept signed calls only.',
+      'Separately, a plan can now limit two things: how many days back a company can look at location history, and how many marked places it can keep.',
+    ],
+    tasks: [
+      {
+        title: 'Turn on signed calls for a webhook connection',
+        steps: [
+          'Give your provider the signing rule: header x-viking-timestamp with the current time in seconds since 1970, and header x-viking-signature with the hex HMAC-SHA256 of "timestamp.body", keyed with the SHA-256 (hex) of the token.',
+          'Once their signed calls are arriving, open Tracking → GPS connections, edit the connection, and tick "Accept signed calls only".',
+          'Save. Unsigned calls are now refused, even with the right token.',
+        ],
+      },
+      {
+        title: 'Set a plan\u2019s limits (Xolnet)',
+        steps: [
+          'Open Platform → Plans and usage and add or change a plan.',
+          'Fill in "Days of location history" (7 to 90) and "Marked places allowed". Leave either empty for no limit.',
+          'Save. The limits apply at once to every company on the plan.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'A signed call more than five minutes off Viking\u2019s clock is refused, so the sender\u2019s clock must be right.',
+      'Do not tick "signed calls only" before the provider signs, or every position will be refused.',
+      'Viking keeps positions for 90 days whatever the plan says. A shorter limit only narrows how far back a company can look; nothing is deleted early.',
+      'When a company is at its limit of marked places, archiving one makes room for another. Archived places do not count.',
+      'Taking a company off its plan removes both limits.',
+      'The full guide for a provider\u2019s engineer is docs/telematics/02-adapter-guide.md in the code repository.',
+    ],
+  },
 ];

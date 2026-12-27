@@ -12,6 +12,8 @@ interface Plan {
   fleetLimit: number;
   monthlyPrice: number;
   features?: PlanFeature[];
+  historyDays?: number | null;
+  geofenceLimit?: number | null;
   active: boolean;
   companies: number;
 }
@@ -172,6 +174,8 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
   const [fleetLimit, setFleetLimit] = useState(plan ? String(plan.fleetLimit) : '');
   const [price, setPrice] = useState(plan ? String(plan.monthlyPrice) : '');
   const [active, setActive] = useState(plan?.active ?? true);
+  const [historyDays, setHistoryDays] = useState(plan?.historyDays ? String(plan.historyDays) : '');
+  const [geofenceLimit, setGeofenceLimit] = useState(plan?.geofenceLimit ? String(plan.geofenceLimit) : '');
   const [features, setFeatures] = useState<Set<PlanFeature>>(new Set(plan?.features ?? PLAN_FEATURES));
   const save = useSave<unknown>(plan ? 'PUT' : 'POST', plan ? `/v1/platform/plans/${plan.id}` : '/v1/platform/plans', [['plans'], ['platform-usage'], ['tenants']], onClose);
   return (
@@ -180,7 +184,7 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ name, fleetLimit: Number(fleetLimit), monthlyPrice: Number(price), features: PLAN_FEATURES.filter((f) => features.has(f)), active });
+          save.mutate({ name, fleetLimit: Number(fleetLimit), monthlyPrice: Number(price), features: PLAN_FEATURES.filter((f) => features.has(f)), historyDays: historyDays ? Number(historyDays) : null, geofenceLimit: geofenceLimit ? Number(geofenceLimit) : null, active });
         }}
       >
         <Field label="Name" hint="For example: Starter." error={save.errors['name']}>
@@ -224,6 +228,14 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
             </label>
           ))}
         </fieldset>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Days of location history" hint="7 to 90. Empty means 90, the most Viking keeps." error={save.errors['historyDays']}>
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" min={7} max={90} value={historyDays} onChange={(e) => setHistoryDays(e.target.value)} />}
+          </Field>
+          <Field label="Marked places allowed" hint="Empty means no limit." error={save.errors['geofenceLimit']}>
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" min={1} max={10000} value={geofenceLimit} onChange={(e) => setGeofenceLimit(e.target.value)} />}
+          </Field>
+        </div>
         {plan ? (
           <label className="flex items-center gap-2 text-[15px]">
             <input type="checkbox" className="accent-[#1e5b3f]" checked={active} onChange={(e) => setActive(e.target.checked)} />

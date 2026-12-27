@@ -14,6 +14,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { storePoints } from './telemetryWriter.js';
+import { checkWebhookSignature } from '../telematics/webhookSignature.js';
 import {
   gpsBatchSchema,
   gpsPointSchema,
@@ -91,8 +92,17 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     const { loadIntegration, ingestPayload, recordHealth } = await import('./integrationIngest.js');
     const integration = await loadIntegration(hook[1]!);
     const hookToken = event.headers?.['x-viking-token'] ?? q.token;
-    if (!integration || integration.kind !== 'PUSH_WEBHOOK' || !integration.tokenHash || !tokenMatches(hookToken, integration.tokenHash)) {
+    if (!integration || integration.kind !== 'PUSH_WEBHOOK' || !integration.tokenHash) {
       return json(401, { error: 'UNAUTHENTICATED', message: 'Unknown connection or wrong token' });
+    }
+    // A signed call proves the sender knows the token without sending it, and cannot be sent
+    // again later. A connection set to signed-only takes nothing else.
+    const rawBody = event.body ? (event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body) : '';
+    const signed = checkWebhookSignature({ tokenHash: integration.tokenHash, timestamp: event.headers?.['x-viking-timestamp'], signature: event.headers?.['x-viking-signature'], rawBody });
+    if (signed === 'STALE') return json(401, { error: 'UNAUTHENTICATED', message: 'The signed time is more than five minutes from now; check the sender\'s clock' });
+    if (signed === 'WRONG') return json(401, { error: 'UNAUTHENTICATED', message: 'Unknown connection or wrong token' });
+    if (signed === 'ABSENT' && (integration.mapping?.signedOnly || !tokenMatches(hookToken, integration.tokenHash))) {
+      return json(401, { error: 'UNAUTHENTICATED', message: integration.mapping?.signedOnly ? 'This connection accepts signed calls only' : 'Unknown connection or wrong token' });
     }
     if (integration.status !== 'ACTIVE') return json(409, { error: 'PAUSED', message: 'This connection is paused in Viking' });
     const payload = body(event);

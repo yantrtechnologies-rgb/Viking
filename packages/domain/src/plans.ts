@@ -19,6 +19,9 @@ export const PLAN_FEATURE_LABEL: Record<PlanFeature, { name: string; what: strin
   BILLING_CHECK: { name: 'GPS check before billing', what: 'GPS waiting time and distance beside what a trip is billed on.' },
 };
 
+/** The platform keeps positions this long, whatever a plan says. */
+export const HISTORY_DAYS_MAX = 90;
+
 /** Whether a company may use a feature. No list means everything, as before plans had features. */
 export const hasFeature = (features: readonly string[] | null | undefined, feature: PlanFeature) => !features || features.includes(feature);
 
@@ -28,6 +31,10 @@ export const planSchema = z.object({
   /** Rupees a month, before GST. */
   monthlyPrice: z.number().min(0).max(1e8),
   /** Left out: the plan includes every add-on. */
+  /** Days of location history the plan allows; left out or null = the platform's 90. */
+  historyDays: z.number().int().min(7).max(90).nullable().optional(),
+  /** Most marked places a company on the plan may keep; left out or null = no limit. */
+  geofenceLimit: z.number().int().min(1).max(10_000).nullable().optional(),
   features: z.array(z.enum(PLAN_FEATURES)).max(PLAN_FEATURES.length).transform((f) => [...new Set(f)]).default([...PLAN_FEATURES]),
   active: z.boolean().default(true),
 });

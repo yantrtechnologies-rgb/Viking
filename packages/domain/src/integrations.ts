@@ -41,6 +41,8 @@ export const fieldMappingSchema = z.object({
   engineTempPath: z.string().trim().max(120).optional(),
   batteryVoltsPath: z.string().trim().max(120).optional(),
   engineHoursPath: z.string().trim().max(120).optional(),
+  /** For a webhook: refuse calls that are not signed (see webhookSignature.ts). */
+  signedOnly: z.boolean().optional(),
 });
 export type FieldMapping = z.infer<typeof fieldMappingSchema>;
 
@@ -58,6 +60,9 @@ export const pullConfigSchema = z.object({
   /** How often Viking asks, within what the provider allows. */
   everySeconds: z.number().int().min(POLL_INTERVAL_MIN_SECONDS).max(POLL_INTERVAL_MAX_SECONDS).default(POLL_INTERVAL_MIN_SECONDS),
 });
+
+/** Whether a webhook connection refuses calls that are not signed. Kept with the mapping. */
+export const SIGNED_ONLY_KEY = 'signedOnly';
 
 export const integrationSchema = z
   .object({

@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
-import { schema, withScope, type RequestScope } from '@viking/db';
-import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, MFA_PERMISSIONS, PLAN_FEATURE_LABEL, hasFeature, isPermission, type Permission, type PlanFeature } from '@viking/domain';
+import { schema, withScope, type Database, type RequestScope } from '@viking/db';
+import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, HISTORY_DAYS_MAX, MFA_PERMISSIONS, PLAN_FEATURE_LABEL, hasFeature, isPermission, type Permission, type PlanFeature } from '@viking/domain';
 import type { Context, Next } from 'hono';
 import { PLATFORM_ADMIN_GROUP, type AppEnv, type Deps, type Principal } from './context.js';
 
@@ -119,6 +119,13 @@ export function requireFeature(feature: PlanFeature) {
     }
     return next();
   });
+}
+
+/** The earliest moment of location history a company's plan lets it look back to. */
+export async function historyFloor(db: Database, tenantId: string, now = Date.now()): Promise<{ from: Date; days: number }> {
+  const [t] = await withScope(db, { tenantId }, (tx) => tx.select({ days: schema.tenant.historyDays }).from(schema.tenant).where(eq(schema.tenant.id, tenantId)));
+  const days = Math.min(HISTORY_DAYS_MAX, t?.days ?? HISTORY_DAYS_MAX);
+  return { from: new Date(now - days * 86_400_000), days };
 }
 
 /** Tenant id of the caller; every tenant route is mounted behind requirePermission. */

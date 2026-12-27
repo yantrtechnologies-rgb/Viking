@@ -220,3 +220,17 @@ describe('drawn boundaries', () => {
     expect(c.radiusMetres).toBeLessThan(800);
   });
 });
+
+describe('tracker power feed', () => {
+  const volts = (min: number, v: number | null): TrackPoint => ({ ...pt(min, 21, 86, 0), batteryVolts: v });
+  const quiet: AlertSettings = { ...settings, stoppageMinutes: null };
+  it('alerts once when the feed is cut and again only after it has come back', () => {
+    const r = run([volts(0, 25.6), volts(1, 0.4), volts(2, 0.3), volts(3, 6), volts(4, 24.8), volts(5, 1.2)], freshMemory(), { settings: quiet, fences: [] });
+    expect(r.alerts.map((a) => [a.kind, a.occurredAt, a.details.volts])).toEqual([['POWER_CUT', at(1), 0.4], ['POWER_CUT', at(5), 1.2]]);
+  });
+  it('says nothing for a tracker that does not report voltage, a weak battery, or when switched off', () => {
+    expect(run([volts(0, null), volts(1, null)], freshMemory(), { settings: quiet, fences: [] }).alerts).toEqual([]);
+    expect(run([volts(0, 11.2), volts(1, 9.8)], freshMemory(), { settings: quiet, fences: [] }).alerts).toEqual([]);
+    expect(run([volts(0, 25), volts(1, 0)], freshMemory(), { settings: { ...quiet, powerCutAlert: false }, fences: [] }).alerts).toEqual([]);
+  });
+});

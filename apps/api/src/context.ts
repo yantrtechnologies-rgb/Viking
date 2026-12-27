@@ -73,6 +73,7 @@ export interface TrailPoint {
   fuelLitres?: number | null;
   fuelLevelPct?: number | null;
   odometerKm?: number | null;
+  batteryVolts?: number | null;
 }
 
 /** Read side of GPS telemetry; DynamoDB in AWS, in-memory in tests. */

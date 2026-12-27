@@ -30,6 +30,10 @@ export const tenant = pgTable('tenant', {
   planId: uuid('plan_id'),
   /** Add-on features the company may use, copied from its plan. Null means all of them. */
   features: text('features').array(),
+  /** Days of location history the company may look back over; null = the platform's 90. */
+  historyDays: integer('history_days'),
+  /** Most marked places the company may keep active; null = no limit. */
+  geofenceLimit: integer('geofence_limit'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
@@ -871,6 +875,8 @@ export const alertSettings = pgTable('alert_settings', {
   idlingMinutes: integer('idling_minutes').default(15),
   delayMinutes: integer('delay_minutes').default(60),
   unplannedMovement: boolean('unplanned_movement').notNull().default(false),
+  fuelDropAlert: boolean('fuel_drop_alert').notNull().default(true),
+  powerCutAlert: boolean('power_cut_alert').notNull().default(true),
   deviceStaleMinutes: integer('device_stale_minutes').notNull().default(15),
   deviceOfflineMinutes: integer('device_offline_minutes').notNull().default(60),
   updatedBy: uuid('updated_by'),
@@ -1266,6 +1272,8 @@ export const plan = pgTable('plan', {
   fleetLimit: integer('fleet_limit').notNull(),
   monthlyPrice: numeric('monthly_price', { mode: 'number' }).notNull(),
   features: text('features').array().notNull(),
+  historyDays: integer('history_days'),
+  geofenceLimit: integer('geofence_limit'),
   active: boolean('active').notNull().default(true),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),

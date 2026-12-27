@@ -322,6 +322,7 @@ function ConnectionForm({ existing, onClose }: { existing?: Integration; onClose
             {[
               ['Address (POST)', `${hookUrl}?token=${created.token}`],
               ['Or send the token in a header', `x-viking-token: ${created.token}`],
+              ['Or sign each call (the token is then never sent)', 'x-viking-timestamp: <seconds since 1970>, x-viking-signature: <hex HMAC-SHA256 of "timestamp.body", keyed with the SHA-256 hex of the token>'],
             ].map(([k, v]) => (
               <div key={k}>
                 <p className="text-[13px] text-muted">{k}</p>
@@ -539,6 +540,21 @@ function ConnectionForm({ existing, onClose }: { existing?: Integration; onClose
             {pathInput('Engine hours', 'engineHoursPath')}
           </div>
         </fieldset>
+
+        {p.kind === 'PUSH_WEBHOOK' ? (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-[16px] font-semibold">Signed calls</legend>
+            <label className="flex items-start gap-2 text-[15px]">
+              <input type="checkbox" className="mt-1" checked={Boolean(m.signedOnly)} onChange={(e) => setM((x) => ({ ...x, signedOnly: e.target.checked || undefined }))} />
+              <span>
+                Accept signed calls only
+                <span className="block text-[13px] text-muted">
+                  Tick this only if your provider can sign each call. A signed call cannot be copied and sent again later. Unsigned calls with the token are then refused. How to sign is in Help, under GPS connections.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+        ) : null}
 
         <fieldset className="flex flex-col gap-3 border-l-[3px] border-marigold pl-4">
           <legend className="mb-1 text-[16px] font-semibold">Check with a sample</legend>

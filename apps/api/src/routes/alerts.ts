@@ -1,5 +1,5 @@
 /** Geofences, alert settings and the alert inbox. Alerts themselves are raised by alerting.ts. */
-import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema, withScope, writeAudit, type Tx } from '@viking/db';
@@ -7,7 +7,7 @@ import { AppError, ALERT_KINDS, ALERT_OUTCOMES, ALERT_SEVERITIES, POLYGON_MAX_KM
 import { loadAlertSettings } from '../alerting.js';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { historyFloor, requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const alertRoutes = new Hono<AppEnv>();
 
@@ -35,6 +35,14 @@ function placed(input: GeofenceInput) {
   return { ...input, ...centre };
 }
 
+/** Stops a company adding a marked place beyond what its plan allows. Archived places do not count. */
+async function assertRoomForGeofence(tx: Tx, tenantId: string) {
+  const [t] = await tx.select({ limit: schema.tenant.geofenceLimit }).from(schema.tenant).where(eq(schema.tenant.id, tenantId));
+  if (t?.limit == null) return;
+  const [n] = await tx.select({ n: count() }).from(schema.geofence).where(eq(schema.geofence.active, true));
+  if (Number(n?.n ?? 0) >= t.limit) throw new AppError('LIMIT_REACHED', `Your plan allows ${t.limit} marked places. Archive one you no longer need, or ask Xolnet to raise the limit.`);
+}
+
 async function assertCustomer(tx: Tx, customerId: string | null | undefined) {
   if (!customerId) return;
   const [cu] = await tx.select({ id: schema.customer.id }).from(schema.customer).where(eq(schema.customer.id, customerId));
@@ -47,6 +55,7 @@ alertRoutes.post('/geofences', requirePermission('geofence:write'), async (c) =>
   const input = await parseBody(c, geofenceSchema);
   const row = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     await assertCustomer(tx, input.customerId);
+    await assertRoomForGeofence(tx, tenantId);
     const [g] = await tx
       .insert(schema.geofence)
       .values({ tenantId, ...placed(input), customerId: input.customerId ?? null, createdBy: p.userId })
@@ -87,6 +96,10 @@ alertRoutes.post('/geofences/:id/active', requirePermission('geofence:write'), a
   const id = idParam(c);
   const { active } = await parseBody(c, z.object({ active: z.boolean() }));
   const row = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    if (active) {
+      const [was] = await tx.select({ active: schema.geofence.active }).from(schema.geofence).where(eq(schema.geofence.id, id));
+      if (was && !was.active) await assertRoomForGeofence(tx, tenantId);
+    }
     const [g] = await tx
       .update(schema.geofence)
       .set({ active, updatedAt: new Date() })
@@ -186,6 +199,7 @@ alertRoutes.get('/geofence-visits', requirePermission('tracking:history'), requi
   const q = visitQuery.safeParse(c.req.query());
   if (!q.success) throw new AppError('VALIDATION', 'Check the filters');
   const { geofenceId, vehicleId, tripId, limit } = q.data;
+  const floor = await historyFloor(c.get('deps').db, tenantOf(c.get('principal')));
   const rows = await withScope(c.get('deps').db, scopeOf(c.get('principal')), (tx) =>
     tx
       .select({
@@ -210,6 +224,8 @@ alertRoutes.get('/geofence-visits', requirePermission('tracking:history'), requi
           geofenceId ? eq(schema.geofenceVisit.geofenceId, geofenceId) : undefined,
           vehicleId ? eq(schema.geofenceVisit.vehicleId, vehicleId) : undefined,
           tripId ? eq(schema.geofenceVisit.tripId, tripId) : undefined,
+          // Only as far back as the company's plan allows.
+          gte(schema.geofenceVisit.enteredAt, floor.from),
         ),
       )
       .orderBy(desc(schema.geofenceVisit.enteredAt))

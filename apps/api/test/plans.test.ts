@@ -156,3 +156,34 @@ describe('platform health', () => {
     expect(r.tracking).toMatchObject({ trucksReporting: 1, lastPositionMinutesAgo: 5 });
   });
 });
+
+describe('plan limits', () => {
+  const adminB = () => user('pl-b', 'owner@bargarh.test', b);
+  const place = (name: string) => ({ name, purpose: 'DEPOT', lat: 21.3, lng: 83.6, radiusMetres: 300, alertOnEnter: false, alertOnExit: false });
+  it('a plan can cap marked places and how far back location history goes', async () => {
+    const tight = await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Tight', fleetLimit: 20, monthlyPrice: 999, historyDays: 7, geofenceLimit: 1 }), 201);
+    expect(tight).toMatchObject({ historyDays: 7, geofenceLimit: 1 });
+    expect((await h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Bad', fleetLimit: 5, monthlyPrice: 1, historyDays: 3 })).status).toBe(400);
+    await ok(h.call('PUT', `/v1/platform/tenants/${b}/plan`, platformAdmin, { planId: tight.id }));
+
+    const first = await ok(h.call('POST', '/v1/geofences', adminB(), place('Bargarh yard')), 201);
+    const second = await h.call('POST', '/v1/geofences', adminB(), place('Bargarh mill'));
+    expect(second.status).toBe(422);
+    expect(second.body.message).toMatch(/allows 1 marked places/);
+    // Archiving one makes room; restoring it when full is refused.
+    await ok(h.call('POST', `/v1/geofences/${first.id}/active`, adminB(), { active: false }));
+    await ok(h.call('POST', '/v1/geofences', adminB(), place('Bargarh mill')), 201);
+    expect((await h.call('POST', `/v1/geofences/${first.id}/active`, adminB(), { active: true })).status).toBe(422);
+
+    const truck = (await ok(h.call('GET', '/v1/vehicles', adminB()))).items[0].id;
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    expect((await h.call('GET', `/v1/tracking/vehicles/${truck}/trail?from=${encodeURIComponent(ago(3))}&to=${encodeURIComponent(ago(2.5))}`, adminB())).status).toBe(200);
+    const old = await h.call('GET', `/v1/tracking/vehicles/${truck}/trail?from=${encodeURIComponent(ago(10))}&to=${encodeURIComponent(ago(9.5))}`, adminB());
+    expect(old.status).toBe(422);
+    expect(old.body.message).toMatch(/keeps 7 days/);
+    // Off the plan: no cap again.
+    await ok(h.call('PUT', `/v1/platform/tenants/${b}/plan`, platformAdmin, { planId: null }));
+    await ok(h.call('POST', `/v1/geofences/${first.id}/active`, adminB(), { active: true }));
+    expect((await h.call('GET', `/v1/tracking/vehicles/${truck}/trail?from=${encodeURIComponent(ago(10))}&to=${encodeURIComponent(ago(9.5))}`, adminB())).status).toBe(200);
+  });
+});

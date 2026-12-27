@@ -131,7 +131,7 @@ describe('the minute checker', () => {
   });
 
   it('follows the company\'s settings', async () => {
-    expect(await ok(h.call('GET', '/v1/alert-settings', manager()))).toEqual({ overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15, delayMinutes: 60, unplannedMovement: false });
+    expect(await ok(h.call('GET', '/v1/alert-settings', manager()))).toEqual({ overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15, delayMinutes: 60, unplannedMovement: false, fuelDropAlert: true, powerCutAlert: true });
     expect((await h.call('PUT', '/v1/alert-settings', accounts(), { overspeedKmph: 60, stoppageMinutes: null, noSignalMinutes: null })).status).toBe(403);
     await ok(h.call('PUT', '/v1/alert-settings', manager(), { overspeedKmph: null, stoppageMinutes: 20, noSignalMinutes: null }));
     report(truck, [point(12, 20.6, 85.9, 30), point(13, 20.61, 85.9, 120), point(14, 20.62, 85.9, 50)]);
@@ -229,5 +229,31 @@ describe('late delivery, movement without a trip and a truck\u2019s own speed li
     // Clearing it goes back to the company's setting.
     const cleared = await ok(h.call('PATCH', `/v1/vehicles/${idle}`, admin(), { speedLimitKmph: null, version: set.version }));
     expect(cleared.speedLimitKmph).toBeNull();
+  });
+});
+
+describe('fuel drop and power cut', () => {
+  it('raises one alert for a sudden fall in the tank while standing, and one when the tracker loses power', async () => {
+    const fuel = (min: number, litres: number, volts = 25): TrailPoint => ({ ...point(min, 21.05, 86.0, 0), fuelLitres: litres, batteryVolts: volts });
+    report(idle, [fuel(300, 200), fuel(305, 200), fuel(310, 170), fuel(315, 150), fuel(320, 150)]);
+    await check(321);
+    const drops = (await ok(h.call('GET', '/v1/alerts?kind=FUEL_DROP', manager()))).items;
+    expect(drops).toHaveLength(1);
+    expect(drops[0]).toMatchObject({ registrationNo: 'OD05A2222', severity: 'WARNING', title: 'Fuel level fell by 50 litres in 10 minutes while standing' });
+    // The same fall is still inside the half hour on the next runs: no second alert.
+    report(idle, [fuel(325, 150)]);
+    await check(326);
+    report(idle, [fuel(330, 149, 0.6)]);
+    await check(331);
+    expect((await ok(h.call('GET', '/v1/alerts?kind=FUEL_DROP', manager()))).items).toHaveLength(1);
+    const power = (await ok(h.call('GET', '/v1/alerts?kind=POWER_CUT', manager()))).items;
+    expect(power).toHaveLength(1);
+    expect(power[0].title).toBe('Tracker lost its power feed (0.6 V)');
+    // Both can be switched off.
+    await ok(h.call('PUT', '/v1/alert-settings', manager(), { overspeedKmph: null, stoppageMinutes: null, noSignalMinutes: null, fuelDropAlert: false, powerCutAlert: false }));
+    report(idle, [fuel(340, 149, 25), fuel(345, 100, 25), fuel(350, 100, 0.2)]);
+    await check(351);
+    expect((await ok(h.call('GET', '/v1/alerts?kind=FUEL_DROP', manager()))).items).toHaveLength(1);
+    expect((await ok(h.call('GET', '/v1/alerts?kind=POWER_CUT', manager()))).items).toHaveLength(1);
   });
 });

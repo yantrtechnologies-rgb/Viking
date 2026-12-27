@@ -20,6 +20,8 @@ const KIND_LABEL: Record<AlertKind, string> = {
   IDLING: 'Engine idling',
   DELAYED: 'Late delivery',
   UNPLANNED_MOVEMENT: 'No trip',
+  FUEL_DROP: 'Fuel drop',
+  POWER_CUT: 'Power cut',
 };
 const SEVERITY_LABEL: Record<AlertSeverity, string> = { CRITICAL: 'Act now', WARNING: 'Needs a look', INFO: 'For information' };
 const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'progress'> = {
@@ -34,6 +36,8 @@ const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'prog
   IDLING: 'attention',
   DELAYED: 'exception',
   UNPLANNED_MOVEMENT: 'exception',
+  FUEL_DROP: 'exception',
+  POWER_CUT: 'exception',
 };
 
 type View = 'OPEN' | 'ACKNOWLEDGED' | 'CLOSED';
@@ -282,6 +286,8 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
   const str = (n: number | null) => (n === null ? '' : String(n));
   const f = useFormState({ overspeedKmph: str(initial.overspeedKmph), stoppageMinutes: str(initial.stoppageMinutes), noSignalMinutes: str(initial.noSignalMinutes), idlingMinutes: str(initial.idlingMinutes ?? null), delayMinutes: str(initial.delayMinutes ?? null) });
   const [unplanned, setUnplanned] = useState(Boolean(initial.unplannedMovement));
+  const [fuelDrop, setFuelDrop] = useState(initial.fuelDropAlert !== false);
+  const [powerCut, setPowerCut] = useState(initial.powerCutAlert !== false);
   const save = useSave<AlertSettings>('PUT', '/v1/alert-settings', [['alert-settings']], onClose);
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
   return (
@@ -289,7 +295,7 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ overspeedKmph: num(f.values.overspeedKmph), stoppageMinutes: num(f.values.stoppageMinutes), noSignalMinutes: num(f.values.noSignalMinutes), idlingMinutes: num(f.values.idlingMinutes), delayMinutes: num(f.values.delayMinutes), unplannedMovement: unplanned });
+        save.mutate({ overspeedKmph: num(f.values.overspeedKmph), stoppageMinutes: num(f.values.stoppageMinutes), noSignalMinutes: num(f.values.noSignalMinutes), idlingMinutes: num(f.values.idlingMinutes), delayMinutes: num(f.values.delayMinutes), unplannedMovement: unplanned, fuelDropAlert: fuelDrop, powerCutAlert: powerCut });
       }}
     >
       <p className="text-[14px] text-muted">Leave a box empty to switch that alert off.</p>
@@ -313,6 +319,20 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
         <span>
           Alert when a truck is driven without a trip
           <span className="block text-[13px] text-muted">Raised after 5 minutes of steady driving by a truck that is not assigned to any trip.</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-[15px]">
+        <input type="checkbox" className="mt-1" checked={fuelDrop} onChange={(e) => setFuelDrop(e.target.checked)} />
+        <span>
+          Alert on a sudden fuel drop
+          <span className="block text-[13px] text-muted">The tank level falls sharply within half an hour while the truck stands still. Needs a tracker with a fuel sensor.</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-[15px]">
+        <input type="checkbox" className="mt-1" checked={powerCut} onChange={(e) => setPowerCut(e.target.checked)} />
+        <span>
+          Alert when a tracker loses its power feed
+          <span className="block text-[13px] text-muted">The tracker reads 5 volts or less from the truck&apos;s battery. Needs a tracker that reports battery voltage.</span>
         </span>
       </label>
       <ErrorNote error={save.error} />

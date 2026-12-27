@@ -172,7 +172,7 @@ platformRoutes.put('/plans/:id', async (c) => {
     // Companies on the plan get its new truck allowance. Trucks already added stay; the limit
     // only stops new ones.
     // The same goes for what the plan includes.
-    await tx.update(schema.tenant).set({ fleetLimit: input.fleetLimit, features: input.features, updatedAt: new Date() }).where(eq(schema.tenant.planId, id));
+    await tx.update(schema.tenant).set({ fleetLimit: input.fleetLimit, features: input.features, historyDays: input.historyDays ?? null, geofenceLimit: input.geofenceLimit ?? null, updatedAt: new Date() }).where(eq(schema.tenant.planId, id));
     return saved;
   });
   return c.json(row);
@@ -189,6 +189,8 @@ platformRoutes.put('/tenants/:id/plan', async (c) => {
     let planName: string | null = null;
     // Off a plan, a company has every add-on, as before plans listed them.
     let features: string[] | null = null;
+    let historyDays: number | null = null;
+    let geofenceLimit: number | null = null;
     if (planId) {
       const [p] = await tx.select().from(schema.plan).where(eq(schema.plan.id, planId));
       const plan = assertFound(p, 'Plan');
@@ -196,8 +198,10 @@ platformRoutes.put('/tenants/:id/plan', async (c) => {
       fleetLimit = plan.fleetLimit;
       planName = plan.name;
       features = plan.features;
+      historyDays = plan.historyDays;
+      geofenceLimit = plan.geofenceLimit;
     }
-    const [saved] = await tx.update(schema.tenant).set({ planId, fleetLimit, features, updatedAt: new Date() }).where(eq(schema.tenant.id, id)).returning();
+    const [saved] = await tx.update(schema.tenant).set({ planId, fleetLimit, features, historyDays, geofenceLimit, updatedAt: new Date() }).where(eq(schema.tenant.id, id)).returning();
     await setTenant(tx, id);
     await writeAudit(tx, { tenantId: id, actorUserId: null, action: 'tenant.plan_changed', entity: 'tenant', entityId: id, before: { planId: before.planId, fleetLimit: before.fleetLimit }, after: { planId, planName, fleetLimit } });
     return saved;

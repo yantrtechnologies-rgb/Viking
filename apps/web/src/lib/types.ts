@@ -160,7 +160,7 @@ export interface Geofence {
   version: number;
 }
 
-export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION' | 'SOS' | 'BREAKDOWN' | 'IDLING' | 'DELAYED' | 'UNPLANNED_MOVEMENT';
+export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION' | 'SOS' | 'BREAKDOWN' | 'IDLING' | 'DELAYED' | 'UNPLANNED_MOVEMENT' | 'FUEL_DROP' | 'POWER_CUT';
 export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'INFO';
 
 /** One visit by a truck to a marked place. */
@@ -206,4 +206,6 @@ export interface AlertSettings {
   idlingMinutes?: number | null;
   delayMinutes?: number | null;
   unplannedMovement?: boolean;
+  fuelDropAlert?: boolean;
+  powerCutAlert?: boolean;
 }

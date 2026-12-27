@@ -19,7 +19,7 @@ export const POLYGON_MAX_KM = 100;
 export const GEOFENCE_PURPOSES = ['DEPOT', 'CUSTOMER_SITE', 'FUEL_STATION', 'CHECKPOINT', 'NO_GO', 'OTHER'] as const;
 export type GeofencePurpose = (typeof GEOFENCE_PURPOSES)[number];
 
-export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION', 'SOS', 'BREAKDOWN', 'IDLING', 'DELAYED', 'UNPLANNED_MOVEMENT'] as const;
+export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION', 'SOS', 'BREAKDOWN', 'IDLING', 'DELAYED', 'UNPLANNED_MOVEMENT', 'FUEL_DROP', 'POWER_CUT'] as const;
 /** Raised by the crew from the driver app, not by the GPS checker. */
 export const EMERGENCY_KINDS = ['SOS', 'BREAKDOWN'] as const;
 export const emergencySchema = z.object({
@@ -55,6 +55,8 @@ export function alertSeverity(kind: AlertKind, details: Record<string, unknown> 
     case 'STOPPAGE':
     case 'DELAYED':
     case 'UNPLANNED_MOVEMENT':
+    case 'FUEL_DROP':
+    case 'POWER_CUT':
       return 'WARNING';
     case 'GEOFENCE_EXIT':
     case 'IDLING':
@@ -98,10 +100,19 @@ export const alertSettingsSchema = z.object({
   delayMinutes: z.number().int().min(15).max(24 * 60).nullable().optional(),
   /** Alert when a truck that is not on any trip is driven. */
   unplannedMovement: z.boolean().optional(),
+  /** A sudden fall in the tank while the truck stands still. Left out keeps what was set. */
+  fuelDropAlert: z.boolean().optional(),
+  /** The tracker reports that it has lost its power feed. */
+  powerCutAlert: z.boolean().optional(),
 });
 export type AlertSettings = z.infer<typeof alertSettingsSchema>;
 /** New companies start with these; each can be switched off (null). */
-export const DEFAULT_ALERT_SETTINGS: AlertSettings = { overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15, delayMinutes: 60, unplannedMovement: false };
+export const DEFAULT_ALERT_SETTINGS: AlertSettings = { overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15, delayMinutes: 60, unplannedMovement: false, fuelDropAlert: true, powerCutAlert: true };
+
+/** At or below this many volts the tracker has lost its feed from the truck's battery. */
+export const POWER_CUT_VOLTS = 5;
+/** The feed counts as back once it reads at least this. */
+export const POWER_BACK_VOLTS = 9;
 
 /** A truck must be driven this fast, for this long, before it counts as being on the move. */
 export const UNPLANNED_MOVE_KMPH = 10;
@@ -129,6 +140,8 @@ export interface TrackPoint {
   accuracy?: number | null; // metres
   /** Left out or null when the source does not report it. */
   ignition?: boolean | null;
+  /** The truck battery's voltage as the tracker sees it; left out when not reported. */
+  batteryVolts?: number | null;
 }
 
 /** What the checker remembers about a truck between runs. */
@@ -150,6 +163,10 @@ export interface TruckMemory {
   /** Driven without a trip since (absent in older memories). */
   movingSince?: string | null;
   moveAlerted?: boolean;
+  /** The tracker's power feed is cut (absent in older memories). */
+  powerCut?: boolean;
+  /** End of the last sudden fuel fall already reported, so one fall is one alert. */
+  fuelDropUntil?: string;
 }
 
 /** A truck arriving at or leaving a marked place: recorded for every place, alert or not. */
@@ -330,6 +347,17 @@ export function evaluateTruck(input: {
       m.moveAlerted = false;
     }
 
+    // Power feed: a tracker that reads next to nothing from the truck's battery has been
+    // unplugged or the battery has been taken off. One alert until the feed is back.
+    if (settings.powerCutAlert !== false && typeof p.batteryVolts === 'number') {
+      if (!m.powerCut && p.batteryVolts <= POWER_CUT_VOLTS) {
+        m.powerCut = true;
+        raise('POWER_CUT', p.ts, p, null, { volts: Math.round(p.batteryVolts * 10) / 10 });
+      } else if (m.powerCut && p.batteryVolts >= POWER_BACK_VOLTS) {
+        m.powerCut = false;
+      }
+    }
+
     // Idling: standing with the engine on, wherever the truck is. Only a source that reports
     // ignition can say so; one alert per spell.
     if (p.ignition === true && speed !== null && speed < STILL_KMPH) {
@@ -405,6 +433,10 @@ export function describeAlert(kind: AlertKind, details: Record<string, unknown>)
       return `Late for delivery at ${details.stop}: expected ${details.expected}`;
     case 'UNPLANNED_MOVEMENT':
       return `Being driven without a trip (${details.speedKmph} km/h)`;
+    case 'FUEL_DROP':
+      return `Fuel level fell by ${details.amount}${details.unit === 'PERCENT' ? ' percent' : ' litres'} in ${details.minutes} minutes while standing`;
+    case 'POWER_CUT':
+      return `Tracker lost its power feed (${details.volts} V)`;
     case 'IDLING':
       return `Engine running while standing for ${details.minutes} minutes`;
     case 'SOS':

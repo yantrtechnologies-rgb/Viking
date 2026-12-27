@@ -115,7 +115,7 @@ export function analyseFuel(points: FuelReadingPoint[], tankLitres: number | nul
     // the way to the pump is not part of the fill.
     const turn = (to: number, lowest: boolean) => {
       let k = i;
-      for (let j = i + 1; j < to; j++) if (lowest ? r[j]!.level < r[k]!.level : r[j]!.level > r[k]!.level) k = j;
+      for (let j = i + 1; j < to; j++) if (lowest ? r[j]!.level <= r[k]!.level : r[j]!.level >= r[k]!.level) k = j; // the last reading before the change
       return k;
     };
     if (r[top]!.level - r[i]!.level >= threshold) {

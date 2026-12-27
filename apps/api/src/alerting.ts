@@ -7,8 +7,11 @@ import { schema, withScope, type Database, type Tx } from '@viking/db';
 import {
   DEFAULT_ALERT_SETTINGS,
   FIRST_LOOKBACK_MINUTES,
+  FUEL_EVENT_WINDOW_MINUTES,
+  analyseFuel,
   evaluateTruck,
   freshMemory,
+  hasFeature,
   lateDeliveries,
   type AlertSettings,
   type Fence,
@@ -29,7 +32,7 @@ const MAX_WINDOW_MS = 6 * 3600_000;
 
 export async function loadAlertSettings(tx: Tx, tenantId: string): Promise<AlertSettings> {
   const [row] = await tx.select().from(schema.alertSettings).where(eq(schema.alertSettings.tenantId, tenantId));
-  return row ? { overspeedKmph: row.overspeedKmph, stoppageMinutes: row.stoppageMinutes, noSignalMinutes: row.noSignalMinutes, idlingMinutes: row.idlingMinutes, delayMinutes: row.delayMinutes, unplannedMovement: row.unplannedMovement } : DEFAULT_ALERT_SETTINGS;
+  return row ? { overspeedKmph: row.overspeedKmph, stoppageMinutes: row.stoppageMinutes, noSignalMinutes: row.noSignalMinutes, idlingMinutes: row.idlingMinutes, delayMinutes: row.delayMinutes, unplannedMovement: row.unplannedMovement, fuelDropAlert: row.fuelDropAlert, powerCutAlert: row.powerCutAlert } : DEFAULT_ALERT_SETTINGS;
 }
 
 export interface CheckResult {
@@ -108,8 +111,10 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
       );
       // A truck may carry a speed limit of its own.
       const ownLimit = new Map(
-        (await tx.select({ id: schema.vehicle.id, limit: schema.vehicle.speedLimitKmph }).from(schema.vehicle).where(inArray(schema.vehicle.id, vehicleIds))).map((v) => [v.id, v.limit]),
+        (await tx.select({ id: schema.vehicle.id, limit: schema.vehicle.speedLimitKmph, tank: schema.vehicle.fuelTankLitres }).from(schema.vehicle).where(inArray(schema.vehicle.id, vehicleIds))).map((v) => [v.id, v]),
       );
+      const [plan] = await tx.select({ features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, tenantId));
+      const watchFuel = settings.fuelDropAlert !== false && hasFeature(plan?.features, 'FUEL_SENSOR');
       // Assigned counts too: a truck driving to the pickup point is on its trip.
       const assigned = new Set(
         (await tx.select({ vehicleId: schema.trip.vehicleId }).from(schema.trip).where(and(inArray(schema.trip.vehicleId, vehicleIds), eq(schema.trip.status, 'ASSIGNED')))).map((t) => t.vehicleId),
@@ -129,8 +134,29 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
           // A truck with no stored trail yet still has its latest position.
           if (!points.length) points = [{ ts: pos.deviceTs, lat: pos.lat, lng: pos.lng, speed: pos.speed, accuracy: pos.accuracy, source: pos.source, ignition: pos.ignition ?? null }];
         }
-        const out = evaluateTruck({ vehicleId: pos.vehicleId, memory, points, fences, settings: ownLimit.get(pos.vehicleId) ? { ...settings, overspeedKmph: ownLimit.get(pos.vehicleId)! } : settings, engaged: Boolean(trip) || assigned.has(pos.vehicleId), now: nowIso, onTrip: Boolean(trip && ROAD_STAGES.has(trip.status)), route: trip?.plannedRouteId && ROAD_STAGES.has(trip.status) ? routes.get(trip.plannedRouteId) ?? null : null });
+        const out = evaluateTruck({ vehicleId: pos.vehicleId, memory, points, fences, settings: ownLimit.get(pos.vehicleId)?.limit ? { ...settings, overspeedKmph: ownLimit.get(pos.vehicleId)!.limit! } : settings, engaged: Boolean(trip) || assigned.has(pos.vehicleId), now: nowIso, onTrip: Boolean(trip && ROAD_STAGES.has(trip.status)), route: trip?.plannedRouteId && ROAD_STAGES.has(trip.status) ? routes.get(trip.plannedRouteId) ?? null : null });
         result.vehicles++;
+        // A sudden fall in the tank needs the last half hour, not just the newest minute, so it
+        // is read again only for a truck whose new positions carry a fuel reading.
+        if (watchFuel && points.some((x) => typeof x.fuelLitres === 'number' || typeof x.fuelLevelPct === 'number')) {
+          const since = new Date(now.getTime() - (FUEL_EVENT_WINDOW_MINUTES + 15) * 60_000).toISOString();
+          const fuel = analyseFuel(await deps.tracking.trail(tenantId, pos.vehicleId, since, nowIso), ownLimit.get(pos.vehicleId)?.tank);
+          for (const d of fuel.drops) {
+            // A fall already reported, or the tail of one whose start has slid out of the window.
+            if (out.memory.fuelDropUntil && d.at <= out.memory.fuelDropUntil) continue;
+            out.memory.fuelDropUntil = d.until;
+            out.alerts.push({
+              kind: 'FUEL_DROP',
+              occurredAt: d.at,
+              lat: d.lat,
+              lng: d.lng,
+              geofenceId: null,
+              details: { amount: d.amount, unit: fuel.unit, from: d.from, to: d.to, minutes: Math.max(1, Math.round((Date.parse(d.until) - Date.parse(d.at)) / 60_000)) },
+              // The same fall is seen on every run for half an hour: its start time makes it one alert.
+              dedupKey: `FUEL_DROP:${pos.vehicleId}:-:${d.at}`,
+            });
+          }
+        }
         if (out.alerts.length) {
           const inserted = await tx
             .insert(schema.alert)
