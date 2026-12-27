@@ -83,4 +83,42 @@ export const telematicsTopics: GuideTopic[] = [
       'This applies to trucks added or changed after the feature was switched on. A truck added earlier keeps being fed until its record is next saved.',
     ],
   },
+  {
+    id: 'trip-journey',
+    title: 'A trip\u2019s journey from GPS',
+    where: 'Trips → Trips, on the trip\u2019s page',
+    who: 'By default the company admin, the manager, and the fleet owner for their own trucks. Drivers and helpers do not see it.',
+    purpose: [
+      'Once a truck reaches the pickup point, the trip\u2019s page shows what the truck did, worked out from its GPS positions: how far it went, how long it was driving and standing, its speed, and where it stopped. A map shows the road it took beside the planned route, and you can play the journey back.',
+      'Use it to check a trip before billing or settling it: whether the distance matches what was planned, how long the truck stood, and which road it took. The figures are for checking. They do not change the trip, the freight or any charge, and a position by itself is not proof that goods were loaded or delivered.',
+    ],
+    tasks: [
+      {
+        title: 'Check the distance and time of a trip',
+        steps: [
+          'Open the trip from Trips → Trips.',
+          'Scroll to Journey from GPS.',
+          'Read Distance travelled, Driving and Standing. If a route is set on the trip, Planned route and Against the plan show the difference once the trip has unloaded.',
+        ],
+      },
+      {
+        title: 'See which road the truck took and play it back',
+        steps: [
+          'On the map, the green line is the road taken and the blue line is the planned route.',
+          'Click Play to watch the truck move along it. The time and speed at each point are shown beside the slider.',
+          'Drag the slider to jump to any point. Numbered dots mark stops of 5 minutes or more, listed under the map.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'The journey runs from when the truck reaches the pickup point until the goods are unloaded. Positions before and after that are not counted.',
+      'Stops of 5 minutes or more are listed. Shorter pauses still count as standing time.',
+      '"Standing with engine on" appears only when the truck\u2019s source reports ignition; otherwise it says so.',
+      'If GPS was silent for more than 15 minutes, the page says for how long. Across such a gap only the straight line is counted, so the real distance is at least what is shown.',
+      'Rough positions (worse than 200 metres) and impossible jumps (faster than 160 km/h between two points) are left out, and the page says how many.',
+      'While a trip is on the road with a route set, a rough arrival time is shown. It assumes the truck keeps to the planned route at the speed it has been making, with no long stops.',
+      'A trip left open for a long time is read from its last 10 days only. GPS history is kept for 90 days, so older trips show no journey.',
+      'Every time someone opens a trip\u2019s journey, it is written to the audit trail.',
+    ],
+  },
 ];

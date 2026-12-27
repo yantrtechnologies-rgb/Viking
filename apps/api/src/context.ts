@@ -68,6 +68,8 @@ export interface TrailPoint {
   speed: number | null;
   accuracy: number | null;
   source: 'DEVICE' | 'PHONE' | 'SIMULATED';
+  /** Null or left out when the source does not report it. */
+  ignition?: boolean | null;
 }
 
 /** Read side of GPS telemetry; DynamoDB in AWS, in-memory in tests. */

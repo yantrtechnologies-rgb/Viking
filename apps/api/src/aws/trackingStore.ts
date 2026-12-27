@@ -72,7 +72,7 @@ export function dynamoTrackingStore(trackingTable: string, telemetryTable: strin
             }),
           );
           for (const i of res.Items ?? []) {
-            points.push({ ts: i.sk, lat: i.lat, lng: i.lng, speed: i.speed ?? null, accuracy: i.accuracy ?? null, source: i.source });
+            points.push({ ts: i.sk, lat: i.lat, lng: i.lng, speed: i.speed ?? null, accuracy: i.accuracy ?? null, source: i.source, ignition: i.ignition ?? null });
           }
           start = res.LastEvaluatedKey;
         } while (start && points.length < 20_000);

@@ -270,9 +270,10 @@ Still open:
 |---|---|
 | 2a. Framework | Built and live (27 December 2026): adapters, provider catalogue with capabilities, simulated provider, retry and backoff, rate limits, fetch interval, Test now, 14-day sync log, edit, key replacement, disconnect. |
 | 2b. Registration | Built and live (27 December 2026): chassis number, engine number and year of manufacture on the truck forms; Edit details; tracker inventory with lifecycle statuses and configurable quiet and offline times; tracker details (maker, model, SIM, firmware, fitting date); consent record for fleet owners' trucks, enforced at ingest. |
-| 2c. Telemetry | Built, not yet deployed: odometer, fuel level (percent and litres kept apart), engine speed, temperature and hours, battery voltage, fault codes and a validity flag carried from trackers and provider mappings through to the latest position; moving, idling, parked and offline status. |
+| 2c. Telemetry | Built and live (27 December 2026): odometer, fuel level (percent and litres kept apart), engine speed, temperature and hours, battery voltage, fault codes and a validity flag carried from trackers and provider mappings through to the latest position; moving, idling, parked and offline status. |
 | 4a. Live dashboard | Partly built with 2c: count tiles, status filter, status colours, heading arrow, vehicle-data panel. Still to do: clustering, filters by branch and provider, route playback. |
-| 4b onwards | Not started. |
+| 4b. Trips | Built, not yet deployed: distance travelled, driving, standing and idle time, speed, stops, planned versus actual distance, the road taken beside the planned route, playback, and a rough arrival time. Still to do: GPS-assisted arrival and departure offered for a person to confirm, and geofence-based loading and unloading detection. |
+| 4c onwards | Not started. |
 
 Differences from the design above, decided while building:
 

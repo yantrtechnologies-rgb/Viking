@@ -9,6 +9,7 @@ import { TripCosts } from './Fuel';
 import { TripDetention } from './Detention';
 import { TripTracking } from './TrackingLinks';
 import { TripRoute } from './PlannedRoutes';
+import { TripJourney } from './TripJourney';
 import { TripBoard, TripCalendar } from './TripViews';
 import { formatDate, formatDateTime, formatRupees, humanize } from '../lib/format';
 import { useSave } from '../lib/form';
@@ -381,6 +382,7 @@ export function TripDetailPage() {
           <TripCosts tripId={t.id} vehicleId={t.vehicle?.id ?? null} status={t.status} />
           <TripDetention tripId={t.id} status={t.status} />
           <TripRoute tripId={t.id} stops={t.stops} />
+          {can('tracking:history') && can('trip:read') ? <TripJourney tripId={t.id} /> : null}
           <TripTracking tripId={t.id} status={t.status} />
           <section className="flex flex-col gap-3">
             <h2 className="text-[20px] font-semibold">History</h2>
