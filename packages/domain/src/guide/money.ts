@@ -1,4 +1,4 @@
-import type { GuideSection } from './types';
+import type { GuideSection } from './types.js';
 
 /** Help: the Payments and Vendors parts of the menu. */
 export const moneySections: GuideSection[] = [

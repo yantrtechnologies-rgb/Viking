@@ -127,6 +127,8 @@ export interface Deps {
     requestTest(integrationId: string): Promise<void>;
     syncLog(integrationId: string): Promise<unknown[]>;
   };
+  /** The in-app assistant: off until a model is chosen for it. */
+  assistant?: { enabled: boolean };
   /** Extracts verified claims from the request; null means unauthenticated. */
   getClaims: (raw: unknown) => Claims | null;
   outbox?: OutboxPublisher;

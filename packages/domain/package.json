@@ -7,7 +7,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./envelope": "./src/envelope.ts"
+    "./envelope": "./src/envelope.ts",
+    "./guide": "./src/guide/index.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

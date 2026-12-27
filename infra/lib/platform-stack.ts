@@ -352,6 +352,9 @@ export class PlatformStack extends Stack {
     // WhatsApp: the number messages come from, and its id once registered (see the notify worker).
     const whatsappSender = (this.node.tryGetContext('whatsappSender') as string | undefined) ?? '';
     const whatsappPhoneNumberId = (this.node.tryGetContext('whatsappPhoneNumberId') as string | undefined) ?? '';
+    // The model behind the in-app assistant, as a Bedrock inference profile id (for example
+    // "in.anthropic.claude-haiku-5-5"). Empty: the assistant is off and nothing is called or billed.
+    const assistantModel = (this.node.tryGetContext('assistantModel') as string | undefined) ?? '';
     const apiFn = fn('CoreApiFunction', 'api.ts', {
       ...inVpc('CoreApiSg'),
       environment: {
@@ -363,6 +366,7 @@ export class PlatformStack extends Stack {
         WHATSAPP_SENDER: whatsappSender,
         WHATSAPP_PHONE_NUMBER_ID: whatsappPhoneNumberId,
         ALERT_EMAIL_FROM: 'viking@xolnet.in',
+        ASSISTANT_MODEL: assistantModel,
         // Accounts with money or user-management permissions must use two-step sign-in.
         ENFORCE_MFA: 'true',
       },
@@ -696,6 +700,9 @@ export class PlatformStack extends Stack {
       // Place search and route planning are paid per request: limits that cover a busy office
       // typing into search boxes, and stop a stolen session from running up a large bill.
       'ANY /v1/geo/{proxy+}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 5 },
+      // Each question to the assistant is paid for: a few a second across everyone is plenty,
+      // and the daily limits per person and per company sit behind this.
+      'POST /v1/assistant/ask': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 3 },
     };
     const integration = new HttpLambdaIntegration('CoreApiIntegration', apiFn);
     httpApi.addRoutes({
@@ -726,6 +733,31 @@ export class PlatformStack extends Stack {
       authorizer: new HttpJwtAuthorizer('GeoAuthorizer', `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, { jwtAudience: [webClient.userPoolClientId] }),
     });
     for (const r of geoRoutes) apiStage.node.addDependency(r);
+
+    // The in-app assistant. Outside the VPC because it has to reach the AI model; it holds no
+    // company data, accepts only web app tokens, and asks the business API before every answer
+    // (plan, daily limits). Its AWS role is its only credential: there is no API key.
+    const assistantFn = fn('AssistantFunction', 'assistant.ts', {
+      memorySize: 512,
+      timeout: Duration.seconds(29),
+      environment: { CORE_API_URL: `https://${apiDomain}`, ASSISTANT_MODEL: assistantModel },
+    });
+    if (assistantModel) {
+      assistantFn.addToRolePolicy(
+        new PolicyStatement({
+          actions: ['bedrock:InvokeModel'],
+          // The routing profile in this account, and the Claude models it routes to.
+          resources: [`arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${assistantModel}`, 'arn:aws:bedrock:*::foundation-model/anthropic.claude-*'],
+        }),
+      );
+    }
+    const assistantRoutes = httpApi.addRoutes({
+      path: '/v1/assistant/ask',
+      methods: [HttpMethod.POST],
+      integration: new HttpLambdaIntegration('AssistantIntegration', assistantFn),
+      authorizer: new HttpJwtAuthorizer('AssistantAuthorizer', `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, { jwtAudience: [webClient.userPoolClientId] }),
+    });
+    for (const r of assistantRoutes) apiStage.node.addDependency(r);
     // The link's random token is the key; the function looks it up (only its hash is stored).
     const publicRoutes = httpApi.addRoutes({ path: '/public/track/{token}', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
     // The stage's per-route limit names this route, so the route must exist first.
@@ -963,6 +995,7 @@ export class PlatformStack extends Stack {
     alarm('AlertCheckerErrorsAlarm', alertFn.metricErrors(five), 'The minute checker has failed for 15 minutes: no GPS alerts, visits or messages are being produced. See docs/runbooks/operations.md.', 1, 3);
     alarm('GpsIngestErrorsAlarm', gpsIngestFn.metricErrors(five), 'Tracker positions are being refused: 5 or more failures in 5 minutes. See docs/runbooks/operations.md.', 5);
     alarm('GpsPollerErrorsAlarm', pollerFn.metricErrors(five), 'The GPS provider fetcher has failed for 15 minutes: connected providers are not being read. See docs/runbooks/operations.md.', 1, 3);
+    alarm('AssistantErrorsAlarm', assistantFn.metricErrors(five), 'The in-app assistant is failing: 5 or more errors in 5 minutes. People see "could not answer just now". See docs/runbooks/operations.md.', 5);
     alarm('NotifyWorkerErrorsAlarm', notifyFn.metricErrors(five), 'The WhatsApp and email sender is failing. See docs/runbooks/operations.md.');
     for (const [id, q, what] of [
       ['IdentityDlqAlarm', identityDlq, 'An invitation or sign-in change could not be passed to the sign-in service.'],

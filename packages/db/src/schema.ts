@@ -1006,6 +1006,18 @@ export const geoUsage = pgTable('geo_usage', {
   count: integer('count').notNull().default(0),
 });
 
+/** The assistant's daily counts per person. The questions themselves are never stored. */
+export const assistantUsage = pgTable('assistant_usage', {
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  day: date('day').notNull(),
+  questions: integer('questions').notNull().default(0),
+  inputTokens: bigint('input_tokens', { mode: 'number' }).notNull().default(0),
+  outputTokens: bigint('output_tokens', { mode: 'number' }).notNull().default(0),
+  helpful: integer('helpful').notNull().default(0),
+  unhelpful: integer('unhelpful').notNull().default(0),
+});
+
 export const tyre = pgTable('tyre', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull(),

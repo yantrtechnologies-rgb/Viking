@@ -25,6 +25,8 @@ import { decidePinAttempt, simulatedPosition, SIMULATED_YIELDS_TO_REAL_MINUTES, 
 import { createApp } from '../src/app.js';
 import { runAlertCheck } from '../src/alerting.js';
 import { runNotifications } from '../src/notifications.js';
+import { assistantAskSchema } from '@viking/domain';
+import { answerQuestion } from '../src/assistant/answer.js';
 import { runRegularBookings } from '../src/bookingTemplates.js';
 import type { Claims, TrackingStore, TrailPoint, VehiclePosition } from '../src/context.js';
 import { verifyPin } from '../src/pin.js';
@@ -84,6 +86,7 @@ async function main() {
     db,
     // No WhatsApp on this computer: rules can be set up, and messages show as not connected.
     notifications: { sender: null, connected: false, emailFrom: null, results: async () => new Map() },
+    assistant: { enabled: true },
     enforceMfa: true,
     tracking,
     geo: demoGeoProvider,
@@ -251,6 +254,53 @@ async function main() {
       const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+      // The assistant, without any AI model: the local demo never talks to AWS. The real rules
+      // run (limits, topic search, sources); the answer is the first matching Help topic's opening.
+      if (url.pathname === '/v1/assistant/ask' && req.method === 'POST') {
+        const parsed = assistantAskSchema.safeParse(JSON.parse(body?.toString() || 'null'));
+        if (!parsed.success) {
+          res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'VALIDATION', message: parsed.error.issues[0]?.message ?? 'Type a question' }));
+          return;
+        }
+        let left: number | null = null;
+        let refused: { status: number; body: string } | null = null;
+        const out = await answerQuestion(
+          {
+            quota: async () => {
+              const q = await app.fetch(new Request(new URL('/v1/assistant/quota', url), { method: 'POST', headers, body: '{}' }));
+              const text = await q.text();
+              if (!q.ok) {
+                refused = { status: q.status, body: text };
+                throw new Error('refused');
+              }
+              const j = JSON.parse(text) as { reader: 'company' | 'vendor' | 'platform'; roles: string[]; questionsLeftToday: number };
+              left = j.questionsLeftToday;
+              return j;
+            },
+            model: {
+              ask: async ({ messages }) => {
+                const last = messages.at(-1)!.content;
+                const first = last.match(/## (.+)\n(?:Where: (.+)\n)?/);
+                const text = first
+                  ? `This is the local demo, so no AI model is asked. On the live site you would get a written answer here. The closest Help page is "${first[1]}"${first[2] ? ` (${first[2]})` : ''}; it is linked below.`
+                  : 'This is the local demo, so no AI model is asked. Nothing in the Help guide matched that question.';
+                return { text, stop: 'end_turn', inputTokens: Math.round(last.length / 4), outputTokens: Math.round(text.length / 4) };
+              },
+            },
+          },
+          parsed.data,
+        ).catch((e) => {
+          if (refused) return null;
+          throw e;
+        });
+        if (!out) {
+          const r = refused as unknown as { status: number; body: string };
+          res.writeHead(r.status, { 'content-type': 'application/json' }).end(r.body);
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ answer: out.answer, sources: out.sources, declined: out.declined, questionsLeftToday: left }));
+        return;
+      }
       const r = await app.fetch(new Request(url, { method: req.method, headers, body }));
       const out: Record<string, string> = {};
       r.headers.forEach((v, k) => (out[k] = v));

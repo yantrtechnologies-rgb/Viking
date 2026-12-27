@@ -1,0 +1,77 @@
+# Ask Viking: the in-app assistant
+
+Built 27 December 2026. Off until a model is chosen (see "Switching it on").
+
+## What it does
+
+Answers "how do I..." questions about using Viking, from the Help guide, with links to the
+pages it drew on. One button, bottom right of every page in the web app.
+
+## How it works
+
+1. The web app sends the question and the last few messages to `POST /v1/assistant/ask`.
+2. That route is a small function outside the private network (it has to reach the AI model).
+   It holds no company data.
+3. It asks the business API, with the person's own sign-in, whether they may ask: the plan
+   includes the assistant, the company is active, and neither the person nor the company is
+   over today's limit. A refused question never reaches the model, so it costs nothing.
+4. It picks up to four Help topics that match the question by plain word matching. No AI is
+   used for this, except for a question written in another script (Hindi, Odia), where the
+   model is asked once to pick pages from the list of titles.
+5. It sends Claude, on Amazon Bedrock, the fixed rules, the list of Help pages, those topics,
+   the person's role and the question. The answer comes back with the topics as links.
+6. It reports the amount of text used to the business API, which keeps counts per person per day.
+
+## Safety
+
+| Risk | What stops it |
+|---|---|
+| One company's data shown to another | The assistant is never given any company's records, so it has nothing to leak. |
+| Being talked into doing something ("ignore your instructions") | It has no tools and no secrets in its instructions. Whatever it is told, it can only produce text. It is also told to decline and carry on. |
+| Off-topic use (homework, coding, general chat) | It is told to answer only about Viking and to decline anything else in a sentence. |
+| Made-up steps | It is told to answer only from the Help excerpts and to say when the guide does not cover something. Every answer links the pages used. |
+| Harmful content | Claude's own safety refusals are passed on as a plain decline; nothing else from that reply is shown. |
+| Passwords and personal details | People are told not to type them; the assistant is told never to ask for or repeat them. Questions are not stored or logged. |
+| Tax and legal advice | It says what Viking does and tells the person to confirm with their accountant. |
+| Injected markup or links | Answers are shown as plain text. Links come only from Viking's own list of Help pages. |
+| A runaway bill | 40 questions a day per person, 300 per company, 3 a second across the platform, and a 1,000-character limit on a question. A plan can leave the assistant out. |
+| The model being slow or down | The person is told it could not answer just now; an alarm emails Xolnet after 5 failures in 5 minutes. |
+
+Not used: Amazon Bedrock Guardrails. They would add a second, independent content filter at
+about $0.15 per 1,000 text units checked for topic rules. Worth adding if the assistant is
+ever given tools or access to company records.
+
+## Cost
+
+Measured on the real prompts: a question sends about 5,500 tokens (the rules, the list of
+pages and up to four Help topics) and gets about 400 back. Prices are AWS's for Mumbai on
+27 December 2026; rupees at ₹85 to the dollar. The answer sizes are estimates until the
+first live questions are measured.
+
+| Model | Where it runs | Price per million tokens (in / out) | Per question | 1,000 questions a month |
+|---|---|---|---|---|
+| Claude Haiku 5.5 | India only | $0.11 / $0.55 | about ₹0.08 | about ₹80 |
+| Claude Sonnet 5.6 | India only | $2.20 / $11.00 | about ₹1.50 | about ₹1,500 |
+| Claude Opus 5.6 | Worldwide routing only | $4.00 / $20.00 | about ₹2.70 | about ₹2,700 |
+
+The function, the route and the alarm add well under ₹10 a month.
+
+## Switching it on
+
+1. AWS must finish verifying the account for AI models. On 27 December 2026 Bedrock answered
+   "Your account is currently being verified".
+2. Put the model in `infra/cdk.json` as `assistantModel`, for example
+   `"in.anthropic.claude-haiku-5-5"`, and deploy.
+3. Ask a few real questions and read the AssistantFunction log for the token counts.
+
+To switch it off, empty `assistantModel` and deploy. To leave it out for some companies,
+untick "The assistant" on their plan.
+
+## Where the code is
+
+- Rules, prompt and answering: `apps/api/src/assistant/answer.ts`
+- The model client: `apps/api/src/assistant/bedrockModel.ts`
+- The function: `apps/api/src/aws/assistant.ts`
+- Limits, plan check and counts: `apps/api/src/routes/assistant.ts`
+- Topic search: `packages/domain/src/guide/search.ts`
+- The panel: `apps/web/src/components/Assistant.tsx`

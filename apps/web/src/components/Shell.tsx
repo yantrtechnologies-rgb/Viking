@@ -40,6 +40,7 @@ import {
   type LucideIcon, Hexagon, Siren } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
+import { Assistant } from './Assistant';
 import type { Permission } from '@viking/domain';
 import { useSession } from '../lib/session';
 import { cn } from './ui';
@@ -247,6 +248,7 @@ export function Shell() {
 
   return (
     <div className="flex min-h-dvh">
+      <Assistant />
       <aside className="sticky top-0 hidden h-dvh print:!hidden w-[248px] shrink-0 flex-col bg-ink text-[#d5dae2] md:flex">
         <div className="shrink-0 px-5 pb-5 pt-6">
           <p className="font-plate text-[22px] font-bold tracking-[0.02em] text-white">Viking</p>

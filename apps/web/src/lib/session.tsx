@@ -48,6 +48,8 @@ export function SessionProvider({ me, children, onSignOut }: { me: Me; children:
     can: (p) => set.has(p),
     has: (f) => !me.features || me.features.includes(f),
     signOut: async () => {
+      // The assistant's conversation belongs to the person who had it.
+      sessionStorage.removeItem('viking.assistant.turns');
       if (onSignOut) {
         await onSignOut();
         qc.clear();

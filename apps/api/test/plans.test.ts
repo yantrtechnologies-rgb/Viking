@@ -97,11 +97,11 @@ describe('what a plan includes', () => {
   it('a company with no plan, or on a plan that lists nothing, has every add-on', async () => {
     const hq = (await h.call('GET', '/v1/branches', adminB())).body.items[0].id;
     truckB = (await ok(h.call('POST', '/v1/vehicles', adminB(), { branchId: hq, registrationNo: 'OD17B0001', vehicleType: 'Truck' }), 201)).id;
-    expect((await ok(h.call('GET', '/v1/me', adminB()))).features).toHaveLength(5);
+    expect((await ok(h.call('GET', '/v1/me', adminB()))).features).toHaveLength(6);
     expect((await h.call('GET', `/v1/vehicles/${truckB}/fuel-sensor`, adminB())).status).toBe(200);
     // A plan made without saying what it includes has everything.
     const all = await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Everything', fleetLimit: 20, monthlyPrice: 9999 }), 201);
-    expect(all.features).toHaveLength(5);
+    expect(all.features).toHaveLength(6);
   });
 
   it('a plan without an add-on closes it on the server, and says why', async () => {

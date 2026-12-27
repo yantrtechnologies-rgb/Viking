@@ -243,6 +243,14 @@ platformRoutes.get('/usage', async (c) => {
         invoicedAmount: Number(inv?.total ?? 0),
         whatsappMessages: n(await tx.select({ n: count() }).from(schema.notification).where(inMonth(schema.notification))),
         mapLookups: Number(geo?.n ?? 0),
+        assistantQuestions: Number(
+          (
+            await tx
+              .select({ n: sql<string>`coalesce(sum(${schema.assistantUsage.questions}), 0)` })
+              .from(schema.assistantUsage)
+              .where(and(gte(schema.assistantUsage.day, firstDay), lt(schema.assistantUsage.day, nextFirstDay)))
+          )[0]?.n ?? 0,
+        ),
       };
     });
     const plan = t.planId ? planOf.get(t.planId) : undefined;

@@ -31,3 +31,4 @@ export * from './customerPortal.js';
 export * from './fuelSensor.js';
 export * from './gpsReview.js';
 export * from './stageSuggestion.js';
+export * from './assistant.js';

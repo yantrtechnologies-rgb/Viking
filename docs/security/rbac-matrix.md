@@ -12,6 +12,10 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/alerts` | alert:read |
 | `POST /v1/alerts/acknowledge` | alert:write |
 | `POST /v1/alerts/close` | alert:write |
+| `POST /v1/assistant/feedback` | refused: Your sign-in has no role in this company |
+| `POST /v1/assistant/quota` | refused: Your sign-in has no role in this company |
+| `GET /v1/assistant/status` | refused: Your sign-in has no role in this company |
+| `POST /v1/assistant/usage` | refused: Your sign-in has no role in this company |
 | `GET /v1/attendance` | attendance:read |
 | `PUT /v1/attendance` | attendance:write |
 | `GET /v1/attendance/summary` | attendance:read |

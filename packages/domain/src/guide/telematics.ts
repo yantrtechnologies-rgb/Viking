@@ -1,4 +1,4 @@
-import type { GuideTopic } from './types';
+import type { GuideTopic } from './types.js';
 
 /** Topics added with the telematics work; index.ts places them at the end of Tracking. */
 export const telematicsTopics: GuideTopic[] = [

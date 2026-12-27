@@ -9,7 +9,7 @@ import { z } from 'zod';
  * Add-on features a plan may include. Everything else in Viking (trips, invoices, the live
  * map, alerts in the app) is part of every plan. A company with no plan has all of them.
  */
-export const PLAN_FEATURES = ['LOCATION_HISTORY', 'GPS_CONNECTIONS', 'ALERT_MESSAGES', 'FUEL_SENSOR', 'BILLING_CHECK'] as const;
+export const PLAN_FEATURES = ['LOCATION_HISTORY', 'GPS_CONNECTIONS', 'ALERT_MESSAGES', 'FUEL_SENSOR', 'BILLING_CHECK', 'ASSISTANT'] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 export const PLAN_FEATURE_LABEL: Record<PlanFeature, { name: string; what: string }> = {
   LOCATION_HISTORY: { name: 'Location history', what: 'Where a truck has been: its trail, a trip\u2019s journey and playback, and visits to marked places.' },
@@ -17,6 +17,7 @@ export const PLAN_FEATURE_LABEL: Record<PlanFeature, { name: string; what: strin
   ALERT_MESSAGES: { name: 'Alert messages', what: 'Sending alerts by WhatsApp and email. Alerts still show in the app without it.' },
   FUEL_SENSOR: { name: 'Fuel from the tracker', what: 'Tank level, fills, sudden drops and mileage from a tracker\u2019s fuel sensor.' },
   BILLING_CHECK: { name: 'GPS check before billing', what: 'GPS waiting time and distance beside what a trip is billed on.' },
+  ASSISTANT: { name: 'The assistant', what: 'Answers how-to questions about Viking from the Help guide. Each question costs a little to answer.' },
 };
 
 /** The platform keeps positions this long, whatever a plan says. */

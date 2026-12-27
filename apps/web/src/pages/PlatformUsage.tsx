@@ -32,6 +32,7 @@ interface UsageRow {
   invoicedAmount: number;
   whatsappMessages: number;
   mapLookups: number;
+  assistantQuestions?: number;
   fleet: { share: number; state: 'OK' | 'NEAR' | 'FULL' };
 }
 interface Usage {
@@ -80,7 +81,7 @@ export function PlatformUsage() {
         ) : !usage.data?.items.length ? (
           <Empty title="No companies yet">Onboard a company on the Companies page first.</Empty>
         ) : (
-          <Table head={['Company', 'Plan', 'Trucks', 'People', 'Trips', 'Invoiced', 'WhatsApp', 'Map lookups']}>
+          <Table head={['Company', 'Plan', 'Trucks', 'People', 'Trips', 'Invoiced', 'WhatsApp', 'Map lookups', 'Assistant questions']}>
             {usage.data.items.map((r) => (
               <tr key={r.tenantId}>
                 <Td>
@@ -124,11 +125,12 @@ export function PlatformUsage() {
                 </Td>
                 <Td className="tabular-nums">{num.format(r.whatsappMessages)}</Td>
                 <Td className="tabular-nums">{num.format(r.mapLookups)}</Td>
+                <Td className="tabular-nums">{num.format(r.assistantQuestions ?? 0)}</Td>
               </tr>
             ))}
           </Table>
         )}
-        <p className="text-[13px] text-muted">Trucks and people are as of now. Trips, invoices, WhatsApp messages and map lookups are for the chosen month, in India time.</p>
+        <p className="text-[13px] text-muted">Trucks and people are as of now. Trips, invoices, WhatsApp messages, map lookups and assistant questions are for the chosen month, in India time.</p>
       </section>
 
       <section className="flex flex-col gap-3">

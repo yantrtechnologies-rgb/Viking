@@ -73,6 +73,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     outbox,
     tracking,
     sealKey: seal.publicKey,
+    assistant: { enabled: true },
     integrationControl: {
       requestTest: async (id) => void testRequests.push(id),
       syncLog: async (id) => [{ at: '2026-12-27T06:00:00.000Z', ok: true, state: 'OK', received: 2, stored: 2, for: id }],
