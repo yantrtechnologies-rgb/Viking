@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { confirmResetPassword, confirmSignIn, resetPassword, signIn, signOut } from 'aws-amplify/auth';
 import { useState, type FormEvent } from 'react';
-import { Button, ErrorNote, Field, Input, Plate } from '../components/ui';
+import { Button, ErrorNote, Field, Input } from '../components/ui';
+import { Landing } from './Landing';
 
 type Step = 'signIn' | 'newPassword' | 'code' | 'forgot' | 'reset';
 
@@ -63,25 +64,8 @@ export function Login() {
   }
 
   return (
-    <div className="grid min-h-dvh md:grid-cols-[1.1fr_1fr]">
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-white md:flex">
-        <p className="font-plate text-[26px] font-bold tracking-[0.02em]">Viking</p>
-        <div className="max-w-[30ch]">
-          <Plate reg="OD02VK0001" size="lg" />
-          <p className="mt-8 text-[34px] font-semibold leading-[1.15] tracking-[-0.01em]">
-            Every truck, trip and rupee in one place.
-          </p>
-          <p className="mt-4 text-[17px] leading-relaxed text-[#b9c1cc]">
-            Fleet, cargo, fuel and billing for transport companies and the owners whose trucks they run.
-          </p>
-        </div>
-        <div className="h-[3px] w-24 bg-marigold" aria-hidden />
-      </section>
-
-      <section className="flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-[380px]">
-          <p className="mb-8 font-plate text-[24px] font-bold md:hidden">Viking</p>
-
+    <Landing>
+      <div className="w-full">
           {step === 'signIn' && (
             <form
               className="flex flex-col gap-4"
@@ -228,8 +212,7 @@ export function Login() {
               </Button>
             </form>
           )}
-        </div>
-      </section>
-    </div>
+      </div>
+    </Landing>
   );
 }

@@ -1,15 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { getConfig } from '../lib/config';
 import { chooseLocalPerson } from '../lib/devAuth';
+import { Landing } from './Landing';
 
 /** Local demo only: pick who to be. Shown instead of the real sign-in when config.json offers demo people. */
 export function LocalSignIn() {
   const qc = useQueryClient();
   const cfg = getConfig();
   return (
-    <main className="mx-auto flex max-w-[560px] flex-col gap-6 px-6 py-16">
+    <Landing>
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <h1 className="text-[28px] font-semibold">Viking demo on this computer</h1>
+        <h2 className="text-[22px] font-semibold">Viking demo on this computer</h2>
         <p className="text-[16px] text-muted">Demo data for Mahanadi Roadlines. Choose who to sign in as; each person sees what their role allows.</p>
       </div>
       <ul className="flex flex-col divide-y divide-rule border-y border-rule">
@@ -48,6 +50,7 @@ export function LocalSignIn() {
           </table>
         </section>
       ) : null}
-    </main>
+    </div>
+    </Landing>
   );
 }

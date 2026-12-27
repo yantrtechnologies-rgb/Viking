@@ -61,3 +61,204 @@
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
+
+/* ------------------------------------------------------------------ landing page highway
+   A road in real perspective, built from plain boxes: no images, no 3D library. The road is a
+   flat plane tipped back; each truck is a box standing on it. The camera travels with the
+   traffic, so the lane markings run towards you and the trucks drift a little against each other. */
+.hw-scene {
+  position: relative;
+  height: clamp(280px, 46vw, 560px);
+  overflow: hidden;
+  perspective: 1000px;
+  /* The road vanishes exactly where the sky meets the ground. A plane tipped back 72 degrees
+     meets its horizon tan(18deg) x the viewing distance above the eye line: 325px at 1000px. */
+  perspective-origin: var(--hw-x, 50%) calc(30% + 325px);
+  /* Night sky lifting to first light at the horizon. */
+  background: linear-gradient(180deg, #1c2533 0%, #232f42 18%, #4a4038 27%, #c98a1c 29.6%, #f0b93a 30%, #2a3442 30.6%);
+}
+.hw-road {
+  position: absolute;
+  left: var(--hw-x, 50%);
+  bottom: -6%;
+  width: 1240px;
+  /* Long enough to run all the way to the horizon. */
+  height: 16000px;
+  margin-left: -620px;
+  transform: rotateX(72deg);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  background:
+    /* edge lines */
+    linear-gradient(90deg, transparent 0 3.2%, #f5f6f4 3.2% 4%, transparent 4% 96%, #f5f6f4 96% 96.8%, transparent 96.8%),
+    /* the tarmac, a little lighter down the middle where the tyres run */
+    linear-gradient(90deg, #232c39 0%, #2b3544 50%, #232c39 100%);
+}
+/* Three dashed dividers make four lanes. One element, so they move as one. */
+.hw-dashes {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(180deg, #e3a21a 0 55%, transparent 55%),
+    linear-gradient(180deg, #f5f6f4 0 55%, transparent 55%),
+    linear-gradient(180deg, #e3a21a 0 55%, transparent 55%);
+  background-size: 12px 260px;
+  background-repeat: repeat-y;
+  background-position: 27% 0, 50% 0, 73% 0;
+  animation: hw-run 0.9s linear infinite;
+}
+@keyframes hw-run {
+  to {
+    background-position: 27% 260px, 50% 260px, 73% 260px;
+  }
+}
+/* A truck: an invisible footprint on the road that the faces of the box hang from. */
+.hw-truck {
+  position: absolute;
+  width: 190px;
+  height: 520px;
+  margin-left: -95px;
+  transform-style: preserve-3d;
+  animation: hw-drift var(--drift, 9s) ease-in-out infinite alternate;
+}
+@keyframes hw-drift {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--travel, -160px)); }
+}
+.hw-face {
+  position: absolute;
+  backface-visibility: hidden;
+}
+/* Shadow on the tarmac. */
+.hw-shadow {
+  inset: -14px -18px -30px -18px;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent);
+}
+/* Roof: lifted straight up off the road. */
+.hw-roof {
+  left: 0;
+  top: 120px;
+  width: 190px;
+  height: 400px;
+  transform: translateZ(210px);
+  background: var(--body);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 26px;
+}
+.hw-roof span {
+  font-family: var(--font-plate);
+  font-weight: 700;
+  font-size: 40px;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--ink-on-body);
+  /* Read from behind the truck, so the word runs across the roof. */
+}
+/* Rear doors: stand up from the back edge of the footprint, facing the camera. */
+.hw-rear {
+  left: 0;
+  bottom: 0;
+  width: 190px;
+  height: 210px;
+  transform-origin: 50% 100%;
+  transform: rotateX(-90deg);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2%, transparent 2% 49%, rgba(0, 0, 0, 0.3) 49% 51%, transparent 51% 98%, rgba(0, 0, 0, 0.18) 98%), var(--body-dark);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  padding-bottom: 12px;
+}
+.hw-rear b {
+  margin-bottom: auto;
+  margin-top: 30px;
+  font-family: var(--font-plate);
+  font-weight: 700;
+  font-size: 34px;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: var(--ink-on-body);
+}
+.hw-plate {
+  background: #f5d21f;
+  color: #1c2533;
+  font-family: var(--font-plate);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1;
+  padding: 4px 9px;
+  border: 2px solid #1c2533;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.hw-lamps {
+  display: flex;
+  justify-content: space-between;
+  width: 86%;
+}
+.hw-lamps i {
+  width: 26px;
+  height: 12px;
+  background: #d4432c;
+  box-shadow: 0 0 16px 4px rgba(212, 67, 44, 0.75);
+}
+/* Sides: stand up from the left and right edges. */
+.hw-side {
+  top: 120px;
+  width: 210px;
+  height: 400px;
+  background: var(--body-side);
+}
+.hw-side-l {
+  left: 0;
+  transform-origin: 0 50%;
+  transform: rotateY(-90deg);
+}
+.hw-side-r {
+  right: 0;
+  transform-origin: 100% 50%;
+  transform: rotateY(90deg);
+}
+/* The cab, ahead of the container and a little lower. */
+.hw-cab-roof {
+  left: 12px;
+  top: 0;
+  width: 166px;
+  height: 112px;
+  transform: translateZ(170px);
+  background: #e9ece7;
+}
+.hw-cab-rear {
+  left: 12px;
+  top: 0;
+  width: 166px;
+  height: 170px;
+  margin-top: -58px;
+  transform-origin: 50% 100%;
+  transform: translateY(0) rotateX(-90deg);
+  background: #c9cfc8;
+}
+/* Far trucks fade into the morning haze. */
+.hw-haze {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0 30%, rgba(42, 52, 66, 0.9) 30.6%, rgba(42, 52, 66, 0) 55%);
+}
+/* As the backdrop of the first screen: fills its box, and the road runs under the headline,
+   left of the sign-in. */
+.hw-scene.hw-fill {
+  height: 100%;
+  --hw-x: 37%;
+}
+@media (max-width: 760px) {
+  /* Shrink the whole road, trucks and all, so four lanes fit a phone. */
+  .hw-scene { height: 300px; }
+  .hw-road { transform: rotateX(72deg) scale(0.36); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hw-dashes, .hw-truck { animation: none; }
+}
