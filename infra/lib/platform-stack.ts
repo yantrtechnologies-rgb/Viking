@@ -584,6 +584,21 @@ export class PlatformStack extends Stack {
     });
     apiFn.addEnvironment('SEAL_PUBLIC_KEY', sealKeyPair.getAttString('PublicKey'));
 
+    // Throwaway company for a load test (apps/api/scripts/loadTestSetup.ts). Only present when
+    // the stack is deployed with `-c loadTest=true`; the next ordinary deployment removes it.
+    if (this.node.tryGetContext('loadTest') === 'true') {
+      const loadFn = fn('LoadTestSetupFunction', '../../scripts/loadTestSetup.ts', {
+        ...inVpc('LoadTestSetupSg'),
+        memorySize: 1024,
+        timeout: Duration.minutes(14),
+        environment: { ...dbEnv, OUTBOX_TABLE: outboxTable.tableName, TRACKING_TABLE: trackingTable.tableName, TELEMETRY_TABLE: telemetryTable.tableName },
+      });
+      db.grantConnect(loadFn, APP_DB_USER);
+      outboxTable.grantReadWriteData(loadFn);
+      trackingTable.grantReadData(loadFn);
+      telemetryTable.grantReadData(loadFn);
+    }
+
     // One-time demo company loader (apps/api/scripts/demoLoader.ts). Only present when the
     // stack is deployed with `-c demoLoader=true`; the next ordinary deployment removes it.
     if (this.node.tryGetContext('demoLoader') === 'true') {
