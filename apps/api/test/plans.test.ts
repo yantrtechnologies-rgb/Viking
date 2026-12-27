@@ -134,3 +134,25 @@ describe('what a plan includes', () => {
     expect((await h.call('GET', '/v1/geofence-visits', adminB())).status).toBe(200);
   });
 });
+
+describe('platform health', () => {
+  it('is for the platform admin only, and shows counts per company without their records', async () => {
+    expect((await h.call('GET', '/v1/platform/health', adminA())).status).toBe(403);
+    const r = await ok(h.call('GET', '/v1/platform/health', platformAdmin));
+    expect(r.database.ok).toBe(true);
+    expect(r.outbox).toHaveProperty('waiting');
+    const co = r.companies.find((x: any) => x.tenantId === a);
+    expect(co).toMatchObject({ name: 'Sambalpur Lines', activeVehicles: 3, trucksWithPosition: 0, trucksReporting: 0, lastPositionMinutesAgo: null, emergenciesWaiting: 0 });
+    expect(Object.keys(co).sort()).toEqual(['activeVehicles', 'emergenciesWaiting', 'lastPositionMinutesAgo', 'messagesLast24h', 'name', 'oldestEmergencyMinutes', 'openAlerts', 'tenantId', 'trucksReporting', 'trucksWithPosition']);
+    expect(Array.isArray(r.attention)).toBe(true);
+  });
+
+  it('counts trucks that reported in the last hour', async () => {
+    const trucks = (await ok(h.call('GET', '/v1/vehicles', adminA()))).items;
+    const pos = (id: string, minutesAgo: number) => ({ vehicleId: id, lat: 21.4, lng: 83.9, accuracy: 8, speed: 0, heading: null, deviceTs: new Date(Date.now() - minutesAgo * 60_000).toISOString(), receivedAt: new Date().toISOString(), source: 'DEVICE' as const, deviceId: 'd', ownerId: null });
+    h.positions.set(a, [pos(trucks[0].id, 5), pos(trucks[1].id, 300)]);
+    const r = await ok(h.call('GET', '/v1/platform/health', platformAdmin));
+    expect(r.companies.find((x: any) => x.tenantId === a)).toMatchObject({ trucksWithPosition: 2, trucksReporting: 1, lastPositionMinutesAgo: 5 });
+    expect(r.tracking).toMatchObject({ trucksReporting: 1, lastPositionMinutesAgo: 5 });
+  });
+});

@@ -405,4 +405,40 @@ export const telematicsTopics: GuideTopic[] = [
       'Nothing recorded is deleted when an extra is taken away: history, visits and rules are kept and reappear if the extra is added back.',
     ],
   },
+  {
+    id: 'platform-health',
+    title: 'Platform health and alarms',
+    where: 'For Xolnet: Platform → Platform health',
+    who: 'Only the platform admin at Xolnet.',
+    purpose: [
+      'One screen that says whether Viking is working right now: whether the database answers, whether events such as invitations and alert messages are being passed on, when the alert checker last recorded something, and how many trucks each company has reporting. It shows counts only; no company\u2019s trips, customers or money appear here.',
+      'Separately, alarms email viking@xolnet.in when something breaks: errors in the app, the minute checker failing, trackers being refused, messages failing to send, or the database running short of power or space.',
+    ],
+    tasks: [
+      {
+        title: 'Check the platform',
+        steps: [
+          'Sign in as the platform admin and open Platform → Platform health.',
+          'Read the box at the top. "Nothing needs a look" means all is well. Otherwise each line says what is wrong.',
+          'Under By company, see how many of each company\u2019s trucks reported in the last hour and whether an SOS or breakdown is waiting.',
+        ],
+      },
+      {
+        title: 'Start getting alarm emails',
+        steps: [
+          'Open the viking@xolnet.in mailbox.',
+          'Find the email from AWS Notifications with the subject "AWS Notification - Subscription Confirmation".',
+          'Click "Confirm subscription" in it. Until this is done, no alarm email arrives.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'The page refreshes every minute.',
+      'A truck counts as reporting if its last position is less than an hour old.',
+      'An SOS or breakdown open for more than 30 minutes is listed at the top, with the company\u2019s name.',
+      'Events waiting for more than 10 minutes are listed at the top; they are retried every minute by themselves.',
+      'Each alarm also emails when the problem clears.',
+      'What each alarm means and what to do about it is written in docs/runbooks/operations.md in the code repository.',
+    ],
+  },
 ];

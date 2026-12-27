@@ -5,6 +5,7 @@ import {
   Fuel,
   ReceiptIndianRupee,
   Landmark,
+  Activity,
   Gauge,
   LogOut,
   ShieldCheck,
@@ -157,6 +158,7 @@ const platformNav: NavGroup[] = [
     items: [
       { to: '/platform', label: 'Companies', icon: ShieldCheck },
       { to: '/platform/usage', label: 'Plans and usage', icon: Gauge },
+      { to: '/platform/health', label: 'Platform health', icon: Activity },
       { to: '/help', label: 'Help', icon: LifeBuoy },
     ],
   },

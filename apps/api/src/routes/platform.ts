@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { enqueueEvent, schema, setTenant, withScope, writeAudit } from '@viking/db';
@@ -264,5 +264,96 @@ platformRoutes.get('/usage', async (c) => {
       nearLimit: active.filter((i) => i.fleet.state !== 'OK').length,
     },
     items,
+  });
+});
+
+// ------------------------------------------------------------------ health
+/** A truck that reported within this long counts as reporting now. */
+const REPORTING_MINUTES = 60;
+/** Thresholds past which something is listed as needing a look. */
+const OUTBOX_LATE_MINUTES = 10;
+const CHECKER_LATE_MINUTES = 15;
+const SOS_LATE_MINUTES = 30;
+
+/**
+ * How the platform is doing right now, for Xolnet: is the database answering, are events being
+ * passed on, is the alert checker running, and per company how many trucks are reporting and
+ * whether an emergency is waiting. Counts only; no company's records are shown.
+ */
+platformRoutes.get('/health', async (c) => {
+  const deps = c.get('deps');
+  const now = new Date();
+  const minutesSince = (d: Date | null | undefined) => (d ? Math.round((now.getTime() - d.getTime()) / 60_000) : null);
+  const n = (rows: Array<{ n: number | string }>) => Number(rows[0]?.n ?? 0);
+
+  const started = Date.now();
+  const tenants = await withScope(deps.db, platform, (tx) => tx.select().from(schema.tenant).where(eq(schema.tenant.status, 'ACTIVE')).orderBy(asc(schema.tenant.name)));
+  const databaseMs = Date.now() - started;
+
+  let outboxPending = 0;
+  let outboxOldest: Date | null = null;
+  let checkerLast: Date | null = null;
+  let lastPosition: Date | null = null;
+  const companies = [];
+  for (const t of tenants) {
+    const positions = deps.tracking ? await deps.tracking.positions(t.id) : [];
+    const reporting = positions.filter((x) => now.getTime() - Date.parse(x.deviceTs) <= REPORTING_MINUTES * 60_000).length;
+    const newest = positions.reduce<Date | null>((a, x) => (!a || Date.parse(x.deviceTs) > a.getTime() ? new Date(x.deviceTs) : a), null);
+    if (newest && (!lastPosition || newest > lastPosition)) lastPosition = newest;
+    const row = await withScope(deps.db, { tenantId: t.id }, async (tx) => {
+      const [pending] = await tx.select({ n: count(), oldest: sql<Date | null>`min(${schema.outboxEvent.createdAt})` }).from(schema.outboxEvent).where(isNull(schema.outboxEvent.relayedAt));
+      const [checker] = await tx.select({ last: sql<Date | null>`max(${schema.vehicleAlertState.updatedAt})` }).from(schema.vehicleAlertState);
+      const [emergency] = await tx
+        .select({ n: count(), oldest: sql<Date | null>`min(${schema.alert.createdAt})` })
+        .from(schema.alert)
+        .where(and(eq(schema.alert.status, 'OPEN'), inArray(schema.alert.kind, ['SOS', 'BREAKDOWN'])));
+      return {
+        activeVehicles: n(await tx.select({ n: count() }).from(schema.vehicle).where(ne(schema.vehicle.status, 'INACTIVE'))),
+        openAlerts: n(await tx.select({ n: count() }).from(schema.alert).where(eq(schema.alert.status, 'OPEN'))),
+        messagesToday: n(await tx.select({ n: count() }).from(schema.notification).where(gte(schema.notification.createdAt, new Date(now.getTime() - 86_400_000)))),
+        pending: Number(pending?.n ?? 0),
+        pendingOldest: pending?.oldest ? new Date(pending.oldest) : null,
+        checkerLast: checker?.last ? new Date(checker.last) : null,
+        emergencies: Number(emergency?.n ?? 0),
+        emergencyOldest: emergency?.oldest ? new Date(emergency.oldest) : null,
+      };
+    });
+    outboxPending += row.pending;
+    if (row.pendingOldest && (!outboxOldest || row.pendingOldest < outboxOldest)) outboxOldest = row.pendingOldest;
+    if (row.checkerLast && (!checkerLast || row.checkerLast > checkerLast)) checkerLast = row.checkerLast;
+    companies.push({
+      tenantId: t.id,
+      name: t.name,
+      activeVehicles: row.activeVehicles,
+      trucksWithPosition: positions.length,
+      trucksReporting: reporting,
+      lastPositionMinutesAgo: minutesSince(newest),
+      openAlerts: row.openAlerts,
+      emergenciesWaiting: row.emergencies,
+      oldestEmergencyMinutes: minutesSince(row.emergencyOldest),
+      messagesLast24h: row.messagesToday,
+    });
+  }
+
+  const outboxOldestMinutes = minutesSince(outboxOldest);
+  const checkerMinutes = minutesSince(checkerLast);
+  const positionMinutes = minutesSince(lastPosition);
+  const attention: string[] = [];
+  if (outboxOldestMinutes !== null && outboxOldestMinutes > OUTBOX_LATE_MINUTES) attention.push(`Events have been waiting to be passed on for ${outboxOldestMinutes} minutes (${outboxPending} waiting). Invitations, WhatsApp and email messages and tracker changes depend on this.`);
+  // The checker only writes when a truck has reported something new, so silence means trouble only while trucks are reporting.
+  if (positionMinutes !== null && positionMinutes <= 5 && (checkerMinutes === null || checkerMinutes > CHECKER_LATE_MINUTES)) attention.push(`Trucks are reporting but the alert checker has not recorded anything for ${checkerMinutes ?? 'a long'} minutes.`);
+  for (const co of companies) {
+    if (co.emergenciesWaiting && (co.oldestEmergencyMinutes ?? 0) > SOS_LATE_MINUTES) attention.push(`${co.name}: ${co.emergenciesWaiting} SOS or breakdown ${co.emergenciesWaiting === 1 ? 'alert has' : 'alerts have'} been open for ${co.oldestEmergencyMinutes} minutes.`);
+  }
+
+  return c.json({
+    checkedAt: now.toISOString(),
+    database: { ok: true, answeredInMs: databaseMs },
+    outbox: { waiting: outboxPending, oldestMinutes: outboxOldestMinutes },
+    alertChecker: { lastRecordedMinutesAgo: checkerMinutes },
+    tracking: { lastPositionMinutesAgo: positionMinutes, trucksReporting: companies.reduce((a, x) => a + x.trucksReporting, 0), trucksWithPosition: companies.reduce((a, x) => a + x.trucksWithPosition, 0) },
+    messaging: { whatsappConnected: Boolean(deps.notifications?.connected), emailFrom: deps.notifications?.emailFrom ?? null },
+    attention,
+    companies,
   });
 });

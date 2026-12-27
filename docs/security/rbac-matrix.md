@@ -129,6 +129,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/planned-routes/:id` | vehicle:read |
 | `PUT /v1/planned-routes/:id` | geofence:write |
 | `POST /v1/planned-routes/:id/active` | geofence:write |
+| `GET /v1/platform/health` | platform administrator |
 | `GET /v1/platform/plans` | platform administrator |
 | `POST /v1/platform/plans` | platform administrator |
 | `PUT /v1/platform/plans/:id` | platform administrator |

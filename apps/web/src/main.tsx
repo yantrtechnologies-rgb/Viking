@@ -148,6 +148,7 @@ const platformRouter = createBrowserRouter([
     children: [
       { path: '/platform', element: <Platform /> },
       { path: '/platform/usage', element: <PlatformUsage /> },
+      { path: '/platform/health', lazy: async () => ({ Component: (await import('./pages/PlatformHealth')).PlatformHealth }) },
       // The guide is long; it loads only when someone opens it.
       { path: '/help', lazy: async () => ({ Component: (await import('./pages/Help')).Help }) },
       { path: '*', element: <Navigate to="/platform" replace /> },

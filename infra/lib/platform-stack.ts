@@ -70,6 +70,10 @@ import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Trigger } from 'aws-cdk-lib/triggers';
 import { CustomResource } from 'aws-cdk-lib';
+import { Alarm, ComparisonOperator, TreatMissingData, type IMetric } from 'aws-cdk-lib/aws-cloudwatch';
+import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
+import { Topic } from 'aws-cdk-lib/aws-sns';
+import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { AwsCustomResource, AwsCustomResourcePolicy, PhysicalResourceId, Provider } from 'aws-cdk-lib/custom-resources';
 import { CfnAPIKey } from 'aws-cdk-lib/aws-location';
@@ -452,7 +456,7 @@ export class PlatformStack extends Stack {
     });
     db.secret!.grantRead(orchestratorFn);
     migrateFn.grantInvoke(orchestratorFn);
-    new Trigger(this, 'MigrateOnDeploy', {
+    const migrateTrigger = new Trigger(this, 'MigrateOnDeploy', {
       handler: orchestratorFn,
       executeAfter: [db, migrateFn],
       executeOnHandlerChange: true,
@@ -914,6 +918,46 @@ export class PlatformStack extends Stack {
       distributionPaths: ['/index.html', '/config.json', '/', '/sw.js', '/driver.webmanifest'],
     });
     shell.node.addDependency(assets);
+
+    // ---------------------------------------------------------------- deploy order
+    // New code must not run before the database change it needs. Without this a function could
+    // be swapped in a few seconds before its migration finished and fail until it did.
+    for (const f of [apiFn, alertFn, sweeperFn]) f.node.addDependency(migrateTrigger);
+
+    // ---------------------------------------------------------------- alarms
+    // One topic; each alarm emails it. The address is asked to confirm once, by AWS.
+    const alarmTopic = new Topic(this, 'AlarmTopic', { displayName: 'Viking alarms', enforceSSL: true });
+    const alarmEmail = (this.node.tryGetContext('alarmEmail') as string | undefined) ?? 'viking@xolnet.in';
+    if (alarmEmail) alarmTopic.addSubscription(new EmailSubscription(alarmEmail));
+    const tellSomeone = new SnsAction(alarmTopic);
+    const alarm = (id: string, metric: IMetric, description: string, threshold = 1, periods = 1, below = false) => {
+      const a = new Alarm(this, id, {
+        metric,
+        threshold,
+        evaluationPeriods: periods,
+        comparisonOperator: below ? ComparisonOperator.LESS_THAN_THRESHOLD : ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: TreatMissingData.NOT_BREACHING,
+        alarmDescription: description,
+      });
+      a.addAlarmAction(tellSomeone);
+      a.addOkAction(tellSomeone);
+    };
+    const five = { period: Duration.minutes(5), statistic: 'Sum' };
+    alarm('ApiErrorsAlarm', apiFn.metricErrors(five), 'The business API is failing: 5 or more errors in 5 minutes. People see errors in the app. See docs/runbooks/operations.md.', 5);
+    alarm('ApiServerErrorAlarm', httpApi.metricServerError(five), 'The API is answering with server errors: 5 or more in 5 minutes. See docs/runbooks/operations.md.', 5);
+    alarm('AlertCheckerErrorsAlarm', alertFn.metricErrors(five), 'The minute checker has failed for 15 minutes: no GPS alerts, visits or messages are being produced. See docs/runbooks/operations.md.', 1, 3);
+    alarm('GpsIngestErrorsAlarm', gpsIngestFn.metricErrors(five), 'Tracker positions are being refused: 5 or more failures in 5 minutes. See docs/runbooks/operations.md.', 5);
+    alarm('GpsPollerErrorsAlarm', pollerFn.metricErrors(five), 'The GPS provider fetcher has failed for 15 minutes: connected providers are not being read. See docs/runbooks/operations.md.', 1, 3);
+    alarm('NotifyWorkerErrorsAlarm', notifyFn.metricErrors(five), 'The WhatsApp and email sender is failing. See docs/runbooks/operations.md.');
+    for (const [id, q, what] of [
+      ['IdentityDlqAlarm', identityDlq, 'An invitation or sign-in change could not be passed to the sign-in service.'],
+      ['NotifyDlqAlarm', notifyDlq, 'An alert message could not be sent after several tries.'],
+      ['TrackingDlqAlarm', trackingDlq, 'A tracker or truck change could not be passed to the tracking store.'],
+    ] as const) {
+      alarm(id, q.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: 'Maximum' }), `${what} The event is parked in a queue for 14 days. See docs/runbooks/operations.md.`);
+    }
+    alarm('DatabaseCpuAlarm', db.metricCPUUtilization({ period: Duration.minutes(5), statistic: 'Average' }), 'The database has been above 80% processor use for 15 minutes. See docs/runbooks/operations.md.', 80, 3);
+    alarm('DatabaseStorageAlarm', db.metricFreeStorageSpace({ period: Duration.minutes(15), statistic: 'Minimum' }), 'The database has less than 2 GB of free space. See docs/runbooks/operations.md.', 2 * 1024 ** 3, 1, true);
 
     // ---------------------------------------------------------------- outputs
     new CfnOutput(this, 'ApiUrl', { value: `https://${apiDomain}` });
