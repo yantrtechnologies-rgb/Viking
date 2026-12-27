@@ -76,6 +76,22 @@ describe('geofences', () => {
     expect((await ok(h.call('GET', '/v1/geofences', manager()))).items.map((x: any) => x.name)).toEqual(['Cuttack depot']);
     expect((await ok(h.call('GET', '/v1/geofences?include=archived', manager()))).items).toHaveLength(2);
   });
+
+  it('a place can be drawn as a boundary; its middle and reach are worked out from the corners', async () => {
+    const shape = [[85.0, 20.0], [85.01, 20.0], [85.01, 20.01], [85.0, 20.01]];
+    const body = { name: 'Paradip yard', purpose: 'CUSTOMER_SITE', lat: 0, lng: 0, radiusMetres: 50, shape, alertOnEnter: false, alertOnExit: false };
+    const g = await ok(h.call('POST', '/v1/geofences', manager(), body), 201);
+    expect(g.shape).toEqual(shape);
+    expect(g.lat).toBeCloseTo(20.005, 4);
+    expect(g.lng).toBeCloseTo(85.005, 4);
+    expect(g.radiusMetres).toBeGreaterThan(700);
+    expect((await h.call('POST', '/v1/geofences', manager(), { ...body, shape: [[85.0, 20.0], [85.01, 20.0]] })).status).toBe(400);
+    expect((await h.call('POST', '/v1/geofences', manager(), { ...body, shape: [[60, 10], [90, 10], [90, 30]] })).status).toBe(400);
+    // Back to a circle.
+    const round = await ok(h.call('PUT', `/v1/geofences/${g.id}`, manager(), { ...body, lat: 20.005, lng: 85.005, radiusMetres: 600, shape: null, version: g.version }));
+    expect(round).toMatchObject({ shape: null, radiusMetres: 600 });
+    await ok(h.call('POST', `/v1/geofences/${g.id}/active`, manager(), { active: false }));
+  });
 });
 
 describe('the minute checker', () => {

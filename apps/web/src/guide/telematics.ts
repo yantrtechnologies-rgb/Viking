@@ -305,4 +305,39 @@ export const telematicsTopics: GuideTopic[] = [
       'Add only people who have agreed to get these messages.',
     ],
   },
+  {
+    id: 'drawn-geofences',
+    title: 'Drawing a place\u2019s boundary',
+    where: 'Tracking → Geofences',
+    who: 'Anyone who can create and change geofences: by default the company admin and the manager.',
+    purpose: [
+      'A marked place is a circle by default: you pick the middle and a size. A circle is quick, but a long yard, a plant with a road beside it, or a port gate is rarely round, and a circle big enough to cover it also covers the road outside. For those, draw the boundary instead by clicking each corner on the map.',
+    ],
+    tasks: [
+      {
+        title: 'Draw a boundary',
+        steps: [
+          'Open Tracking → Geofences and click Add geofence.',
+          'Give it a name and a kind, and search for the place so the map moves there.',
+          'Under Shape, choose "Draw the boundary".',
+          'Click the map at each corner of the place, going round its edge. From the third corner on, the area is filled in.',
+          'Use "Undo last corner" for a wrong click, or "Start again" to clear all corners. Then save.',
+        ],
+      },
+      {
+        title: 'Change a circle into a drawn boundary, or back',
+        steps: [
+          'Open Tracking → Geofences and click Edit on the place.',
+          'Under Shape, choose the other option, place the corners or the middle, and save.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'A boundary needs at least 3 corners and can have up to 50.',
+      'A drawn place can be at most 100 km across.',
+      'Zoom in before you click: the closer you are, the more exact the corner.',
+      'Arrivals, departures, visits and alerts work the same for a drawn boundary as for a circle. A truck still counts as having left only when it is 50 metres beyond the edge.',
+      'Changing a place\u2019s shape applies from then on. Visits already recorded are not changed.',
+    ],
+  },
 ];

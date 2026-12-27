@@ -10,6 +10,12 @@ import { z } from 'zod';
 import { LOW_ACCURACY_METRES } from './tracking.js';
 import { OFF_ROUTE_FIXES, distanceToLineMetres, type LngLat } from './plannedRoutes.js';
 
+/** A drawn boundary has between this many corners. */
+export const POLYGON_MIN_CORNERS = 3;
+export const POLYGON_MAX_CORNERS = 50;
+/** The largest drawn place, across. */
+export const POLYGON_MAX_KM = 100;
+
 export const GEOFENCE_PURPOSES = ['DEPOT', 'CUSTOMER_SITE', 'FUEL_STATION', 'CHECKPOINT', 'NO_GO', 'OTHER'] as const;
 export type GeofencePurpose = (typeof GEOFENCE_PURPOSES)[number];
 
@@ -75,6 +81,8 @@ export const geofenceSchema = z.object({
   lat,
   lng,
   radiusMetres: z.number().int().min(50).max(50_000),
+  /** The boundary's corners as [longitude, latitude], in order. Left out or null for a circle. */
+  shape: z.array(z.tuple([lng, lat])).min(POLYGON_MIN_CORNERS).max(POLYGON_MAX_CORNERS).nullable().optional(),
   alertOnEnter: z.boolean(),
   alertOnExit: z.boolean(),
 });
@@ -108,6 +116,7 @@ export interface Fence {
   lat: number;
   lng: number;
   radiusMetres: number;
+  shape?: LngLat[] | null;
   alertOnEnter: boolean;
   alertOnExit: boolean;
 }
@@ -179,6 +188,35 @@ export function distanceMetres(aLat: number, aLng: number, bLat: number, bLng: n
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** Whether a point is inside a ring of corners (ray casting; the ring need not be closed). */
+export function pointInPolygon(point: LngLat, ring: LngLat[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if (yi > point[1] !== yj > point[1] && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Whether a position is in a marked place. With a margin, a position just outside the edge
+ * still counts as inside, so GPS wobble at the gate does not read as leaving.
+ */
+export function insideFence(pLat: number, pLng: number, f: Pick<Fence, 'lat' | 'lng' | 'radiusMetres' | 'shape'>, marginMetres = 0): boolean {
+  if (!f.shape || f.shape.length < POLYGON_MIN_CORNERS) return distanceMetres(pLat, pLng, f.lat, f.lng) <= f.radiusMetres + marginMetres;
+  if (pointInPolygon([pLng, pLat], f.shape)) return true;
+  return marginMetres > 0 && distanceToLineMetres([pLng, pLat], [...f.shape, f.shape[0]!]) <= marginMetres;
+}
+
+/** The middle of a drawn shape and the distance to its farthest corner, kept beside it. */
+export function shapeCentre(shape: LngLat[]): { lat: number; lng: number; radiusMetres: number } {
+  const lng0 = shape.reduce((a, c) => a + c[0], 0) / shape.length;
+  const lat0 = shape.reduce((a, c) => a + c[1], 0) / shape.length;
+  const radiusMetres = Math.max(...shape.map((c) => distanceMetres(lat0, lng0, c[1], c[0])));
+  return { lat: Math.round(lat0 * 1e6) / 1e6, lng: Math.round(lng0 * 1e6) / 1e6, radiusMetres: Math.max(50, Math.ceil(radiusMetres)) };
+}
+
 const minutesBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 60_000;
 
 /**
@@ -216,14 +254,13 @@ export function evaluateTruck(input: {
     // Geofences: only fixes precise enough to place the truck.
     if ((p.accuracy ?? 0) <= LOW_ACCURACY_METRES) {
       for (const f of fences) {
-        const d = distanceMetres(p.lat, p.lng, f.lat, f.lng);
         const wasIn = m.inside.includes(f.id);
-        if (!wasIn && d <= f.radiusMetres) {
+        if (!wasIn && insideFence(p.lat, p.lng, f)) {
           m.inside.push(f.id);
           m.insideSince![f.id] = p.ts;
           visits.push({ type: 'ENTER', geofenceId: f.id, at: p.ts });
           if (f.alertOnEnter || f.purpose === 'NO_GO') raise('GEOFENCE_ENTER', p.ts, p, f.id, { geofence: f.name, purpose: f.purpose });
-        } else if (wasIn && d > f.radiusMetres + EXIT_MARGIN_METRES) {
+        } else if (wasIn && !insideFence(p.lat, p.lng, f, EXIT_MARGIN_METRES)) {
           m.inside = m.inside.filter((id) => id !== f.id);
           visits.push({ type: 'EXIT', geofenceId: f.id, at: p.ts, enteredAt: m.insideSince![f.id] ?? null });
           delete m.insideSince![f.id];

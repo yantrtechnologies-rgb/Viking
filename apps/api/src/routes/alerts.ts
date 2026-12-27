@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema, withScope, writeAudit, type Tx } from '@viking/db';
-import { AppError, ALERT_KINDS, ALERT_OUTCOMES, ALERT_SEVERITIES, alertSettingsSchema, alertSeverity, describeAlert, geofenceSchema, type AlertKind } from '@viking/domain';
+import { AppError, ALERT_KINDS, ALERT_OUTCOMES, ALERT_SEVERITIES, POLYGON_MAX_KM, shapeCentre, type GeofenceInput, alertSettingsSchema, alertSeverity, describeAlert, geofenceSchema, type AlertKind } from '@viking/domain';
 import { loadAlertSettings } from '../alerting.js';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -24,6 +24,17 @@ alertRoutes.get('/geofences', requirePermission('vehicle:read'), async (c) => {
   return c.json({ items });
 });
 
+/**
+ * A drawn boundary decides the centre and radius kept beside it, whatever the browser sent,
+ * so the two can never disagree.
+ */
+function placed(input: GeofenceInput) {
+  if (!input.shape) return { ...input, shape: null };
+  const centre = shapeCentre(input.shape);
+  if (centre.radiusMetres * 2 > POLYGON_MAX_KM * 1000) throw new AppError('VALIDATION', `A drawn place can be at most ${POLYGON_MAX_KM} km across`, [{ path: 'shape', message: 'This shape is too large' }]);
+  return { ...input, ...centre };
+}
+
 async function assertCustomer(tx: Tx, customerId: string | null | undefined) {
   if (!customerId) return;
   const [cu] = await tx.select({ id: schema.customer.id }).from(schema.customer).where(eq(schema.customer.id, customerId));
@@ -38,7 +49,7 @@ alertRoutes.post('/geofences', requirePermission('geofence:write'), async (c) =>
     await assertCustomer(tx, input.customerId);
     const [g] = await tx
       .insert(schema.geofence)
-      .values({ tenantId, ...input, customerId: input.customerId ?? null, createdBy: p.userId })
+      .values({ tenantId, ...placed(input), customerId: input.customerId ?? null, createdBy: p.userId })
       .returning();
     const created = assertFound(g, 'Geofence');
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'geofence.created', entity: 'geofence', entityId: created.id, after: input });
@@ -60,7 +71,7 @@ alertRoutes.put('/geofences/:id', requirePermission('geofence:write'), async (c)
     await assertCustomer(tx, input.customerId);
     const [g] = await tx
       .update(schema.geofence)
-      .set({ ...input, customerId: input.customerId ?? null, version: version + 1, updatedAt: new Date() })
+      .set({ ...placed(input), customerId: input.customerId ?? null, version: version + 1, updatedAt: new Date() })
       .where(and(eq(schema.geofence.id, id), eq(schema.geofence.version, version)))
       .returning();
     if (!g) throw new AppError('CONFLICT', 'This geofence was changed by someone else; reload and try again');

@@ -22,7 +22,7 @@ export const purposeColour: Record<Geofence['purpose'], string> = {
   OTHER: '#66707f',
 };
 
-type FenceShape = Pick<Geofence, 'id' | 'name' | 'purpose' | 'lat' | 'lng' | 'radiusMetres'>;
+type FenceShape = Pick<Geofence, 'id' | 'name' | 'purpose' | 'lat' | 'lng' | 'radiusMetres' | 'shape'>;
 
 /** Draws (or redraws) geofence circles with their names; safe to call before the style loads. */
 export function drawGeofences(map: MlMap, fences: FenceShape[]) {
@@ -31,7 +31,7 @@ export function drawGeofences(map: MlMap, fences: FenceShape[]) {
     features: fences.map((f) => ({
       type: 'Feature' as const,
       properties: { name: f.name, colour: purposeColour[f.purpose] },
-      geometry: { type: 'Polygon' as const, coordinates: [circleRing(f.lat, f.lng, f.radiusMetres)] },
+      geometry: { type: 'Polygon' as const, coordinates: [f.shape && f.shape.length >= 3 ? [...f.shape, f.shape[0]!] : circleRing(f.lat, f.lng, f.radiusMetres)] },
     })),
   };
   const apply = () => {

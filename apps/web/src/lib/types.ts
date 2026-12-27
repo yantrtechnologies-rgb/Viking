@@ -150,6 +150,8 @@ export interface Geofence {
   lat: number;
   lng: number;
   radiusMetres: number;
+  /** Corners as [lng, lat] when the place is drawn as a boundary. */
+  shape?: Array<[number, number]> | null;
   alertOnEnter: boolean;
   alertOnExit: boolean;
   active: boolean;

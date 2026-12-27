@@ -65,7 +65,7 @@ export function Geofences() {
             <tr key={g.id}>
               <Td className="font-medium">{g.name}</Td>
               <Td>{purposeLabel(g.purpose)}</Td>
-              <Td className="tabular-nums">{g.radiusMetres >= 1000 ? `${(g.radiusMetres / 1000).toFixed(1)} km` : `${g.radiusMetres} m`} radius</Td>
+              <Td className="tabular-nums">{g.shape?.length ? `Drawn boundary, ${g.shape.length} corners` : g.radiusMetres >= 1000 ? `${(g.radiusMetres / 1000).toFixed(1)} km radius` : `${g.radiusMetres} m radius`}</Td>
               <Td>
                 {[g.alertOnEnter || g.purpose === 'NO_GO' ? 'arrival' : null, g.alertOnExit ? 'departure' : null].filter(Boolean).join(' and ') || 'None'}
               </Td>
@@ -119,7 +119,13 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
   const lng = Number(f.values.lng);
   const radius = Number(f.values.radiusMetres);
   const [placeName, setPlaceName] = useState('');
-  const placed = f.values.lat !== '' && f.values.lng !== '' && Number.isFinite(lat) && Number.isFinite(lng);
+  // A place is a circle round a spot, or a boundary drawn corner by corner.
+  const [drawn, setDrawn] = useState(Boolean(fence?.shape?.length));
+  const [corners, setCorners] = useState<Array<[number, number]>>(fence?.shape ?? []);
+  const drawnRef = useRef(drawn);
+  drawnRef.current = drawn;
+  const centred = f.values.lat !== '' && f.values.lng !== '' && Number.isFinite(lat) && Number.isFinite(lng);
+  const placed = drawn ? corners.length >= 3 : centred;
 
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -134,6 +140,10 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     m.on('click', (e) => {
+      if (drawnRef.current) {
+        setCorners((c) => (c.length >= 50 ? c : [...c, [Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))]]));
+        return;
+      }
       f.setValues((v) => ({ ...v, lat: e.lngLat.lat.toFixed(6) }));
       f.setValues((v) => ({ ...v, lng: e.lngLat.lng.toFixed(6) }));
     });
@@ -148,19 +158,28 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
     const m = map.current;
     if (!m) return;
     const shapes = others.map((o) => ({ ...o }));
-    if (placed && !m.getBounds().contains([lng, lat])) m.flyTo({ center: [lng, lat], zoom: Math.max(m.getZoom(), 14) });
-    if (placed && radius >= 50) shapes.push({ id: 'editing', name: f.values.name || 'New geofence', purpose: f.values.purpose as GeofencePurpose, lat, lng, radiusMetres: radius } as Geofence);
+    const purpose = f.values.purpose as GeofencePurpose;
+    if (drawn) {
+      // Each corner shows as a dot; from three corners on, the boundary is filled in.
+      corners.forEach((c, i) => shapes.push({ id: `corner-${i}`, name: '', purpose, lat: c[1], lng: c[0], radiusMetres: 12 } as Geofence));
+      if (corners.length >= 3) shapes.push({ id: 'editing', name: f.values.name || 'New geofence', purpose, lat: corners[0]![1], lng: corners[0]![0], radiusMetres: 50, shape: corners } as Geofence);
+    } else {
+      if (centred && !m.getBounds().contains([lng, lat])) m.flyTo({ center: [lng, lat], zoom: Math.max(m.getZoom(), 14) });
+      if (centred && radius >= 50) shapes.push({ id: 'editing', name: f.values.name || 'New geofence', purpose, lat, lng, radiusMetres: radius } as Geofence);
+    }
     drawGeofences(m, shapes);
-  }, [placed, lat, lng, radius, f.values.name, f.values.purpose, others]);
+  }, [drawn, corners, centred, lat, lng, radius, f.values.name, f.values.purpose, others]);
 
   const submit = () =>
     save.mutate({
       name: f.values.name,
       purpose: f.values.purpose,
       customerId: f.values.purpose === 'CUSTOMER_SITE' && f.values.customerId ? f.values.customerId : null,
-      lat,
-      lng,
-      radiusMetres: Math.round(radius),
+      // For a drawn boundary the server works out the centre and reach from the corners.
+      lat: drawn ? corners.reduce((a, c) => a + c[1], 0) / corners.length : lat,
+      lng: drawn ? corners.reduce((a, c) => a + c[0], 0) / corners.length : lng,
+      radiusMetres: drawn ? 50 : Math.round(radius),
+      shape: drawn ? corners : null,
       alertOnEnter: f.values.alertOnEnter === 'true',
       alertOnExit: f.values.alertOnExit === 'true',
       ...(fence ? { version: fence.version } : {}),
@@ -217,7 +236,7 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
             <PlaceSearch
               id={id}
               describedBy={d}
-              value={placed ? { name: placeName || (fence ? fence.name : 'Chosen spot'), address: null, position: [lng, lat] } : null}
+              value={centred ? { name: placeName || (fence ? fence.name : 'Chosen spot'), address: null, position: [lng, lat] } : null}
               onPick={(pl) => {
                 if (!pl) return;
                 setPlaceName(pl.name);
@@ -227,8 +246,39 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
             />
           )}
         </Field>
-        <div ref={mapEl} className="h-[260px] w-full border border-rule" role="application" aria-label="Map: click to move the geofence centre" />
-        <fieldset>
+        <fieldset className="flex flex-col gap-2 text-[14px]">
+          <legend className="mb-1 font-medium">Shape</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                [false, 'A circle', 'Pick the middle and a size. Quick, and right for most places.'],
+                [true, 'Draw the boundary', 'Click each corner on the map. For yards and plants that are not round.'],
+              ] as Array<[boolean, string, string]>
+            ).map(([value, label, hint]) => (
+              <label key={label} className={`flex cursor-pointer flex-col border px-3 py-2 ${drawn === value ? 'border-route bg-route-tint' : 'border-rule'}`}>
+                <input type="radio" name="shape" className="sr-only" checked={drawn === value} onChange={() => setDrawn(value)} />
+                <span className="font-medium">{label}</span>
+                <span className="text-[12px] leading-snug text-muted">{hint}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div ref={mapEl} className="h-[260px] w-full border border-rule" role="application" aria-label={drawn ? 'Map: click to add a corner of the boundary' : 'Map: click to move the geofence centre'} />
+        {drawn ? (
+          <div className="flex flex-wrap items-center gap-3 text-[14px]">
+            <span role="status">
+              {corners.length === 0 ? 'Click the map at each corner of the place, going round its edge.' : corners.length < 3 ? `${corners.length} of at least 3 corners placed.` : `${corners.length} corners placed.`}
+            </span>
+            <Button type="button" variant="ghost" disabled={!corners.length} onClick={() => setCorners((c) => c.slice(0, -1))}>
+              Undo last corner
+            </Button>
+            <Button type="button" variant="ghost" disabled={!corners.length} onClick={() => setCorners([])}>
+              Start again
+            </Button>
+            {save.errors['shape'] ? <p className="w-full text-[13px] text-signal">{save.errors['shape']}</p> : null}
+          </div>
+        ) : null}
+        <fieldset hidden={drawn}>
           <legend className="mb-1.5 text-[14px] font-medium">How big is the place?</legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {SIZES.map((s) => (
@@ -253,7 +303,7 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
           </div>
           {save.errors['radiusMetres'] ? <p className="mt-1 text-[13px] text-signal">{save.errors['radiusMetres']}</p> : null}
         </fieldset>
-        <details className="text-[14px]" open={Boolean(save.errors['lat'] || save.errors['lng'])}>
+        <details className="text-[14px]" hidden={drawn} open={Boolean(save.errors['lat'] || save.errors['lng'])}>
           <summary className="cursor-pointer text-route">Enter coordinates instead</summary>
           <div className="mt-2 grid grid-cols-2 gap-3">
             <Field label="Latitude" error={save.errors['lat']}>

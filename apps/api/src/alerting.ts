@@ -89,6 +89,7 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
         lat: g.lat,
         lng: g.lng,
         radiusMetres: g.radiusMetres,
+        shape: g.shape,
         alertOnEnter: g.alertOnEnter,
         alertOnExit: g.alertOnExit,
       }));

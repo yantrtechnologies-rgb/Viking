@@ -846,6 +846,8 @@ export const geofence = pgTable('geofence', {
   lat: doublePrecision('lat').notNull(),
   lng: doublePrecision('lng').notNull(),
   radiusMetres: integer('radius_metres').notNull(),
+  /** Corners as [lng, lat] when the place is drawn as a boundary; null for a circle. */
+  shape: jsonb('shape').$type<Array<[number, number]> | null>(),
   alertOnEnter: boolean('alert_on_enter').notNull().default(false),
   alertOnExit: boolean('alert_on_exit').notNull().default(false),
   active: boolean('active').notNull().default(true),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertSeverity, lateDeliveries, distanceMetres, evaluateTruck, freshMemory, type AlertSettings, type Fence, type TrackPoint } from '../src/alerts.js';
+import { alertSeverity, insideFence, lateDeliveries, pointInPolygon, shapeCentre, distanceMetres, evaluateTruck, freshMemory, type AlertSettings, type Fence, type TrackPoint } from '../src/alerts.js';
 
 // Cuttack depot and a point ~2 km east.
 const depot: Fence = { id: 'g-depot', name: 'Cuttack depot', purpose: 'DEPOT', lat: 20.4625, lng: 85.883, radiusMetres: 300, alertOnEnter: true, alertOnExit: true };
@@ -188,5 +188,35 @@ describe('late deliveries', () => {
   it('is off when the company switches it off', () => {
     expect(lateDeliveries([due], null, at(600))).toEqual([]);
     expect(lateDeliveries([due], undefined, at(600))).toEqual([]);
+  });
+});
+
+describe('drawn boundaries', () => {
+  // An L-shaped yard: a circle round its middle would take in the corner that is not part of it.
+  const yard: Fence = {
+    id: 'g-yard', name: 'L yard', purpose: 'DEPOT', lat: 20.005, lng: 85.005, radiusMetres: 800, alertOnEnter: true, alertOnExit: true,
+    shape: [[85.0, 20.0], [85.01, 20.0], [85.01, 20.004], [85.004, 20.004], [85.004, 20.01], [85.0, 20.01]],
+  };
+  it('uses the boundary, not the circle round it', () => {
+    expect(insideFence(20.002, 85.008, yard)).toBe(true); // in the foot of the L
+    expect(insideFence(20.008, 85.002, yard)).toBe(true); // in the upright
+    expect(insideFence(20.008, 85.008, yard)).toBe(false); // the cut-out corner, though near the middle
+    expect(pointInPolygon([85.02, 20.002], yard.shape!)).toBe(false);
+  });
+  it('raises arrival and departure at the edge, with the same allowance for GPS wobble', () => {
+    const r = run(
+      [pt(0, 20.008, 85.008), pt(1, 20.002, 85.008), pt(2, 20.0042, 85.008), pt(3, 20.002, 85.008), pt(4, 20.008, 85.008)],
+      freshMemory(),
+      { fences: [yard] },
+    );
+    // Minute 2 is about 20 m outside the edge: within the allowance, so still inside.
+    expect(r.alerts.map((a) => [a.kind, a.occurredAt])).toEqual([['GEOFENCE_ENTER', at(1)], ['GEOFENCE_EXIT', at(4)]]);
+  });
+  it('keeps a middle and a reach beside the shape', () => {
+    const c = shapeCentre([[85.0, 20.0], [85.01, 20.0], [85.01, 20.01], [85.0, 20.01]]);
+    expect(c.lat).toBeCloseTo(20.005, 4);
+    expect(c.lng).toBeCloseTo(85.005, 4);
+    expect(c.radiusMetres).toBeGreaterThan(700);
+    expect(c.radiusMetres).toBeLessThan(800);
   });
 });
