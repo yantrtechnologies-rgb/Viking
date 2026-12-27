@@ -66,6 +66,29 @@ They need the owner's explicit go-ahead each time, because they load the live sy
 real users would get errors. Ask AWS to raise "Concurrent executions" for Lambda in Mumbai
 (Service Quotas) before testing above about 500 trucks, and before signing a large fleet.
 
+### Results of 27 December 2026 (live site, throwaway company of 500 trucks)
+
+Each truck sent one position every 10 seconds for 3 minutes.
+
+| Trucks | Requests | Failed | Typical answer | 95 in 100 within | Slowest | Throttled | Functions at once (peak) |
+|---|---|---|---|---|---|---|---|
+| 50 | 900 | 0 | 69 ms | 107 ms | 536 ms | 0 | 4 |
+| 200 | 3,598 | 1 (a 503) | 64 ms | 108 ms | 1,482 ms | 2 in the worst minute | 10 (the account limit) |
+| 500 | not run | | | | | | |
+
+- The test stopped at 200 because throttling had begun. One tracker position was refused
+  (the tracker would send it again) and one live-map push was dropped.
+- The steady load is small: about 19 requests a second at 64 ms each needs one or two
+  functions. The limit was reached in a burst when many cold functions started together.
+- The alert checker handled 200 reporting trucks in under 3 seconds a minute; no errors.
+- The business API was unaffected: its slowest answer during the runs was 125 ms.
+- No alarm fired.
+- **What to do before a fleet of more than about 150 trucks goes live:** ask AWS to raise
+  Lambda "Concurrent executions" in Mumbai from 10 to 1,000 (the usual default; free), then
+  run 500 and 1,000.
+
+The throwaway company (plates ZZ99LT…) is suspended and stays in the company list.
+
 How a test is run:
 
 1. Deploy with the setup function: from `infra/`,
