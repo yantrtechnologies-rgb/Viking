@@ -235,16 +235,20 @@ Worth fixing during Phase 2 whatever else is decided:
 7. **Back-filled positions raise no alerts.** This is deliberate, but should be stated in Help.
 8. **The load test has never been run.**
 
-## 7. Decisions needed from you
+## 7. Decisions
 
-1. **A gateway server for direct hardware.** Viking was built with no always-on servers. TCP
-   and UDP trackers cannot work without one. Recommendation: allow one small server (about
-   ₹1,200 a month) for Traccar only. The alternative is to support only trackers and vendors
-   that can send HTTPS, which rules out most Teltonika, Queclink, Concox and AIS-140 units.
-2. **Tata Fleet Edge access.** The real integration cannot start without Tata's API documents,
+**Decided on 27 December 2026: Viking stays HTTPS-only.** No gateway server will be run. Section
+3.3 and Phase 3 are therefore not built. Trackers that speak only TCP or UDP (most Teltonika,
+Queclink, Concox and AIS-140 units) reach Viking through their vendor's platform, by webhook or
+API. The gateway line drops out of the cost tables in section 5: about $14 a month less up to
+1,000 trucks, about $65 less at 5,000.
+
+Still open:
+
+1. **Tata Fleet Edge access.** The real integration cannot start without Tata's API documents,
    credentials, sandbox and commercial terms. Until then a simulated provider stands in, labelled
    as simulated on every screen.
-3. **Package contents.** Which features and limits belong in Starter, Professional and Expert,
+2. **Package contents.** Which features and limits belong in Starter, Professional and Expert,
    and the per-truck price for each.
 
 ## 8. What cannot be promised

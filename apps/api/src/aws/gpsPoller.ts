@@ -1,12 +1,17 @@
 /**
- * Every minute (outside the VPC): calls each active provider API (Tata Fleet Edge, GPS
- * vendor platforms ...) with the fleet's own API key, maps the response and stores the
- * fixes. The API key is opened here with the private key from Secrets Manager; nothing
- * else can read it.
+ * Every minute (outside the VPC): asks each connection that is due for current positions,
+ * through its provider adapter, and stores what comes back. A provider that fails is left
+ * alone for longer each time (1, 2, 4 ... minutes, up to an hour), a refused key is checked
+ * rarely until someone fixes it, and a provider that says "too often" is obeyed.
+ *
+ * The API key is opened here with the private key from Secrets Manager; nothing else can
+ * read it, and it is never logged.
  */
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { planAfterFailure, pollDue } from '@viking/domain';
 import { openSecret } from '@viking/domain/envelope';
-import { ingestPayload, listIntegrations, recordHealth, type IntegrationRecord } from './integrationIngest.js';
+import { adapterFor, ProviderError } from '../telematics/adapters.js';
+import { hasRecentRealPosition, ingestPayload, listIntegrations, listTenantVehicles, recordRun, type IntegrationRecord } from './integrationIngest.js';
 
 const sm = new SecretsManagerClient({});
 let privateKey: string | undefined;
@@ -19,36 +24,41 @@ async function key(): Promise<string> {
   return privateKey;
 }
 
+const testPending = (i: IntegrationRecord) => Boolean(i.testRequestedAt && (!i.testedAt || i.testedAt < i.testRequestedAt));
+
 async function poll(i: IntegrationRecord): Promise<void> {
+  const started = Date.now();
+  const test = testPending(i);
+  // "Test now" on a paused connection calls the provider but stores nothing.
+  const dryRun = i.status !== 'ACTIVE';
   try {
-    const cfg = i.pullConfig!;
-    const secret = openSecret(i.secretSealed!, await key());
-    const res = await fetch(cfg.url, {
-      method: cfg.method,
-      headers: {
-        [cfg.authHeader]: `${cfg.authPrefix ?? ''}${secret}`,
-        accept: 'application/json',
-        ...(cfg.body ? { 'content-type': 'application/json' } : {}),
-      },
-      body: cfg.method === 'POST' ? cfg.body : undefined,
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+    const adapter = adapterFor(i);
+    if (!adapter.fetchLatest) throw new ProviderError('This kind of connection receives data; there is nothing to fetch', 'FAILING');
+    const batch = await adapter.fetchLatest(i, {
+      secret: i.secretSealed ? openSecret(i.secretSealed, await key()) : undefined,
+      nowMs: started,
+      vehicles: () => listTenantVehicles(i.tenantId),
+      hasRecentRealPosition: (vehicleId) => hasRecentRealPosition(i.tenantId, vehicleId, started),
+      fetch,
     });
-    if (!res.ok) throw new Error(`Provider answered HTTP ${res.status}`);
-    const text = await res.text();
-    if (text.length > 5_000_000) throw new Error('Provider response is larger than 5 MB');
-    const outcome = await ingestPayload(i, JSON.parse(text));
-    await recordHealth(i.id, { ok: true, ...outcome });
+    const outcome = await ingestPayload(i, batch.payload, { mapping: batch.mapping, source: batch.source, dryRun });
+    await recordRun(i.id, { ok: true, ...outcome, test, dryRun, ms: Date.now() - started });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(JSON.stringify({ level: 'error', msg: 'poll failed', integration: i.id, err: message }));
-    await recordHealth(i.id, { ok: false, error: message.slice(0, 300) });
+    const message = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    const plan = planAfterFailure(err instanceof ProviderError ? err.kind : 'FAILING', i.failures ?? 0, {
+      retryAfter: err instanceof ProviderError ? err.retryAfter : undefined,
+      nowMs: started,
+    });
+    console.error(JSON.stringify({ level: 'error', msg: 'poll failed', integration: i.id, state: plan.state, failures: plan.failures, err: message }));
+    await recordRun(i.id, { ok: false, error: message, plan, test, dryRun, ms: Date.now() - started });
   }
 }
 
-export async function handler(): Promise<{ polled: number }> {
-  const due = (await listIntegrations()).filter((i) => i.kind === 'PULL_API' && i.status === 'ACTIVE' && i.pullConfig && i.secretSealed);
+export async function handler(): Promise<{ polled: number; skipped: number }> {
+  const now = Date.now();
+  const fetched = (await listIntegrations()).filter((i) => i.kind === 'SIMULATED' || (i.kind === 'PULL_API' && i.pullConfig && i.secretSealed));
+  const due = fetched.filter((i) => (i.status === 'ACTIVE' || testPending(i)) && pollDue({ ...i, everySeconds: i.pullConfig?.everySeconds }, now));
   // A few at a time so one slow provider does not hold up the rest.
   for (let k = 0; k < due.length; k += 5) await Promise.all(due.slice(k, k + 5).map(poll));
-  return { polled: due.length };
+  return { polled: due.length, skipped: fetched.length - due.length };
 }

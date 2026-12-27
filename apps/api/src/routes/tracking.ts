@@ -131,8 +131,11 @@ trackingRoutes.get('/tracking/positions', requirePermission('vehicle:read'), asy
   return c.json({ items, unlocated, serverTime: new Date(now).toISOString() });
 });
 
-/** Route history for playback, up to 24 hours at a time. */
-trackingRoutes.get('/tracking/vehicles/:id/trail', requirePermission('vehicle:read'), async (c) => {
+/**
+ * Route history for playback, up to 24 hours at a time. Where a truck has been says where its
+ * driver has been, so it needs its own right and every look is written to the audit trail.
+ */
+trackingRoutes.get('/tracking/vehicles/:id/trail', requirePermission('tracking:history'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const vehicleId = idParam(c);
@@ -149,6 +152,14 @@ trackingRoutes.get('/tracking/vehicles/:id/trail', requirePermission('vehicle:re
   await withScope(deps.db, scopeOf(p), async (tx) => {
     const [v] = await tx.select({ id: schema.vehicle.id }).from(schema.vehicle).where(eq(schema.vehicle.id, vehicleId));
     assertFound(v, 'Vehicle');
+    await writeAudit(tx, {
+      tenantId,
+      actorUserId: p.userId,
+      action: 'tracking.history_viewed',
+      entity: 'vehicle',
+      entityId: vehicleId,
+      after: { from: from.toISOString(), to: to.toISOString() },
+    });
   });
   const points = await deps.tracking.trail(tenantId, vehicleId, from.toISOString(), to.toISOString());
   return c.json({ from: from.toISOString(), to: to.toISOString(), points });

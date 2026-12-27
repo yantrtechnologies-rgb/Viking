@@ -21,7 +21,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import type { Context } from 'hono';
 import { loadMigrations, migrate, schema, type Database, type SqlExecutor } from '@viking/db';
-import { decidePinAttempt, type PinRecord } from '@viking/domain';
+import { decidePinAttempt, simulatedPosition, SIMULATED_YIELDS_TO_REAL_MINUTES, type PinRecord } from '@viking/domain';
 import { createApp } from '../src/app.js';
 import { runAlertCheck } from '../src/alerting.js';
 import { runNotifications } from '../src/notifications.js';
@@ -63,7 +63,7 @@ async function main() {
     positions: async (t) => positions.get(t) ?? [],
     trail: async (t, v, from, to) => (trails.get(`${t}/${v}`) ?? []).filter((p) => p.ts >= from && p.ts <= to),
   };
-  const writePoint = (tenantId: string, vehicleId: string, ownerId: string | null, deviceId: string, source: 'DEVICE' | 'PHONE', p: Omit<TrailPoint, 'source'>) => {
+  const writePoint = (tenantId: string, vehicleId: string, ownerId: string | null, deviceId: string, source: 'DEVICE' | 'PHONE' | 'SIMULATED', p: Omit<TrailPoint, 'source'>) => {
     const key = `${tenantId}/${vehicleId}`;
     const trail = trails.get(key) ?? [];
     if (trail.some((x) => x.ts === p.ts)) return false;
@@ -76,6 +76,8 @@ async function main() {
     positions.set(tenantId, list);
     return true;
   };
+  const health = new Map<string, Record<string, unknown>>();
+  const syncLogs = new Map<string, Array<Record<string, unknown>>>();
   const seal = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
 
   const app = createApp({
@@ -86,6 +88,12 @@ async function main() {
     tracking,
     geo: demoGeoProvider,
     sealKey: seal.publicKey,
+    // The simulated provider runs here too (see runSimulated below); real providers are never called from this computer.
+    integrationHealth: async (id) => health.get(id) ?? null,
+    integrationControl: {
+      requestTest: async (id) => void health.set(id, { ...(health.get(id) ?? {}), testRequestedAt: new Date().toISOString() }),
+      syncLog: async (id) => [...(syncLogs.get(id) ?? [])].reverse(),
+    },
     outbox: { publish: async () => undefined },
     driverPins: { setPin: async (login, pinHash) => void pins.set(login, { pinHash, deviceId: null, failures: 0, lockedUntil: null }) },
     phoneGps: async (t, points) => {
@@ -134,6 +142,35 @@ async function main() {
 
   // Trucks on the road keep moving; alerts are checked every minute, as in AWS.
   setInterval(() => void simulateTraffic(demo, { sql, writePoint }).catch((e) => console.error('traffic', e)), 20_000);
+
+  // The fetcher's job for simulated connections, done in this process: one made-up position a
+  // round for each truck with no real position lately.
+  const runSimulated = async () => {
+    const connections = await sql<{ id: string; tenant_id: string; status: string }>("select id, tenant_id, status from gps_integration where kind = 'SIMULATED'");
+    for (const c of connections) {
+      const h = health.get(c.id) ?? {};
+      const testing = Boolean(h.testRequestedAt && (!h.testedAt || (h.testedAt as string) < (h.testRequestedAt as string)));
+      if (c.status !== 'ACTIVE' && !testing) continue;
+      const dryRun = c.status !== 'ACTIVE';
+      const now = Date.now();
+      const trucks = await sql<{ id: string; registration_no: string; owner_id: string | null }>("select id, registration_no, owner_id from vehicle where tenant_id = $1 and status <> 'INACTIVE'", [c.tenant_id]);
+      const current = positions.get(c.tenant_id) ?? [];
+      let stored = 0;
+      let received = 0;
+      for (const t of trucks) {
+        const last = current.find((x) => x.vehicleId === t.id);
+        if (last && last.source !== 'SIMULATED' && now - Date.parse(last.deviceTs) < SIMULATED_YIELDS_TO_REAL_MINUTES * 60_000) continue;
+        const s = simulatedPosition(t.registration_no.replace(/[\s-]/g, '').toUpperCase(), now);
+        received++;
+        if (dryRun) continue;
+        if (writePoint(c.tenant_id, t.id, t.owner_id, 'integration:simulated', 'SIMULATED', { ts: s.time, lat: s.lat, lng: s.lng, speed: s.speedKmph, accuracy: 10 })) stored++;
+      }
+      const at = new Date(now).toISOString();
+      health.set(c.id, { ...h, lastRunAt: at, lastOk: true, lastError: null, lastStored: stored, lastReceived: received, lastUnmatched: [], state: 'OK', failures: 0, nextAttemptAt: null, lastSuccessAt: at, ...(testing ? { testedAt: at } : {}) });
+      syncLogs.set(c.id, [...(syncLogs.get(c.id) ?? []), { at, ok: true, state: 'OK', received, matched: received, stored, duplicates: 0, invalid: 0, unmatched: 0, error: null, test: testing, dryRun }].slice(-50));
+    }
+  };
+  setInterval(() => void runSimulated().catch((e) => console.error('simulated', e)), 20_000);
   setInterval(() => void runAlertCheck({ db, tracking }).then(() => runNotifications(db)).then(() => runRegularBookings(db)).catch((e) => console.error('alerts', e)), 60_000);
 
   const people: Array<DemoPerson & { token: string }> = demo.people.map((p) => ({ ...p, token: encode(p.claims) }));

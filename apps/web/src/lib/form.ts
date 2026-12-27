@@ -18,7 +18,7 @@ export function clean<T extends Record<string, unknown>>(v: T): Partial<T> {
 
 /** A create/update call that refreshes the listed queries and exposes per-field errors. */
 export function useSave<TBody, TResult = unknown>(
-  method: 'POST' | 'PATCH' | 'PUT',
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string | ((body: TBody) => string),
   invalidate: QueryKey[],
   onDone?: (r: TResult) => void,

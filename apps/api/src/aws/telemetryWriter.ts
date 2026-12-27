@@ -16,7 +16,7 @@ interface Target {
   vehicleId: string;
   ownerId: string | null;
   deviceId: string | null;
-  source: 'DEVICE' | 'PHONE';
+  source: 'DEVICE' | 'PHONE' | 'SIMULATED';
 }
 
 /** Stores accepted points and advances the vehicle's latest position if a point is newer. */

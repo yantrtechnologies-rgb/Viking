@@ -410,7 +410,7 @@ export const trackingSections: GuideSection[] = [
             {
               name: 'Provider',
               meaning:
-                'Four choices. Tata Motors Fleet Edge (factory telematics on Tata trucks): Viking fetches positions; ask Tata Motors, your dealer or Fleet Edge support for access to your fleet\u2019s vehicle locations. AIS-140 tracker through a gateway: the gateway sends positions to Viking and trucks are matched by the tracker\u2019s IMEI. GPS vendor platform that can send webhooks: the platform sends each position to Viking. GPS vendor platform with a REST API: Viking fetches positions every minute with your key. A short explanation appears under the box for the provider you choose.',
+                'The truck maker or tracking company the positions come from. Tata Motors Fleet Edge, Ashok Leyland i-Alert, BharatBenz, Eicher, Fleetx and WheelsEye each need the provider to give you API access first; the form says so. "Another GPS provider with an API" is for any provider Viking fetches from with your key. "Another GPS provider that can send to a web address" and "AIS-140 tracker, through your vendor\u2019s platform" are for providers that send each position to Viking. "Simulated provider" invents positions so you can try Viking before a real provider is connected. Under the box, Viking lists what it reads from that provider and what is not available through it.',
             },
             { name: 'Name', meaning: 'A name for your own use, 2 to 80 characters. Filled in from the provider and can be changed.' },
             {
@@ -504,6 +504,40 @@ export const trackingSections: GuideSection[] = [
             steps: ['Click Pause on the connection\u2019s row. Its status changes to Paused and no more positions are taken from it.', 'Click Resume to start it again.'],
           },
           {
+            title: 'Test a connection',
+            steps: [
+              'Click Test now on the connection\u2019s row. This is offered for connections Viking fetches from, and for the simulated provider.',
+              'Wait up to a minute. Last result shows "Testing now" and then the outcome.',
+              'Click History to see what the provider returned: how many positions arrived, how many were for your trucks and how many were stored.',
+            ],
+            note: 'Testing a paused connection calls the provider but stores nothing, so you can check a key before switching the connection on.',
+          },
+          {
+            title: 'Change a connection or replace its key',
+            steps: [
+              'Click Edit on the connection\u2019s row.',
+              'Change the Name, the address, the field names or How often Viking asks.',
+              'To replace the key, type it in New API key. Leave that box empty to keep the current key.',
+              'Click Save changes.',
+            ],
+            note: 'Saving clears any wait after earlier failures, so Viking tries the provider again on its next round.',
+          },
+          {
+            title: 'Disconnect a provider',
+            steps: ['Click Disconnect on the connection\u2019s row and confirm.'],
+            note: 'Viking stops collecting from that provider at once. Positions already stored are kept. This cannot be undone; add the connection again if you need it back.',
+          },
+          {
+            title: 'Try Viking with the simulated provider',
+            steps: [
+              'Click Add connection and choose Simulated provider.',
+              'Click Add connection. There is nothing else to fill in.',
+              'Open Tracking → Live fleet after a minute or two. Trucks with no real tracker reporting start to move.',
+              'Disconnect it when a real provider is connected.',
+            ],
+            note: 'Simulated positions are made up. They are marked "Simulated data" on the connection and "Simulated, not a real position" on the map, and they never replace a position from a real tracker or phone that reported in the last 30 minutes. Alerts are raised from them like any other position.',
+          },
+          {
             title: 'Register a tracker that sends straight to Viking',
             steps: [
               'Open the truck\u2019s page from the vehicle list and find the section GPS tracker.',
@@ -518,7 +552,10 @@ export const trackingSections: GuideSection[] = [
           },
         ],
         goodToKnow: [
-          'A connection cannot be edited after it is added. To change the address, key or field names, pause it and add a new one.',
+          'When a provider fails, Viking waits longer before each new try: 1, 2, 4 minutes and so on, up to an hour. If the provider refuses the key, Viking checks again every 15 minutes until the key is replaced. If the provider says Viking is asking too often, Viking waits as long as the provider asks.',
+          'How often Viking asks can be set from every minute to every hour. Choose a longer interval if your provider limits requests.',
+          'History keeps 14 days. For a provider that sends to Viking, only batches with a problem are listed.',
+          'Viking accepts trackers and providers over HTTPS only. A tracker that speaks only TCP or UDP has to go through its vendor\u2019s platform.',
           'A fleet owner\u2019s connection only ever updates that fleet owner\u2019s trucks, whatever the provider sends.',
           'A truck has one active tracker at a time. Register tracker appears only when the truck has none; click Retire on the old one first. A retired tracker stops being accepted immediately.',
           'A Device ID is 4 to 40 letters, digits, dashes or underscores.',

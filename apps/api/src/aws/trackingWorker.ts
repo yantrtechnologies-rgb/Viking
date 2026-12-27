@@ -26,11 +26,16 @@ export async function handler(event: DynamoDBStreamEvent): Promise<DynamoDBBatch
     if (record.eventName !== 'INSERT') continue;
     const img = record.dynamodb?.NewImage;
     const type = img?.type?.S;
-    if (!type || !['device.registered', 'device.retired', 'integration.upserted', 'vehicle.indexed'].includes(type)) continue;
+    if (!type || !['device.registered', 'device.retired', 'integration.upserted', 'integration.deleted', 'vehicle.indexed'].includes(type)) continue;
     const p = JSON.parse(img?.payload?.S ?? '{}') as DevicePayload & Record<string, any>;
     try {
       if (type === 'integration.upserted') {
         await ddb.send(new PutCommand({ TableName: TABLE, Item: { ...integrationKeys.integration(p.id), kind: 'INTEGRATION', ...p, updatedAt: new Date().toISOString() } }));
+        console.log(JSON.stringify({ level: 'info', msg: type, integration: p.id }));
+        continue;
+      }
+      if (type === 'integration.deleted') {
+        await ddb.send(new DeleteCommand({ TableName: TABLE, Key: integrationKeys.integration(p.id) }));
         console.log(JSON.stringify({ level: 'info', msg: type, integration: p.id }));
         continue;
       }

@@ -127,6 +127,14 @@ vehicleRoutes.patch('/:id', requirePermission('vehicle:write'), async (c) => {
   const row = await withScope(c.get('deps').db, scopeOf(c.get('principal')), async (tx) => {
     const [before] = await tx.select().from(schema.vehicle).where(eq(schema.vehicle.id, id));
     assertFound(before, 'Vehicle');
+    if (before!.status === 'INACTIVE' && changes.status && changes.status !== 'INACTIVE') {
+      // Bringing a truck back counts against the plan exactly as adding one does.
+      const [t] = await tx.select({ fleetLimit: schema.tenant.fleetLimit }).from(schema.tenant).where(eq(schema.tenant.id, tenantId)).for('update');
+      const [active] = await tx.select({ n: count() }).from(schema.vehicle).where(ne(schema.vehicle.status, 'INACTIVE'));
+      if (t && active && active.n >= t.fleetLimit) {
+        throw new AppError('LIMIT_REACHED', `Your plan allows ${t.fleetLimit} active vehicles`);
+      }
+    }
     const [v] = await tx
       .update(schema.vehicle)
       .set({ ...changes, version: version + 1, updatedAt: new Date() })

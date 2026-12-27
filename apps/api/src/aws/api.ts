@@ -7,7 +7,7 @@ import { claimsFromApiGateway } from './claims.js';
 import { appDatabase } from './db.js';
 import { dynamoOutbox } from './outbox.js';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { integrationKeys } from '@viking/domain';
 import { dynamoTrackingStore } from './trackingStore.js';
 import { s3EvidenceStore } from './evidenceStore.js';
@@ -36,7 +36,38 @@ const app = createApp(
     integrationHealth: async (id) => {
       const res = await ddb.send(new GetCommand({ TableName: process.env.TRACKING_TABLE, Key: integrationKeys.integration(id) }));
       const i = res.Item;
-      return i ? { lastRunAt: i.lastRunAt, lastOk: i.lastOk, lastError: i.lastError, lastStored: i.lastStored, lastReceived: i.lastReceived, lastUnmatched: i.lastUnmatched } : null;
+      return i
+        ? {
+            lastRunAt: i.lastRunAt, lastOk: i.lastOk, lastError: i.lastError, lastStored: i.lastStored, lastReceived: i.lastReceived, lastUnmatched: i.lastUnmatched,
+            state: i.state ?? null, failures: i.failures ?? 0, nextAttemptAt: i.nextAttemptAt ?? null, lastSuccessAt: i.lastSuccessAt ?? null,
+            testRequestedAt: i.testRequestedAt ?? null, testedAt: i.testedAt ?? null,
+          }
+        : null;
+    },
+    integrationControl: {
+      requestTest: async (id) => {
+        await ddb.send(
+          new UpdateCommand({
+            TableName: process.env.TRACKING_TABLE,
+            Key: integrationKeys.integration(id),
+            UpdateExpression: 'SET testRequestedAt = :at',
+            ConditionExpression: 'attribute_exists(pk)',
+            ExpressionAttributeValues: { ':at': new Date().toISOString() },
+          }),
+        );
+      },
+      syncLog: async (id) => {
+        const res = await ddb.send(
+          new QueryCommand({
+            TableName: process.env.TRACKING_TABLE,
+            KeyConditionExpression: 'pk = :p',
+            ExpressionAttributeValues: { ':p': `INTLOG#${id}` },
+            ScanIndexForward: false,
+            Limit: 50,
+          }),
+        );
+        return (res.Items ?? []).map(({ pk: _pk, ttl: _ttl, kind: _kind, sk, ...rest }) => ({ at: sk, ...rest }));
+      },
     },
     getClaims: (c) => {
       const event = (c as Context<{ Bindings: { event: APIGatewayProxyEventV2WithJWTAuthorizer } }>).env?.event;

@@ -98,7 +98,8 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     const payload = body(event);
     if (payload === undefined) return json(400, { error: 'VALIDATION', message: 'Body must be JSON' });
     const outcome = await ingestPayload(integration, payload);
-    await recordHealth(integration.id, { ok: true, ...outcome });
+    // Pushes arrive many times a minute: only the ones with something to look at go in the sync log.
+    await recordHealth(integration.id, { ok: true, ...outcome, log: outcome.unmatched.length > 0 || outcome.invalid > 0 });
     return json(200, { ok: true, ...outcome });
   }
 

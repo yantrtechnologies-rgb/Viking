@@ -23,7 +23,7 @@ interface Position {
   heading: number | null;
   deviceTs: string;
   receivedAt: string;
-  source: 'DEVICE' | 'PHONE';
+  source: 'DEVICE' | 'PHONE' | 'SIMULATED';
   freshness: Freshness;
   lowAccuracy: boolean;
 }
@@ -242,7 +242,7 @@ export function LiveMap() {
                 <dt className="text-muted">Status</dt>
                 <dd>{humanize(sel.status)}</dd>
                 <dt className="text-muted">Source</dt>
-                <dd>{sel.source === 'DEVICE' ? 'GPS tracker' : 'Driver phone'}</dd>
+                <dd>{sel.source === 'DEVICE' ? 'GPS tracker' : sel.source === 'SIMULATED' ? <span className="rounded bg-marigold-tint px-1.5 py-0.5 font-medium text-[#8a5a00]">Simulated, not a real position</span> : 'Driver phone'}</dd>
               </dl>
               <Link to={`/vehicles/${sel.vehicleId}`} className="mt-3 inline-block text-[14px] text-route hover:underline">
                 Open vehicle

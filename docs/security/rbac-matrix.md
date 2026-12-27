@@ -69,8 +69,12 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/inbox` | any signed-in user; lists only what their own permissions let them act on |
 | `GET /v1/integrations` | integration:write |
 | `POST /v1/integrations` | integration:write |
+| `DELETE /v1/integrations/:id` | integration:write |
+| `PUT /v1/integrations/:id` | integration:write |
 | `GET /v1/integrations/:id/health` | integration:write |
 | `PATCH /v1/integrations/:id/status` | integration:write |
+| `GET /v1/integrations/:id/sync-log` | integration:write |
+| `POST /v1/integrations/:id/test` | integration:write |
 | `POST /v1/integrations/preview` | integration:write |
 | `GET /v1/invoices` | invoice:read |
 | `POST /v1/invoices` | invoice:write |
@@ -197,7 +201,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `PUT /v1/tally/settings` | accounts:export |
 | `POST /v1/tracking-links/:id/revoke` | trip:write |
 | `GET /v1/tracking/positions` | vehicle:read |
-| `GET /v1/tracking/vehicles/:id/trail` | vehicle:read |
+| `GET /v1/tracking/vehicles/:id/trail` | tracking:history |
 | `GET /v1/trips` | trip:read |
 | `POST /v1/trips` | trip:write |
 | `GET /v1/trips/:id` | trip:read |

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { POLL_INTERVAL_MAX_SECONDS, POLL_INTERVAL_MIN_SECONDS } from './telematics.js';
 
 /**
  * GPS integrations: connect any telematics source that is not a directly registered
@@ -8,7 +9,8 @@ import { z } from 'zod';
  * against a sample payload before it goes live.
  */
 
-export const INTEGRATION_KINDS = ['PUSH_WEBHOOK', 'PULL_API'] as const;
+/** SIMULATED: no outside provider at all; the fetcher invents positions (see telematics.ts). */
+export const INTEGRATION_KINDS = ['PUSH_WEBHOOK', 'PULL_API', 'SIMULATED'] as const;
 export const IDENTIFIER_TYPES = ['REGISTRATION', 'CHASSIS', 'DEVICE_ID'] as const;
 export const TIME_FORMATS = ['ISO', 'EPOCH_SECONDS', 'EPOCH_MILLIS'] as const;
 export const SPEED_UNITS = ['KMH', 'KNOTS', 'MPS'] as const;
@@ -41,6 +43,8 @@ export const pullConfigSchema = z.object({
   /** Prefix before the secret in that header, e.g. "Bearer ". */
   authPrefix: z.string().max(20).default(''),
   body: z.string().max(4000).optional(),
+  /** How often Viking asks, within what the provider allows. */
+  everySeconds: z.number().int().min(POLL_INTERVAL_MIN_SECONDS).max(POLL_INTERVAL_MAX_SECONDS).default(POLL_INTERVAL_MIN_SECONDS),
 });
 
 export const integrationSchema = z
@@ -48,7 +52,8 @@ export const integrationSchema = z
     name: z.string().trim().min(2).max(80),
     provider: z.string().trim().min(2).max(40), // preset key, e.g. TATA_FLEET_EDGE, GENERIC_WEBHOOK
     kind: z.enum(INTEGRATION_KINDS),
-    mapping: fieldMappingSchema,
+    /** Not needed for the simulated provider, which has its own. */
+    mapping: fieldMappingSchema.optional(),
     pull: pullConfigSchema.optional(),
     /** API key or token for PULL_API; write-only, encrypted before storage. */
     secret: z.string().min(4).max(4000).optional(),
@@ -58,7 +63,18 @@ export const integrationSchema = z
   .refine((i) => i.kind !== 'PULL_API' || (i.pull && i.secret), {
     message: 'A polled API needs its address and API key',
     path: ['pull'],
-  });
+  })
+  .refine((i) => i.kind === 'SIMULATED' || i.mapping, { message: 'Say which fields hold the truck, position and time', path: ['mapping'] });
+
+/** Changing a connection: the kind and provider stay; a new key replaces the old one and is never shown again. */
+export const integrationUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  mapping: fieldMappingSchema.optional(),
+  pull: pullConfigSchema.optional(),
+  secret: z.string().min(4).max(4000).optional(),
+  version: z.number().int().min(1),
+});
+export type IntegrationUpdate = z.infer<typeof integrationUpdateSchema>;
 export type IntegrationInput = z.infer<typeof integrationSchema>;
 
 /** Starting points shown in the UI. Field paths are placeholders to confirm against the provider's documentation. */

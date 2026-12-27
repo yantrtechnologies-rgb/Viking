@@ -39,7 +39,7 @@ export interface VehiclePosition {
   heading: number | null;
   deviceTs: string;
   receivedAt: string;
-  source: 'DEVICE' | 'PHONE';
+  source: 'DEVICE' | 'PHONE' | 'SIMULATED';
   deviceId: string | null;
   ownerId: string | null;
 }
@@ -50,7 +50,7 @@ export interface TrailPoint {
   lng: number;
   speed: number | null;
   accuracy: number | null;
-  source: 'DEVICE' | 'PHONE';
+  source: 'DEVICE' | 'PHONE' | 'SIMULATED';
 }
 
 /** Read side of GPS telemetry; DynamoDB in AWS, in-memory in tests. */
@@ -97,6 +97,11 @@ export interface Deps {
   sealKey?: string;
   /** Last ingestion result for an integration, from the tracking table. */
   integrationHealth?: (integrationId: string) => Promise<unknown>;
+  /** "Test now" and the sync log, both kept by the ingestion side. */
+  integrationControl?: {
+    requestTest(integrationId: string): Promise<void>;
+    syncLog(integrationId: string): Promise<unknown[]>;
+  };
   /** Extracts verified claims from the request; null means unauthenticated. */
   getClaims: (raw: unknown) => Claims | null;
   outbox?: OutboxPublisher;

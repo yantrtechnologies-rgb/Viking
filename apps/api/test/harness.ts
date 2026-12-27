@@ -17,6 +17,8 @@ export interface Harness {
   sealPrivateKey: string;
   /** In-memory stand-in for the driver PIN table: login -> PIN hash. */
   pins: Map<string, string>;
+  /** Connections someone pressed "Test now" on. */
+  testRequests: string[];
   call: (method: string, path: string, claims: Claims | null, body?: unknown) => Promise<{ status: number; body: any }>;
   /** Runs SQL as the PostgreSQL superuser (bypasses RLS); for setup and tamper tests only. */
   asSuperuser: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -43,6 +45,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     },
   };
   const pins = new Map<string, string>();
+  const testRequests: string[] = [];
   const positions = new Map<string, VehiclePosition[]>();
   const trails = new Map<string, TrailPoint[]>();
   const tracking: TrackingStore = {
@@ -70,6 +73,10 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     outbox,
     tracking,
     sealKey: seal.publicKey,
+    integrationControl: {
+      requestTest: async (id) => void testRequests.push(id),
+      syncLog: async (id) => [{ at: '2026-12-27T06:00:00.000Z', ok: true, state: 'OK', received: 2, stored: 2, for: id }],
+    },
     driverPins: { setPin: async (login, hash) => void pins.set(login, hash) },
     phoneGps: async (t, points) => {
       const key = `${t.tenantId}/${t.vehicleId}`;
@@ -113,6 +120,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     trails,
     sealPrivateKey: seal.privateKey,
     pins,
+    testRequests,
     call: async (method, path, claims, body) => {
       const res = await app.request(path, {
         method,
