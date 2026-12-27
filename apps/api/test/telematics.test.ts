@@ -106,6 +106,22 @@ describe('changing, testing and removing a connection', () => {
     expect((await h.call('DELETE', `/v1/integrations/${id}`, stranger())).status).toBe(404);
   });
 
+  it('says which trucks a connection is feeding and how often it has run', async () => {
+    const name = (await ok(h.call('GET', '/v1/integrations', admin()))).items.find((i: any) => i.id === id).name;
+    const pos = (deviceId: string) => ({ vehicleId: truck, lat: 20.5, lng: 85.8, accuracy: 8, speed: 0, heading: null, deviceTs: new Date().toISOString(), receivedAt: new Date().toISOString(), source: 'DEVICE' as const, deviceId, ownerId: null });
+    // The truck's latest position came from the driver's phone: the connection is not feeding it.
+    h.positions.set(tenant, [pos('phone:someone')]);
+    expect((await ok(h.call('GET', `/v1/integrations/${id}/usage`, admin()))).trucks).toEqual([]);
+    h.positions.set(tenant, [pos(`integration:${name}`)]);
+    const u = await ok(h.call('GET', `/v1/integrations/${id}/usage`, admin()));
+    expect(u.trucks).toHaveLength(1);
+    expect(u.trucks[0].vehicleId).toBe(truck);
+    expect(u.runsAreCalls).toBe(true);
+    expect(u.last14Days).toEqual(expect.objectContaining({ runs: expect.any(Number), failed: expect.any(Number), stored: expect.any(Number) }));
+    expect((await h.call('GET', `/v1/integrations/${id}/usage`, stranger())).status).toBe(404);
+    h.positions.delete(tenant);
+  });
+
   it('disconnecting removes it and tells the ingest side to stop', async () => {
     expect((await h.call('DELETE', `/v1/integrations/${id}`, admin())).status).toBe(204);
     expect(lastEvent('integration.deleted')).toMatchObject({ id, tenantId: tenant });

@@ -579,4 +579,48 @@ export const telematicsTopics: GuideTopic[] = [
       'The full guide for a provider\u2019s engineer is docs/telematics/02-adapter-guide.md in the code repository.',
     ],
   },
+  {
+    id: 'tracker-stock-usage',
+    title: 'Trackers in stock, and what a connection is doing',
+    where: 'Tracking → Trackers, and Tracking → GPS connections (History)',
+    who: 'Anyone who can manage trackers and GPS connections: by default the company admin and the manager.',
+    purpose: [
+      'You can now record a tracker the day you buy it, before it goes on a truck. It sits in stock with its maker, model and SIM, and you fit it to a truck when it is installed. That keeps count of spares and of units sent for repair.',
+      'For each GPS connection you can also see which trucks it is feeding right now, and how many times Viking has called the provider. Many providers charge by the call, so this is the number to compare with their bill.',
+    ],
+    tasks: [
+      {
+        title: 'Add a tracker to stock',
+        steps: [
+          'Open Tracking → Trackers and click "Add to stock".',
+          'Enter the tracker ID (usually the IMEI printed on it), how it sends positions, and what you know of its maker, model and SIM.',
+          'Save. It appears in the list as "In stock, not fitted".',
+        ],
+      },
+      {
+        title: 'Fit a tracker from stock to a truck',
+        steps: [
+          'In Tracking → Trackers, click "Fit to a truck" on the tracker\u2019s row.',
+          'Choose the truck and click "Fit tracker".',
+          'Copy the token shown and enter it in the tracker. It is shown only once.',
+        ],
+      },
+      {
+        title: 'See what a connection is doing',
+        steps: [
+          'Open Tracking → GPS connections and click History on the connection.',
+          'The top of the panel shows the trucks it is feeding now, and for a fetched connection the calls made in the last 24 hours and 14 days.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'A tracker in stock cannot report. It has no token until it is fitted.',
+      'A truck takes one working tracker at a time. Retire the old one on the truck\u2019s page before fitting another.',
+      '"Remove" on a stock tracker lists it as retired; nothing is deleted.',
+      'You can still register a tracker straight on a truck\u2019s page, without going through stock.',
+      'A truck counts as fed by a connection when its latest position came from that connection. If the driver\u2019s phone reported more recently, the truck is not listed.',
+      'Calls are counted only for connections Viking fetches from. When the provider pushes to Viking, Viking does not count the calls.',
+      'The counts cover the 14 days the history is kept.',
+    ],
+  },
 ];

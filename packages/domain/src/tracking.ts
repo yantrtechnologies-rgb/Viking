@@ -46,9 +46,10 @@ export const deviceDetailsSchema = z.object({ label: z.string().trim().max(80).n
  * Where a registered tracker is in its life. (A provider connection has its own states:
  * see ConnectionState in telematics.ts for a refused key or a failing provider.)
  */
-export const DEVICE_LIFECYCLE = ['PENDING_ACTIVATION', 'ACTIVE', 'STALE', 'OFFLINE', 'DECOMMISSIONED'] as const;
+export const DEVICE_LIFECYCLE = ['IN_STOCK', 'PENDING_ACTIVATION', 'ACTIVE', 'STALE', 'OFFLINE', 'DECOMMISSIONED'] as const;
 export type DeviceLifecycle = (typeof DEVICE_LIFECYCLE)[number];
 export const DEVICE_LIFECYCLE_LABEL: Record<DeviceLifecycle, string> = {
+  IN_STOCK: 'In stock, not fitted',
   PENDING_ACTIVATION: 'Waiting for its first position',
   ACTIVE: 'Reporting',
   STALE: 'Quiet',
@@ -71,6 +72,7 @@ export function deviceLifecycle(
   thresholds: DeviceThresholds = { deviceStaleMinutes: DEVICE_STALE_MINUTES_DEFAULT, deviceOfflineMinutes: DEVICE_OFFLINE_MINUTES_DEFAULT },
   nowMs = Date.now(),
 ): DeviceLifecycle {
+  if (d.status === 'IN_STOCK') return 'IN_STOCK';
   if (d.status !== 'ACTIVE') return 'DECOMMISSIONED';
   if (!d.lastSeenAt) return 'PENDING_ACTIVATION';
   const quietMinutes = (nowMs - Date.parse(d.lastSeenAt)) / 60_000;

@@ -222,6 +222,41 @@ integrationRoutes.get('/integrations/:id/sync-log', requirePermission('integrati
   return c.json({ items: (await deps.integrationControl?.syncLog(id)) ?? [] });
 });
 
+/**
+ * What a connection is doing: the trucks whose latest position came from it, and how many
+ * times it ran in the last day and the last 14 days. A provider's bill often depends on calls.
+ */
+integrationRoutes.get('/integrations/:id/usage', requirePermission('integration:write'), async (c) => {
+  const p = c.get('principal');
+  const id = idParam(c);
+  const deps = c.get('deps');
+  const found = await withScope(deps.db, scopeOf(p), async (tx) => {
+    const [i] = await tx.select({ name: schema.gpsIntegration.name, kind: schema.gpsIntegration.kind }).from(schema.gpsIntegration).where(eq(schema.gpsIntegration.id, id));
+    const connection = assertFound(i, 'Integration');
+    return { connection, vehicles: await tx.select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo }).from(schema.vehicle) };
+  });
+  const reg = new Map(found.vehicles.map((v) => [v.id, v.registrationNo]));
+  // Positions carry the name of the connection that supplied them.
+  const tag = `integration:${found.connection.name}`;
+  const trucks = (deps.tracking ? await deps.tracking.positions(tenantOf(p)) : [])
+    .filter((x) => x.deviceId === tag && reg.has(x.vehicleId))
+    .map((x) => ({ vehicleId: x.vehicleId, registrationNo: reg.get(x.vehicleId)!, lastAt: x.deviceTs }))
+    .sort((a, b) => a.registrationNo.localeCompare(b.registrationNo));
+  const log = ((await deps.integrationControl?.syncLog(id)) ?? []) as Array<{ at: string; ok?: boolean; received?: number; stored?: number; test?: boolean }>;
+  const since = (hours: number) => {
+    const from = new Date(Date.now() - hours * 3_600_000).toISOString();
+    const runs = log.filter((l) => l.at >= from);
+    return { runs: runs.length, failed: runs.filter((l) => !l.ok).length, received: runs.reduce((a, l) => a + (l.received ?? 0), 0), stored: runs.reduce((a, l) => a + (l.stored ?? 0), 0) };
+  };
+  return c.json({
+    trucks,
+    last24Hours: since(24),
+    last14Days: since(14 * 24),
+    /** For a webhook only the notable batches are logged, so its runs are not a count of calls. */
+    runsAreCalls: found.connection.kind !== 'PUSH_WEBHOOK',
+  });
+});
+
 /** Last poll / push result, kept by the ingestion side. */
 integrationRoutes.get('/integrations/:id/health', requirePermission('integration:write'), async (c) => {
   const p = c.get('principal');

@@ -244,3 +244,32 @@ describe('what the fleet is doing right now', () => {
     expect(res.summary.total).toBe(0);
   });
 });
+
+describe('trackers in stock', () => {
+  it('a tracker can be recorded before it is fitted, then fitted to a truck, when it gets its token', async () => {
+    const hqId = (await h.call('GET', '/v1/branches', admin())).body.items[0].id;
+    const truck = (await ok(h.call('POST', '/v1/vehicles', admin(), { branchId: hqId, registrationNo: 'OD07ST0001', vehicleType: 'Truck' }), 201)).id;
+    const stocked = (await ok(h.call('POST', '/v1/devices', admin(), { deviceId: 'STOCK-0001', protocol: 'OSMAND_HTTP', manufacturer: 'Teltonika', model: 'FMB920' }), 201)).device;
+    expect(stocked).toMatchObject({ status: 'IN_STOCK', vehicleId: null, manufacturer: 'Teltonika' });
+    expect(stocked.tokenHash).toBeUndefined();
+    expect((await h.call('POST', '/v1/devices', admin(), { deviceId: 'STOCK-0001', protocol: 'OSMAND_HTTP' })).status).toBe(409);
+
+    const listed = (await ok(h.call('GET', '/v1/devices', admin()))).items.find((d: any) => d.deviceId === 'STOCK-0001');
+    expect(listed).toMatchObject({ lifecycle: 'IN_STOCK', registrationNo: null, lastSeenAt: null });
+    // Nothing is told to the tracking side until it is fitted.
+    expect(h.published.filter((e) => e.type === 'device.registered' && (e.payload as any).deviceId === 'STOCK-0001')).toHaveLength(0);
+
+    const fitted = await ok(h.call('POST', `/v1/devices/${stocked.id}/fit`, admin(), { vehicleId: truck }), 201);
+    expect(fitted.device).toMatchObject({ status: 'ACTIVE', vehicleId: truck });
+    expect(fitted.token).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+    expect(h.published.filter((e) => e.type === 'device.registered' && (e.payload as any).deviceId === 'STOCK-0001')).toHaveLength(1);
+    // Fitted once: not again, and a truck takes one working tracker.
+    expect((await h.call('POST', `/v1/devices/${stocked.id}/fit`, admin(), { vehicleId: truck })).status).toBe(409);
+    const spare = (await ok(h.call('POST', '/v1/devices', admin(), { deviceId: 'STOCK-0002', protocol: 'VIKING_JSON' }), 201)).device;
+    expect((await h.call('POST', `/v1/devices/${spare.id}/fit`, admin(), { vehicleId: truck })).status).toBe(409);
+    // A spare can be removed from stock; the tracking side never knew about it.
+    expect((await h.call('POST', `/v1/devices/${spare.id}/retire`, admin())).status).toBe(204);
+    expect(h.published.filter((e) => e.type === 'device.retired' && (e.payload as any).deviceId === 'STOCK-0002')).toHaveLength(0);
+    expect((await ok(h.call('GET', '/v1/devices', admin()))).items.find((d: any) => d.deviceId === 'STOCK-0002').lifecycle).toBe('DECOMMISSIONED');
+  });
+});

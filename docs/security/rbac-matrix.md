@@ -35,7 +35,9 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/customers/:id/portal-links` | customer:write |
 | `GET /v1/customers/:id/statement` | invoice:read |
 | `GET /v1/devices` | device:write |
+| `POST /v1/devices` | device:write |
 | `PATCH /v1/devices/:id` | device:write |
+| `POST /v1/devices/:id/fit` | device:write |
 | `POST /v1/devices/:id/retire` | device:write |
 | `GET /v1/discrepancies` | pod:verify |
 | `GET /v1/discrepancies/:id` | pod:verify |
@@ -79,6 +81,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `PATCH /v1/integrations/:id/status` | integration:write |
 | `GET /v1/integrations/:id/sync-log` | integration:write |
 | `POST /v1/integrations/:id/test` | integration:write |
+| `GET /v1/integrations/:id/usage` | integration:write |
 | `POST /v1/integrations/preview` | integration:write |
 | `GET /v1/invoices` | invoice:read |
 | `POST /v1/invoices` | invoice:write |

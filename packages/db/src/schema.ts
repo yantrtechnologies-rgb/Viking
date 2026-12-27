@@ -281,11 +281,13 @@ export const tripStatusHistory = pgTable('trip_status_history', {
 export const gpsDevice = pgTable('gps_device', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull(),
-  vehicleId: uuid('vehicle_id').notNull(),
+  /** Null while the tracker is in stock, not yet fitted to a truck. */
+  vehicleId: uuid('vehicle_id'),
   deviceId: text('device_id').notNull(),
   protocol: text('protocol').notNull(),
   label: text('label'),
-  tokenHash: text('token_hash').notNull(),
+  /** Null while in stock: the token is made when the tracker is fitted. */
+  tokenHash: text('token_hash'),
   status: text('status').notNull().default('ACTIVE'),
   manufacturer: text('manufacturer'),
   model: text('model'),

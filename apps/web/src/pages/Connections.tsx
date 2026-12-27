@@ -16,7 +16,7 @@ import { formatDateTime } from '../lib/format';
 import { useSave } from '../lib/form';
 import { useSession } from '../lib/session';
 import type { FleetOwner } from '../lib/types';
-import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td } from '../components/ui';
+import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td, Plate } from '../components/ui';
 
 interface Integration {
   id: string;
@@ -110,10 +110,55 @@ function HealthLine({ id }: { id: string }) {
   );
 }
 
+interface Usage {
+  trucks: Array<{ vehicleId: string; registrationNo: string; lastAt: string }>;
+  last24Hours: { runs: number; failed: number; received: number; stored: number };
+  last14Days: { runs: number; failed: number; received: number; stored: number };
+  runsAreCalls: boolean;
+}
+
 function SyncLog({ connection, onClose }: { connection: Integration; onClose: () => void }) {
+  const usage = useQuery({ queryKey: ['integration-usage', connection.id], queryFn: () => api<Usage>(`/v1/integrations/${connection.id}/usage`), refetchInterval: 60_000 });
   const log = useQuery({ queryKey: ['integration-log', connection.id], queryFn: () => api<{ items: LogLine[] }>(`/v1/integrations/${connection.id}/sync-log`), refetchInterval: 30_000 });
   return (
     <Sheet open title={`History of ${connection.name}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      {usage.data ? (
+        <div className="mb-4 flex flex-col gap-3 border-b border-rule pb-4">
+          <div>
+            <p className="text-[14px] font-medium">
+              {usage.data.trucks.length ? `Feeding ${usage.data.trucks.length} ${usage.data.trucks.length === 1 ? 'truck' : 'trucks'} now` : 'Not feeding any truck right now'}
+            </p>
+            <p className="text-[13px] text-muted">Trucks whose latest position came from this connection.</p>
+            {usage.data.trucks.length ? (
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {usage.data.trucks.map((t) => (
+                  <li key={t.vehicleId}>
+                    <Plate reg={t.registrationNo} size="sm" />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+          {usage.data.runsAreCalls ? (
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[14px]">
+              <dt className="text-muted">Calls to the provider, last 24 hours</dt>
+              <dd className="tabular-nums">
+                {usage.data.last24Hours.runs}
+                {usage.data.last24Hours.failed ? `, ${usage.data.last24Hours.failed} failed` : ''}
+              </dd>
+              <dt className="text-muted">Calls, last 14 days</dt>
+              <dd className="tabular-nums">
+                {usage.data.last14Days.runs}
+                {usage.data.last14Days.failed ? `, ${usage.data.last14Days.failed} failed` : ''}
+              </dd>
+              <dt className="text-muted">Positions stored, last 14 days</dt>
+              <dd className="tabular-nums">{usage.data.last14Days.stored}</dd>
+            </dl>
+          ) : (
+            <p className="text-[13px] text-muted">The provider calls Viking, so Viking does not count calls for this connection.</p>
+          )}
+        </div>
+      ) : null}
       <p className="mb-3 text-[14px] text-muted">
         {connection.kind === 'PUSH_WEBHOOK'
           ? 'The provider sends many times a minute, so only the batches with something to look at are listed: positions that matched no truck, or that could not be read.'

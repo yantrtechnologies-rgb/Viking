@@ -5,14 +5,14 @@ import { DEVICE_LIFECYCLE, DEVICE_LIFECYCLE_LABEL, type DeviceLifecycle } from '
 import { api } from '../lib/api';
 import { formatDate, formatDateTime } from '../lib/format';
 import { useFormState, useSave } from '../lib/form';
-import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Plate, Sheet, Status, Table, Td } from '../components/ui';
+import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Plate, Select, Sheet, Status, Table, Td } from '../components/ui';
 
 interface Tracker {
   id: string;
   deviceId: string;
   protocol: string;
   label: string | null;
-  status: 'ACTIVE' | 'RETIRED';
+  status: 'IN_STOCK' | 'ACTIVE' | 'RETIRED';
   manufacturer: string | null;
   model: string | null;
   serialNo: string | null;
@@ -23,8 +23,9 @@ interface Tracker {
   reportingSeconds: number | null;
   createdAt: string;
   retiredAt: string | null;
-  vehicleId: string;
-  registrationNo: string;
+  /** Null while the tracker is in stock. */
+  vehicleId: string | null;
+  registrationNo: string | null;
   lastSeenAt: string | null;
   lifecycle: DeviceLifecycle;
 }
@@ -34,6 +35,7 @@ interface Inventory {
 }
 
 const TONE: Record<DeviceLifecycle, 'neutral' | 'progress' | 'done' | 'attention' | 'exception'> = {
+  IN_STOCK: 'neutral',
   PENDING_ACTIVATION: 'progress',
   ACTIVE: 'done',
   STALE: 'attention',
@@ -47,6 +49,9 @@ export function Trackers() {
   const [show, setShow] = useState<DeviceLifecycle | 'ALL'>('ALL');
   const [editing, setEditing] = useState<Tracker | null>(null);
   const [limits, setLimits] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [fitting, setFitting] = useState<Tracker | null>(null);
+  const retire = useSave<{ id: string }>('POST', (v) => `/v1/devices/${v.id}/retire`, [['trackers']]);
 
   const items = list.data?.items ?? [];
   const count = (l: DeviceLifecycle) => items.filter((i) => i.lifecycle === l).length;
@@ -57,11 +62,14 @@ export function Trackers() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Trackers"
-        description="Every GPS tracker registered on a truck, and whether it is reporting. A tracker is registered and retired on its truck's own page."
+        description="Every GPS tracker, on a truck or in stock, and whether it is reporting. A tracker can be registered straight on a truck's own page, or added to stock here and fitted later."
         actions={
-          <Button variant="secondary" onClick={() => setLimits(true)}>
-            Quiet and offline times
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => setLimits(true)}>
+              Quiet and offline times
+            </Button>
+            <Button onClick={() => setAdding(true)}>Add to stock</Button>
+          </>
         }
       />
       {list.isLoading ? (
@@ -107,15 +115,21 @@ export function Trackers() {
                   {d.firmware ? <span className="block text-[13px] text-muted">Firmware {d.firmware}</span> : null}
                 </Td>
                 <Td>
-                  <Link to={`/vehicles/${d.vehicleId}`} aria-label={`Open ${d.registrationNo}`}>
-                    <Plate reg={d.registrationNo} size="sm" />
-                  </Link>
+                  {d.vehicleId && d.registrationNo ? (
+                    <Link to={`/vehicles/${d.vehicleId}`} aria-label={`Open ${d.registrationNo}`}>
+                      <Plate reg={d.registrationNo} size="sm" />
+                    </Link>
+                  ) : (
+                    <span className="text-muted">Not fitted</span>
+                  )}
                 </Td>
                 <Td>
                   <Status value={DEVICE_LIFECYCLE_LABEL[d.lifecycle]} tone={TONE[d.lifecycle]} />
                 </Td>
                 <Td className="text-[14px]">
-                  {d.lifecycle === 'DECOMMISSIONED' ? (
+                  {d.lifecycle === 'IN_STOCK' ? (
+                    <span className="text-muted">Cannot report until fitted</span>
+                  ) : d.lifecycle === 'DECOMMISSIONED' ? (
                     <span className="text-muted">Retired {formatDate(d.retiredAt)}</span>
                   ) : d.lastSeenAt ? (
                     formatDateTime(d.lastSeenAt)
@@ -128,7 +142,23 @@ export function Trackers() {
                   {d.simIccid ? <span className="block text-[13px] tabular-nums text-muted">{d.simIccid}</span> : null}
                 </Td>
                 <Td className="text-[14px]">{d.installedOn ? formatDate(d.installedOn) : <span className="text-muted">Not recorded</span>}</Td>
-                <Td className="text-right">
+                <Td className="whitespace-nowrap text-right">
+                  {d.status === 'IN_STOCK' ? (
+                    <>
+                      <Button variant="ghost" onClick={() => setFitting(d)}>
+                        Fit to a truck
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        busy={retire.isPending && retire.variables?.id === d.id}
+                        onClick={() => {
+                          if (confirm(`Remove ${d.deviceId} from stock? It will be listed as retired.`)) retire.mutate({ id: d.id });
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </>
+                  ) : null}
                   <Button variant="ghost" onClick={() => setEditing(d)}>
                     Edit details
                   </Button>
@@ -142,6 +172,9 @@ export function Trackers() {
         </>
       )}
       {editing ? <EditTracker tracker={editing} onClose={() => setEditing(null)} /> : null}
+      {adding ? <AddToStock onClose={() => setAdding(false)} /> : null}
+      {fitting ? <FitTracker tracker={fitting} onClose={() => setFitting(null)} /> : null}
+      <ErrorNote error={retire.error} />
       {limits && t ? <Thresholds current={t} onClose={() => setLimits(false)} /> : null}
     </div>
   );
@@ -248,6 +281,131 @@ function Thresholds({ current, onClose }: { current: Inventory['thresholds']; on
           {(id, d) => <Input id={id} aria-describedby={d} type="number" min={2} max={10080} {...f.bind('offline')} required />}
         </Field>
         <ErrorNote error={save.error} />
+      </form>
+    </Sheet>
+  );
+}
+
+const PROTOCOLS: Array<[string, string]> = [
+  ['OSMAND_HTTP', 'Sends HTTPS itself (OsmAnd)'],
+  ['TRACCAR_FORWARD', 'Through a Traccar server'],
+  ['VIKING_JSON', 'Viking JSON'],
+];
+
+/** Records a tracker that is not on a truck yet. */
+function AddToStock({ onClose }: { onClose: () => void }) {
+  const f = useFormState({ deviceId: '', protocol: 'OSMAND_HTTP', manufacturer: '', model: '', serialNo: '', simProvider: '', simIccid: '' });
+  const save = useSave<object>('POST', '/v1/devices', [['trackers']], onClose);
+  const text = (v: string) => (v.trim() ? v.trim() : undefined);
+  return (
+    <Sheet open title="Add a tracker to stock" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate({ deviceId: f.values.deviceId.trim(), protocol: f.values.protocol, manufacturer: text(f.values.manufacturer), model: text(f.values.model), serialNo: text(f.values.serialNo), simProvider: text(f.values.simProvider), simIccid: text(f.values.simIccid) });
+        }}
+      >
+        <p className="text-[14px] text-muted">A tracker in stock cannot report yet. It gets its address and secret token when you fit it to a truck.</p>
+        <Field label="Tracker ID" hint="Usually the IMEI printed on the tracker." error={save.errors['deviceId']}>
+          {(id, d) => <Input id={id} aria-describedby={d} {...f.bind('deviceId')} required />}
+        </Field>
+        <Field label="How it sends positions" error={save.errors['protocol']}>
+          {(id) => (
+            <Select id={id} {...f.bind('protocol')}>
+              {PROTOCOLS.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Maker" error={save.errors['manufacturer']}>
+            {(id) => <Input id={id} {...f.bind('manufacturer')} />}
+          </Field>
+          <Field label="Model" error={save.errors['model']}>
+            {(id) => <Input id={id} {...f.bind('model')} />}
+          </Field>
+          <Field label="Serial number" error={save.errors['serialNo']}>
+            {(id) => <Input id={id} {...f.bind('serialNo')} />}
+          </Field>
+          <Field label="SIM provider" error={save.errors['simProvider']}>
+            {(id) => <Input id={id} {...f.bind('simProvider')} />}
+          </Field>
+        </div>
+        <Field label="SIM number (ICCID)" error={save.errors['simIccid']}>
+          {(id) => <Input id={id} {...f.bind('simIccid')} />}
+        </Field>
+        <ErrorNote error={save.error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" busy={save.isPending}>
+            Add to stock
+          </Button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+/** Fits a tracker from stock to a truck, and shows its secret token once. */
+function FitTracker({ tracker, onClose }: { tracker: Tracker; onClose: () => void }) {
+  const trucks = useQuery({ queryKey: ['vehicles'], queryFn: () => api<{ items: Array<{ id: string; registrationNo: string; status: string }> }>('/v1/vehicles') });
+  const [vehicleId, setVehicleId] = useState('');
+  const [token, setToken] = useState<string | null>(null);
+  const fit = useSave<{ vehicleId: string }, { token: string }>('POST', `/v1/devices/${tracker.id}/fit`, [['trackers'], ['vehicles']], (r) => setToken(r.token));
+  if (token) {
+    return (
+      <Sheet open title="Tracker fitted" onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
+        <div className="flex flex-col gap-3">
+          <p className="border-l-[3px] border-marigold bg-marigold-tint px-3 py-2 text-[14px]">Copy this token now and enter it in the tracker. It is shown only once.</p>
+          <div className="flex items-start gap-2">
+            <code className="block flex-1 break-all rounded border border-rule bg-paper px-2 py-1.5 text-[13px]">{token}</code>
+            <Button variant="ghost" className="h-8 px-2 text-[13px]" onClick={() => navigator.clipboard?.writeText(token)}>
+              Copy
+            </Button>
+          </div>
+          <p className="text-[14px] text-muted">The address to enter with it is on the truck&apos;s page, under GPS trackers.</p>
+        </div>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet open title={`Fit ${tracker.deviceId} to a truck`} onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          fit.mutate({ vehicleId });
+        }}
+      >
+        <Field label="Truck" hint="A truck can have one working tracker at a time.">
+          {(id, d) => (
+            <Select id={id} aria-describedby={d} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
+              <option value="">Choose a truck</option>
+              {(trucks.data?.items ?? [])
+                .filter((v) => v.status !== 'INACTIVE')
+                .map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.registrationNo}
+                  </option>
+                ))}
+            </Select>
+          )}
+        </Field>
+        <ErrorNote error={fit.error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" busy={fit.isPending} disabled={!vehicleId}>
+            Fit tracker
+          </Button>
+        </div>
       </form>
     </Sheet>
   );

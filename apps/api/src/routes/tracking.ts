@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { enqueueEvent, schema, withScope, writeAudit } from '@viking/db';
@@ -92,10 +92,11 @@ trackingRoutes.post('/devices/:id/retire', requirePermission('device:write'), as
     const [d] = await tx
       .update(schema.gpsDevice)
       .set({ status: 'RETIRED', retiredAt: new Date() })
-      .where(and(eq(schema.gpsDevice.id, id), eq(schema.gpsDevice.status, 'ACTIVE')))
+      .where(and(eq(schema.gpsDevice.id, id), inArray(schema.gpsDevice.status, ['ACTIVE', 'IN_STOCK'])))
       .returning();
     const device = assertFound(d, 'Active device');
-    await enqueueEvent(tx, tenantId, 'device.retired', { deviceId: device.deviceId, tenantId, vehicleId: device.vehicleId });
+    // A tracker that was only ever in stock was never known to the tracking side.
+    if (device.vehicleId) await enqueueEvent(tx, tenantId, 'device.retired', { deviceId: device.deviceId, tenantId, vehicleId: device.vehicleId });
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'device.retired', entity: 'gps_device', entityId: id, after: { deviceId: device.deviceId } });
   });
   await relayOutbox(deps, { tenantId }).catch(() => undefined);
