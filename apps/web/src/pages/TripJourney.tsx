@@ -35,6 +35,7 @@ interface Journey {
     pointsUsed: number;
     pointsDropped: number;
   };
+  fuel?: { unit: 'LITRES' | 'PERCENT'; usedLitres: number | null; kmPerLitre: number | null; fills: number; filledLitres: number | null; drops: number } | null;
   track?: TrackPoint[];
   planned: { name: string; distanceKm: number; durationMinutes: number; line: Array<[number, number]> } | null;
   differenceKm?: number | null;
@@ -85,6 +86,12 @@ export function TripJourney({ tripId }: { tripId: string }) {
                 ['Standing with engine on', s.idleMinutes === null ? 'Not reported by this source' : duration(s.idleMinutes)],
                 ['Average speed while moving', s.averageMovingKmph === null ? 'Not known' : `${s.averageMovingKmph} km/h`],
                 ['Highest speed', s.maxSpeedKmph === null ? 'Not reported' : `${s.maxSpeedKmph} km/h`],
+                ...(j.fuel && j.fuel.usedLitres !== null
+                  ? ([
+                      ['Fuel used (tank sensor)', `${formatNumber(j.fuel.usedLitres)} L${j.fuel.fills ? `, ${formatNumber(j.fuel.filledLitres ?? 0)} L filled` : ''}`],
+                      ['Mileage', j.fuel.kmPerLitre === null ? 'Too little driving to say' : `${j.fuel.kmPerLitre} km per litre`],
+                    ] as Array<[string, string]>)
+                  : []),
                 ['Planned route', j.planned ? `${formatNumber(j.planned.distanceKm)} km` : 'No route set'],
                 [
                   j.ongoing ? 'Still to go' : 'Against the plan',

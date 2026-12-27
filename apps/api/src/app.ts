@@ -13,6 +13,7 @@ import { trackingRoutes } from './routes/tracking.js';
 import { integrationRoutes } from './routes/integrations.js';
 import { deviceRoutes } from './routes/devices.js';
 import { journeyRoutes } from './routes/journey.js';
+import { fuelSensorRoutes } from './routes/fuelSensor.js';
 import { cargoRoutes } from './routes/cargo.js';
 import { fuelRoutes } from './routes/fuel.js';
 import { invoiceRoutes } from './routes/invoices.js';
@@ -121,6 +122,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
   v1.route('/', integrationRoutes);
   v1.route('/', deviceRoutes);
   v1.route('/', journeyRoutes);
+  v1.route('/', fuelSensorRoutes);
   v1.route('/', cargoRoutes);
   v1.route('/', fuelRoutes);
   v1.route('/', invoiceRoutes);

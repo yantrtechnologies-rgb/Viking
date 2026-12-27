@@ -6,7 +6,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { schema, withScope, writeAudit } from '@viking/db';
-import { AppError, JOURNEY_MAX_DAYS, roughEta, summariseJourney, thinTrack } from '@viking/domain';
+import { AppError, JOURNEY_MAX_DAYS, analyseFuel, roughEta, summariseJourney, thinTrack } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam } from '../http.js';
 import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
@@ -35,7 +35,7 @@ journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), a
       .where(eq(schema.tripStatusHistory.tripId, tripId))
       .orderBy(asc(schema.tripStatusHistory.createdAt));
     const [vehicle] = trip.vehicleId
-      ? await tx.select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo }).from(schema.vehicle).where(eq(schema.vehicle.id, trip.vehicleId))
+      ? await tx.select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo, fuelTankLitres: schema.vehicle.fuelTankLitres }).from(schema.vehicle).where(eq(schema.vehicle.id, trip.vehicleId))
       : [];
     const [route] = trip.plannedRouteId
       ? await tx
@@ -63,6 +63,7 @@ journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), a
   const points = await deps.tracking.trail(tenantId, found.vehicle.id, new Date(from).toISOString(), new Date(to).toISOString());
   const summary = summariseJourney(points);
   const ongoing = !found.ended;
+  const fuel = analyseFuel(points, found.vehicle.fuelTankLitres, summary.distanceKm);
   const track = thinTrack(
     [...points].sort((a, b) => a.ts.localeCompare(b.ts)).filter((x) => x.accuracy === null || x.accuracy <= 200),
     1500,
@@ -74,6 +75,8 @@ journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), a
     vehicle: found.vehicle,
     window: { from: new Date(from).toISOString(), to: new Date(to).toISOString(), clipped: from > found.started.getTime() },
     summary,
+    /** From the tracker's tank readings; null when it sends none. */
+    fuel: fuel.hasData ? { unit: fuel.unit, usedLitres: fuel.usedLitres, kmPerLitre: fuel.kmPerLitre, fills: fuel.fills.length, filledLitres: fuel.unit === 'LITRES' ? Math.round(fuel.fills.reduce((a, f) => a + f.amount, 0) * 10) / 10 : null, drops: fuel.drops.length } : null,
     track,
     planned,
     /** Positive: the truck drove further than the planned route. Null without a planned route or once the trip is still running. */

@@ -70,6 +70,9 @@ export interface TrailPoint {
   source: 'DEVICE' | 'PHONE' | 'SIMULATED';
   /** Null or left out when the source does not report it. */
   ignition?: boolean | null;
+  fuelLitres?: number | null;
+  fuelLevelPct?: number | null;
+  odometerKm?: number | null;
 }
 
 /** Read side of GPS telemetry; DynamoDB in AWS, in-memory in tests. */

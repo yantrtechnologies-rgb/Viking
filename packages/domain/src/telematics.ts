@@ -295,6 +295,8 @@ export interface SimulatedPosition {
   speedKmph: number;
   heading: number;
   ignition: boolean;
+  /** A made-up tank level: it falls through a six-hour cycle and is filled at the start of the next. */
+  fuelLevelPct: number;
 }
 
 /**
@@ -325,6 +327,7 @@ export function simulatedPosition(registrationNo: string, nowMs: number): Simula
     speedKmph: parked ? 0 : Math.round((2 * Math.PI * radiusKm) / (lapMs / 3_600_000)),
     heading: Math.round(heading),
     ignition: !parked,
+    fuelLevelPct: Math.round((90 - 60 * (((nowMs + (h % 360) * 60_000) % (6 * 3_600_000)) / (6 * 3_600_000))) * 10) / 10,
   };
 }
 
@@ -341,6 +344,7 @@ export const SIMULATED_MAPPING = {
   speedUnit: 'KMH',
   headingPath: 'heading',
   ignitionPath: 'ignition',
+  fuelLevelPath: 'fuelLevelPct',
 } as const;
 
 /** A real tracker that reported this recently is never overwritten by the simulated provider. */

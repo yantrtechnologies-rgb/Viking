@@ -8,6 +8,7 @@ import { VehicleDataConsent } from './DataConsent';
 import { daysUntil, formatDate, formatNumber, humanize } from '../lib/format';
 import { clean, useFormState, useSave } from '../lib/form';
 import { useSession } from '../lib/session';
+import { FuelSensor } from './FuelSensor';
 import type { Branch, FleetOwner, Vehicle, VehicleDocument } from '../lib/types';
 import { VehicleMaintenance } from './Maintenance';
 import { VehicleTyres } from './Tyres';
@@ -326,6 +327,8 @@ export function VehicleDetail() {
           </div>
         ) : null}
       </dl>
+
+      {can('tracking:history') ? <FuelSensor vehicleId={v.id} /> : null}
 
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">

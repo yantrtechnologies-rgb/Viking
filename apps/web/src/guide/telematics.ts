@@ -219,4 +219,53 @@ export const telematicsTopics: GuideTopic[] = [
       'All three alerts can be sent on WhatsApp by adding them to a rule under Tracking → WhatsApp alerts.',
     ],
   },
+  {
+    id: 'fuel-from-tracker',
+    title: 'Fuel from the tracker',
+    where: 'Fleet → Trucks, on the truck\u2019s page; and on a trip\u2019s page under Journey from GPS',
+    who: 'By default the company admin, the manager, and the fleet owner for their own trucks. The comparison with recorded fuel entries is shown only to people who can see expenses.',
+    purpose: [
+      'Some trackers have a fuel sensor and report how much is in the tank. From those readings Viking shows the tank level over time, when the tank was filled, when the level fell suddenly while the truck stood still, how much fuel the engine used, and the mileage.',
+      'Use it to check fuel bills against what actually went into the tank, to spot fuel that may have been taken out, and to see which trucks burn more than they should. These are figures to check. Nothing here changes a fuel entry, an expense or a settlement.',
+    ],
+    tasks: [
+      {
+        title: 'Check a truck\u2019s fuel',
+        steps: [
+          'Open Fleet → Trucks and open the truck.',
+          'Scroll to Fuel from the tracker and choose the period: 24 hours, 3 days or 7 days.',
+          'Read the figures: what is in the tank now, how much was filled, how much the engine used, the distance and the mileage beside the mileage you expect of this truck.',
+          'On the chart, blue dots are fills and red dots are sudden drops.',
+        ],
+      },
+      {
+        title: 'Check a fuel bill against the tank',
+        steps: [
+          'Under "Fills seen by the sensor", each fill shows how many litres went in.',
+          'Beside it is the fuel entry recorded within an hour and a half of that time, if there is one, and how far apart the two figures are.',
+          '"No fuel entry recorded near this time" means fuel went in but nobody recorded it. "Fuel entries the sensor did not see" lists entries with no matching rise in the tank.',
+        ],
+      },
+      {
+        title: 'Let Viking read the fuel level',
+        steps: [
+          'Open Tracking → GPS connections and edit the connection.',
+          'Under "Vehicle data, if the provider sends it", fill in where the fuel level (percent) or fuel in litres appears in the provider\u2019s answer.',
+          'Open Fleet → Trucks → Edit details and enter the tank size, so that a percentage can be turned into litres.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'Only trackers with a fuel sensor send tank readings. Without them this section says so and shows nothing else.',
+      'A tank sensor swings on slopes and under braking. One wild reading is ignored, and a change smaller than 15 litres (or 8 percent of the tank, if that is more) is treated as noise.',
+      'A sudden drop is a fall of that size within half an hour while the truck has not moved. It may be a sensor swing or fuel taken out. Ask the driver before deciding.',
+      'Fuel burnt on the road is never flagged as a drop, however fast the level falls.',
+      'Fuel used by the engine is the level at the start, plus fills, minus sudden drops, minus the level at the end.',
+      'Distance comes from the odometer when the tracker sends it, and from GPS otherwise. Mileage is shown only over at least 5 litres and 20 kilometres.',
+      'If readings are percentages and the truck has no tank size, levels are shown in percent and no litres or mileage are claimed.',
+      'A fuel entry within 10 litres of what the sensor saw counts as matching.',
+      'On a trip\u2019s page, fuel used and mileage for that trip appear with the other journey figures when the truck\u2019s tracker sends tank readings.',
+      'The longest period is 7 days. Every look is written to the audit trail.',
+    ],
+  },
 ];

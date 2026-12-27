@@ -252,6 +252,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/vehicles/:id/devices` | vehicle:read |
 | `POST /v1/vehicles/:id/devices` | device:write |
 | `POST /v1/vehicles/:id/documents` | vehicle:write |
+| `GET /v1/vehicles/:id/fuel-sensor` | tracking:history |
 | `GET /v1/vehicles/documents/expiring` | vehicle:read |
 | `GET /v1/warehouses` | inventory:read |
 | `POST /v1/warehouses` | inventory:write |
