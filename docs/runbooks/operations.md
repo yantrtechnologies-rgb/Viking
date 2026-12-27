@@ -89,6 +89,9 @@ Each truck sent one position every 10 seconds for 3 minutes.
 
 The throwaway company (plates ZZ99LT…) is suspended and stays in the company list.
 
+The increase to 1,000 was requested from AWS on 27 December 2026 (Service Quotas → AWS Lambda →
+Concurrent executions, Mumbai). Check its status there; once it says approved, run 500 and 1,000.
+
 How a test is run:
 
 1. Deploy with the setup function: from `infra/`,
