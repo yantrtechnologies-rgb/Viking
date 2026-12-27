@@ -29,6 +29,18 @@ export const fieldMappingSchema = z.object({
   headingPath: z.string().trim().max(120).optional(),
   accuracyPath: z.string().trim().max(120).optional(),
   ignitionPath: z.string().trim().max(120).optional(),
+  // Vehicle telemetry, for providers that send it. Each is read only when its path is given.
+  odometerPath: z.string().trim().max(120).optional(),
+  /** Kilometres unless the provider reports metres. */
+  odometerUnit: z.enum(['KM', 'M']).optional(),
+  /** Fuel as a percentage of the tank. */
+  fuelLevelPath: z.string().trim().max(120).optional(),
+  /** Fuel as litres. */
+  fuelLitresPath: z.string().trim().max(120).optional(),
+  rpmPath: z.string().trim().max(120).optional(),
+  engineTempPath: z.string().trim().max(120).optional(),
+  batteryVoltsPath: z.string().trim().max(120).optional(),
+  engineHoursPath: z.string().trim().max(120).optional(),
 });
 export type FieldMapping = z.infer<typeof fieldMappingSchema>;
 
@@ -128,7 +140,22 @@ export function normaliseIdentifier(type: (typeof IDENTIFIER_TYPES)[number], val
 
 export interface MappedPosition {
   identifier: string;
-  point: { ts: number; lat: number; lng: number; speed?: number; heading?: number; accuracy?: number; ignition?: boolean };
+  point: {
+    ts: number;
+    lat: number;
+    lng: number;
+    speed?: number;
+    heading?: number;
+    accuracy?: number;
+    ignition?: boolean;
+    odometerKm?: number;
+    fuelLevelPct?: number;
+    fuelLitres?: number;
+    engineRpm?: number;
+    engineTempC?: number;
+    batteryVolts?: number;
+    engineHours?: number;
+  };
 }
 
 export interface MappingResult {
@@ -165,6 +192,7 @@ export function applyMapping(payload: unknown, m: FieldMapping): MappingResult {
     const speedRaw = toNumber(getPath(item, m.speedPath));
     const speed = speedRaw === undefined ? undefined : m.speedUnit === 'KNOTS' ? speedRaw * 1.852 : m.speedUnit === 'MPS' ? speedRaw * 3.6 : speedRaw;
     const ign = getPath(item, m.ignitionPath);
+    const odometer = toNumber(getPath(item, m.odometerPath));
     positions.push({
       identifier: normaliseIdentifier(m.identifierType, String(id)),
       point: {
@@ -175,6 +203,14 @@ export function applyMapping(payload: unknown, m: FieldMapping): MappingResult {
         heading: toNumber(getPath(item, m.headingPath)),
         accuracy: toNumber(getPath(item, m.accuracyPath)),
         ignition: typeof ign === 'boolean' ? ign : ign === 1 || ign === '1' || ign === 'ON' ? true : ign === 0 || ign === '0' || ign === 'OFF' ? false : undefined,
+        // A missing or unreadable value stays missing; it is never turned into 0.
+        odometerKm: odometer === undefined ? undefined : m.odometerUnit === 'M' ? odometer / 1000 : odometer,
+        fuelLevelPct: toNumber(getPath(item, m.fuelLevelPath)),
+        fuelLitres: toNumber(getPath(item, m.fuelLitresPath)),
+        engineRpm: toNumber(getPath(item, m.rpmPath)),
+        engineTempC: toNumber(getPath(item, m.engineTempPath)),
+        batteryVolts: toNumber(getPath(item, m.batteryVoltsPath)),
+        engineHours: toNumber(getPath(item, m.engineHoursPath)),
       },
     });
   });

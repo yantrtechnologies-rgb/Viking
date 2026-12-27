@@ -3,7 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { enqueueEvent, schema, withScope, writeAudit } from '@viking/db';
-import { AppError, freshness, LOW_ACCURACY_METRES, registerDeviceSchema } from '@viking/domain';
+import { AppError, DEVICE_OFFLINE_MINUTES_DEFAULT, freshness, LOW_ACCURACY_METRES, MOTION_STATES, motionState, registerDeviceSchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { requireOperator, requirePermission, scopeOf, tenantOf } from '../middleware.js';
@@ -110,11 +110,15 @@ trackingRoutes.get('/tracking/positions', requirePermission('vehicle:read'), asy
   const deps = c.get('deps');
   if (!deps.tracking) throw new AppError('NOT_FOUND', 'Tracking is not configured');
   // Vehicles visible to this caller (row-level security also limits fleet owners to their trucks).
-  const vehicles = await withScope(deps.db, scopeOf(p), (tx) =>
-    tx
-      .select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo, status: schema.vehicle.status, vehicleType: schema.vehicle.vehicleType })
-      .from(schema.vehicle),
-  );
+  const { vehicles, offlineMinutes } = await withScope(deps.db, scopeOf(p), async (tx) => {
+    const [s] = await tx.select({ m: schema.alertSettings.deviceOfflineMinutes }).from(schema.alertSettings);
+    return {
+      offlineMinutes: s?.m ?? DEVICE_OFFLINE_MINUTES_DEFAULT,
+      vehicles: await tx
+        .select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo, status: schema.vehicle.status, vehicleType: schema.vehicle.vehicleType })
+        .from(schema.vehicle),
+    };
+  });
   const visible = new Map(vehicles.map((v) => [v.id, v]));
   const now = Date.now();
   const items = (await deps.tracking.positions(tenantId))
@@ -125,10 +129,19 @@ trackingRoutes.get('/tracking/positions', requirePermission('vehicle:read'), asy
       vehicleId: pos.vehicleId,
       freshness: freshness(pos.deviceTs, now),
       lowAccuracy: pos.accuracy !== null && pos.accuracy > LOW_ACCURACY_METRES,
+      motion: motionState(pos, offlineMinutes, now),
     }));
   const located = new Set(items.map((i) => i.vehicleId));
   const unlocated = vehicles.filter((v) => !located.has(v.id) && v.status !== 'INACTIVE');
-  return c.json({ items, unlocated, serverTime: new Date(now).toISOString() });
+  // What the fleet is doing right now. Retired trucks are left out of every count.
+  const counted = items.filter((i) => i.status !== 'INACTIVE');
+  const summary = {
+    ...(Object.fromEntries(MOTION_STATES.map((m) => [m, counted.filter((i) => i.motion === m).length])) as Record<(typeof MOTION_STATES)[number], number>),
+    NO_POSITION: unlocated.length,
+    total: counted.length + unlocated.length,
+    offlineMinutes,
+  };
+  return c.json({ items, unlocated, summary, serverTime: new Date(now).toISOString() });
 });
 
 /**

@@ -5,7 +5,7 @@
  */
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { keys, rejectReason, TELEMETRY_RETENTION_DAYS, toIso, type GpsPoint } from '@viking/domain';
+import { keys, rejectReason, TELEMETRY_RETENTION_DAYS, TELEMETRY_VALUE_KEYS, toIso, type GpsPoint } from '@viking/domain';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const TRACKING_TABLE = process.env.TRACKING_TABLE as string;
@@ -51,6 +51,8 @@ export async function storePoints(dev: Target, points: GpsPoint[]) {
               altitude: p.altitude,
               battery: p.battery,
               ignition: p.ignition,
+              // Vehicle telemetry: only what this point carried (undefined values are not written).
+              ...Object.fromEntries(TELEMETRY_VALUE_KEYS.map((k) => [k, p[k]])),
               source: dev.source,
               deviceId: dev.deviceId,
               receivedAt,
@@ -70,16 +72,21 @@ export async function storePoints(dev: Target, points: GpsPoint[]) {
 
   const newest = latest as (GpsPoint & { iso: string }) | null;
   if (newest) {
+    // A value the newest point did not carry keeps what was last known (a tracker may send the
+    // odometer once a minute and positions every ten seconds); its time is kept beside it.
+    const extras = [...TELEMETRY_VALUE_KEYS, 'ignition' as const].filter((k) => newest[k] !== undefined);
+    const extraSet = extras.map((k) => `, #x_${k} = :x_${k}`).join('') + (extras.length ? ', telemetryTs = :ts' : '');
     try {
       await ddb.send(
         new UpdateCommand({
           TableName: TRACKING_TABLE,
           Key: keys.vehicleState(dev.tenantId, dev.vehicleId),
           UpdateExpression:
-            'SET kind = :k, tenantId = :t, vehicleId = :v, ownerId = :o, lat = :lat, lng = :lng, accuracy = :acc, speed = :spd, heading = :hdg, deviceTs = :ts, receivedAt = :rx, #src = :src, deviceId = :dev',
+            'SET kind = :k, tenantId = :t, vehicleId = :v, ownerId = :o, lat = :lat, lng = :lng, accuracy = :acc, speed = :spd, heading = :hdg, deviceTs = :ts, receivedAt = :rx, #src = :src, deviceId = :dev' + extraSet,
           ConditionExpression: 'attribute_not_exists(deviceTs) OR deviceTs < :ts',
-          ExpressionAttributeNames: { '#src': 'source' },
+          ExpressionAttributeNames: { '#src': 'source', ...Object.fromEntries(extras.map((k) => [`#x_${k}`, k])) },
           ExpressionAttributeValues: {
+            ...Object.fromEntries(extras.map((k) => [`:x_${k}`, newest[k]])),
             ':k': 'VEHICLE_STATE',
             ':t': dev.tenantId,
             ':v': dev.vehicleId,

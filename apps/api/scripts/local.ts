@@ -63,7 +63,7 @@ async function main() {
     positions: async (t) => positions.get(t) ?? [],
     trail: async (t, v, from, to) => (trails.get(`${t}/${v}`) ?? []).filter((p) => p.ts >= from && p.ts <= to),
   };
-  const writePoint = (tenantId: string, vehicleId: string, ownerId: string | null, deviceId: string, source: 'DEVICE' | 'PHONE' | 'SIMULATED', p: Omit<TrailPoint, 'source'>) => {
+  const writePoint = (tenantId: string, vehicleId: string, ownerId: string | null, deviceId: string, source: 'DEVICE' | 'PHONE' | 'SIMULATED', p: Omit<TrailPoint, 'source'> & { ignition?: boolean; heading?: number }) => {
     const key = `${tenantId}/${vehicleId}`;
     const trail = trails.get(key) ?? [];
     if (trail.some((x) => x.ts === p.ts)) return false;
@@ -72,7 +72,7 @@ async function main() {
     trails.set(key, trail);
     const newest = trail.at(-1)!;
     const list = (positions.get(tenantId) ?? []).filter((x) => x.vehicleId !== vehicleId);
-    list.push({ vehicleId, lat: newest.lat, lng: newest.lng, accuracy: newest.accuracy, speed: newest.speed, heading: null, deviceTs: newest.ts, receivedAt: new Date().toISOString(), source: newest.source, deviceId, ownerId });
+    list.push({ vehicleId, lat: newest.lat, lng: newest.lng, accuracy: newest.accuracy, speed: newest.speed, heading: p.heading ?? null, ignition: p.ignition ?? null, deviceTs: newest.ts, receivedAt: new Date().toISOString(), source: newest.source, deviceId, ownerId });
     positions.set(tenantId, list);
     return true;
   };
@@ -163,7 +163,7 @@ async function main() {
         const s = simulatedPosition(t.registration_no.replace(/[\s-]/g, '').toUpperCase(), now);
         received++;
         if (dryRun) continue;
-        if (writePoint(c.tenant_id, t.id, t.owner_id, 'integration:simulated', 'SIMULATED', { ts: s.time, lat: s.lat, lng: s.lng, speed: s.speedKmph, accuracy: 10 })) stored++;
+        if (writePoint(c.tenant_id, t.id, t.owner_id, 'integration:simulated', 'SIMULATED', { ts: s.time, lat: s.lat, lng: s.lng, speed: s.speedKmph, accuracy: 10, ignition: s.ignition, heading: s.heading })) stored++;
       }
       const at = new Date(now).toISOString();
       health.set(c.id, { ...h, lastRunAt: at, lastOk: true, lastError: null, lastStored: stored, lastReceived: received, lastUnmatched: [], state: 'OK', failures: 0, nextAttemptAt: null, lastSuccessAt: at, ...(testing ? { testedAt: at } : {}) });

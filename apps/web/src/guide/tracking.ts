@@ -57,6 +57,12 @@ export const trackingSections: GuideSection[] = [
           },
         ],
         goodToKnow: [
+          'The tiles above the map count the fleet: Moving, Idling, Parked, Offline and No position yet. Click a tile to show only those trucks on the map and in the list; click All trucks to show everything.',
+          'Moving means faster than 3 km/h. Idling means standing with the ignition on. Parked means standing with the ignition off, or standing when the source does not report ignition: Viking never guesses that a truck is idling.',
+          'Offline means no position for the company\u2019s offline time, which is set under Tracking → Trackers, Quiet and offline times. It starts at 60 minutes.',
+          'On the map, the thick lower edge of a truck\u2019s label shows what it is doing (green moving, amber idling, blue parked, grey offline), and a small arrow shows which way a moving truck is heading. The fill of the label still shows how old the position is.',
+          'When a truck\u2019s source supplies them, the panel also shows odometer, fuel level, engine speed, engine temperature, battery voltage, engine hours and fault codes, with how old they are. If the source supplies none of them, the panel says so; a missing value is never shown as zero.',
+          'Fuel level as a percentage of the tank and fuel in litres are shown separately, exactly as the source reports them. Viking does not convert one into the other.',
           'Live is up to 2 minutes old, Delayed is up to 15 minutes old, Last known is anything older. The labels are recalculated while the page is open, so a truck that stops reporting moves from Live to Delayed to Last known by itself.',
           'When a position is accurate only to more than 200 metres, the Accuracy line adds "rough fix". Treat such a position as approximate.',
           'Speed and Accuracy show "Not reported" when the tracker does not send them.',
@@ -502,6 +508,16 @@ export const trackingSections: GuideSection[] = [
           {
             title: 'Pause or resume a connection',
             steps: ['Click Pause on the connection\u2019s row. Its status changes to Paused and no more positions are taken from it.', 'Click Resume to start it again.'],
+          },
+          {
+            title: 'Bring in odometer, fuel and engine data',
+            steps: [
+              'Click Edit on the connection\u2019s row (or fill this in while adding it).',
+              'Under Vehicle data, if the provider sends it, type the field name for each value your provider really supplies: Odometer, Fuel level as a percentage, Fuel in litres, Engine speed, Engine temperature, Battery voltage, Engine hours.',
+              'If the odometer is in metres, choose metres.',
+              'Click Save changes.',
+            ],
+            note: 'Leave a box empty if the provider does not send that value. It then shows as not supplied on the live map, never as zero.',
           },
           {
             title: 'Test a connection',

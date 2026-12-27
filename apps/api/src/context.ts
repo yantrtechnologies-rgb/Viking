@@ -42,6 +42,23 @@ export interface VehiclePosition {
   source: 'DEVICE' | 'PHONE' | 'SIMULATED';
   deviceId: string | null;
   ownerId: string | null;
+  /** Null when the source does not report it. */
+  ignition?: boolean | null;
+  /** The last value known for each; null means the source has never supplied it. */
+  telemetry?: VehicleTelemetry;
+}
+
+export interface VehicleTelemetry {
+  odometerKm: number | null;
+  fuelLevelPct: number | null;
+  fuelLitres: number | null;
+  engineRpm: number | null;
+  engineTempC: number | null;
+  batteryVolts: number | null;
+  engineHours: number | null;
+  faultCodes: string[] | null;
+  /** When these were last reported. */
+  at: string | null;
 }
 
 export interface TrailPoint {

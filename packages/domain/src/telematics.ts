@@ -55,7 +55,8 @@ export interface ProviderEntry {
   matchBy?: 'REGISTRATION' | 'CHASSIS' | 'DEVICE_ID';
 }
 
-const MAPPED: TelemetryField[] = ['POSITION', 'SPEED', 'HEADING', 'IGNITION'];
+/** What the field mapping can carry. A provider supplies each only if it sends it and the field is mapped. */
+const MAPPED: TelemetryField[] = ['POSITION', 'SPEED', 'HEADING', 'IGNITION', 'ODOMETER', 'FUEL_LEVEL', 'ENGINE_DATA', 'BATTERY_VOLTAGE'];
 const NEEDS_ACCESS = (who: string) =>
   `${who} decides whether to give API access to your fleet\u2019s data, and on what terms. Ask them for their API documents and a key. Viking then connects with the address, key and field names from those documents. Viking never signs in to their website on your behalf.`;
 
@@ -171,7 +172,7 @@ export const BUILT_IN_SOURCES: Record<string, ProviderEntry> = {
     kind: 'DEVICE',
     access: 'READY',
     adapter: 'DEVICE_HTTP',
-    supplies: ['POSITION', 'SPEED', 'HEADING', 'IGNITION'],
+    supplies: ['POSITION', 'SPEED', 'HEADING', 'IGNITION', 'ODOMETER', 'FUEL_LEVEL', 'ENGINE_DATA', 'BATTERY_VOLTAGE'],
     matchBy: 'DEVICE_ID',
     help: 'Registered on the truck\u2019s own page. Viking accepts the OsmAnd, Traccar-forward and Viking JSON formats over HTTPS only; it runs no TCP or UDP listener.',
   },

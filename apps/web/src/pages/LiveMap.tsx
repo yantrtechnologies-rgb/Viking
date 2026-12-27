@@ -5,7 +5,7 @@ import { maplibregl } from '../lib/maplibre';
 import type { Geofence } from '../lib/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { freshness, type Freshness } from '@viking/domain';
+import { freshness, MOTION_LABEL, MOTION_STATES, motionState, type Freshness, type MotionState } from '@viking/domain';
 import { api, currentToken } from '../lib/api';
 import { getConfig } from '../lib/config';
 import { formatDateTime, formatNumber, humanize } from '../lib/format';
@@ -26,11 +26,49 @@ interface Position {
   source: 'DEVICE' | 'PHONE' | 'SIMULATED';
   freshness: Freshness;
   lowAccuracy: boolean;
+  /** Null when the source does not report it. */
+  ignition?: boolean | null;
+  telemetry?: Telemetry;
+}
+
+/** The last value known for each; null means this truck's source has never supplied it. */
+interface Telemetry {
+  odometerKm: number | null;
+  fuelLevelPct: number | null;
+  fuelLitres: number | null;
+  engineRpm: number | null;
+  engineTempC: number | null;
+  batteryVolts: number | null;
+  engineHours: number | null;
+  faultCodes: string[] | null;
+  at: string | null;
 }
 
 interface PositionsResponse {
   items: Position[];
   unlocated: Array<{ id: string; registrationNo: string; status: string }>;
+  summary?: { offlineMinutes: number };
+}
+
+type Filter = MotionState | 'ALL' | 'NO_POSITION';
+
+/** One colour per state, used for the count tiles, the list and the markers. */
+const motionDot: Record<MotionState, string> = { MOVING: 'bg-route', IDLING: 'bg-marigold', PARKED: 'bg-transit', OFFLINE: 'bg-[#8b93a1]' };
+const motionEdge: Record<MotionState, string> = { MOVING: 'border-route', IDLING: 'border-marigold', PARKED: 'border-transit', OFFLINE: 'border-[#8b93a1]' };
+
+/** The telemetry rows of the side panel: only values the source really sent. */
+function telemetryRows(t: Telemetry | undefined): Array<[string, string]> {
+  if (!t) return [];
+  const rows: Array<[string, string]> = [];
+  if (t.odometerKm != null) rows.push(['Odometer', `${formatNumber(Math.round(t.odometerKm))} km`]);
+  if (t.fuelLevelPct != null) rows.push(['Fuel level', `${Math.round(t.fuelLevelPct)}% of the tank`]);
+  if (t.fuelLitres != null) rows.push(['Fuel in tank', `${formatNumber(Math.round(t.fuelLitres))} litres`]);
+  if (t.engineRpm != null) rows.push(['Engine speed', `${formatNumber(Math.round(t.engineRpm))} rpm`]);
+  if (t.engineTempC != null) rows.push(['Engine temperature', `${Math.round(t.engineTempC)} °C`]);
+  if (t.batteryVolts != null) rows.push(['Battery', `${t.batteryVolts.toFixed(1)} V`]);
+  if (t.engineHours != null) rows.push(['Engine hours', `${formatNumber(Math.round(t.engineHours))} h`]);
+  if (t.faultCodes?.length) rows.push(['Fault codes', t.faultCodes.join(', ')]);
+  return rows;
 }
 
 const freshnessText: Record<Freshness, string> = {
@@ -107,6 +145,7 @@ export function LiveMap() {
   const geofences = useQuery({ queryKey: ['geofences', false], queryFn: () => api<{ items: Geofence[] }>('/v1/geofences'), retry: false });
   const [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState<string | null>(null);
+  const [show, setShow] = useState<Filter>('ALL');
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const markers = useRef(new Map<string, Marker>());
@@ -131,10 +170,16 @@ export function LiveMap() {
     });
   });
 
-  const items = useMemo(
-    () => (positions.data?.items ?? []).map((p) => ({ ...p, freshness: freshness(p.deviceTs, now) })),
-    [positions.data, now],
+  const offlineMinutes = positions.data?.summary?.offlineMinutes;
+  const all = useMemo(
+    () => (positions.data?.items ?? []).map((p) => ({ ...p, freshness: freshness(p.deviceTs, now), motion: motionState(p, offlineMinutes, now) })),
+    [positions.data, now, offlineMinutes],
   );
+  // Retired trucks keep their last position on the map but are left out of the counts.
+  const counted = all.filter((p) => p.status !== 'INACTIVE');
+  const unlocated = positions.data?.unlocated ?? [];
+  const count = (f: Filter) => (f === 'ALL' ? counted.length + unlocated.length : f === 'NO_POSITION' ? unlocated.length : counted.filter((p) => p.motion === f).length);
+  const items = useMemo(() => (show === 'ALL' ? all : show === 'NO_POSITION' ? [] : all.filter((p) => p.motion === show)), [all, show]);
 
   // Create the map once.
   useEffect(() => {
@@ -176,13 +221,26 @@ export function LiveMap() {
         marker = created;
       }
       const el = marker.getElement();
+      // The thick lower edge says what the truck is doing; the fill still says how old the position is.
       el.className = cn(
-        'viking-marker rounded-[3px] border-[1.5px] border-ink px-1.5 py-0.5 font-plate text-[12px] font-bold leading-none shadow',
+        'viking-marker flex items-center gap-1 rounded-[3px] border-[1.5px] border-b-[4px] px-1.5 py-0.5 font-plate text-[12px] font-bold leading-none shadow',
+        motionEdge[p.motion],
         p.freshness === 'live' ? 'bg-white text-ink' : p.freshness === 'delayed' ? 'bg-marigold-tint text-ink' : 'bg-[#e4e7ec] text-[#5d6573]',
         selected === p.vehicleId && 'ring-2 ring-marigold',
       );
-      el.textContent = p.registrationNo;
-      el.setAttribute('aria-label', `${p.registrationNo}, ${freshnessText[p.freshness]}`);
+      el.replaceChildren();
+      if (p.motion === 'MOVING' && p.heading != null) {
+        // An arrow pointing the way the truck is heading (0 = north).
+        const arrow = document.createElement('span');
+        arrow.textContent = '\u25B2';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.style.display = 'inline-block';
+        arrow.style.fontSize = '9px';
+        arrow.style.transform = `rotate(${Math.round(p.heading)}deg)`;
+        el.append(arrow);
+      }
+      el.append(p.registrationNo);
+      el.setAttribute('aria-label', `${p.registrationNo}, ${MOTION_LABEL[p.motion]}, ${freshnessText[p.freshness]}`);
       marker.setLngLat([p.lng, p.lat]);
     }
     for (const [id, marker] of markers.current) {
@@ -210,7 +268,7 @@ export function LiveMap() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Live fleet"
-        description="Where every truck is, from its GPS tracker. Positions older than 2 minutes are marked as delayed or last known."
+        description="Where every truck is and what it is doing. Positions older than 2 minutes are marked as delayed or last known, never shown as live."
         actions={
           <span className={cn('inline-flex items-center gap-2 text-[14px]', connected ? 'text-route' : 'text-muted')} role="status">
             <span className={cn('size-2 rounded-full', connected ? 'bg-route' : 'bg-[#8b93a1]')} aria-hidden />
@@ -219,6 +277,31 @@ export function LiveMap() {
         }
       />
       {positions.error ? <ErrorNote error={positions.error} /> : null}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Show trucks that are">
+        {(['ALL', ...MOTION_STATES, 'NO_POSITION'] as const).map((f) => (
+          <button
+            key={f}
+            type="button"
+            aria-pressed={show === f}
+            onClick={() => setShow(f)}
+            className={cn(
+              'flex min-w-[112px] flex-col rounded-md border px-3 py-2 text-left',
+              show === f ? 'border-ink bg-ink text-white' : 'border-rule bg-surface text-ink hover:bg-paper',
+            )}
+          >
+            <span className="font-plate text-[22px] font-bold leading-none tabular-nums">{count(f)}</span>
+            <span className="mt-1 flex items-center gap-1.5 text-[13px]">
+              {f !== 'ALL' && f !== 'NO_POSITION' ? <span className={cn('size-2 rounded-full', motionDot[f])} aria-hidden /> : null}
+              {f === 'ALL' ? 'All trucks' : f === 'NO_POSITION' ? 'No position yet' : MOTION_LABEL[f]}
+            </span>
+          </button>
+        ))}
+      </div>
+      {offlineMinutes ? (
+        <p className="-mt-2 text-[13px] text-muted">
+          A truck counts as offline after {offlineMinutes} minutes without a position. Idling needs a source that reports ignition; without it a standing truck is shown as parked.
+        </p>
+      ) : null}
       <div className="grid min-h-[560px] gap-0 border border-rule bg-surface lg:grid-cols-[1fr_320px]">
         <div ref={mapEl} className="h-[560px] lg:h-[calc(100dvh-230px)]" role="region" aria-label="Map of vehicles" />
         <aside className="flex max-h-[calc(100dvh-230px)] flex-col overflow-y-auto border-t border-rule lg:border-l lg:border-t-0">
@@ -235,6 +318,13 @@ export function LiveMap() {
                 {ago(sel.deviceTs, now)}
               </p>
               <dl className="mt-3 grid grid-cols-2 gap-y-2 text-[14px]">
+                <dt className="text-muted">Doing</dt>
+                <dd className="flex items-center gap-1.5">
+                  <span className={cn('size-2 rounded-full', motionDot[sel.motion])} aria-hidden />
+                  {MOTION_LABEL[sel.motion]}
+                </dd>
+                <dt className="text-muted">Ignition</dt>
+                <dd>{sel.ignition == null ? 'Not reported' : sel.ignition ? 'On' : 'Off'}</dd>
                 <dt className="text-muted">Speed</dt>
                 <dd>{sel.speed != null ? `${formatNumber(Math.round(sel.speed))} km/h` : 'Not reported'}</dd>
                 <dt className="text-muted">Accuracy</dt>
@@ -244,6 +334,21 @@ export function LiveMap() {
                 <dt className="text-muted">Source</dt>
                 <dd>{sel.source === 'DEVICE' ? 'GPS tracker' : sel.source === 'SIMULATED' ? <span className="rounded bg-marigold-tint px-1.5 py-0.5 font-medium text-[#8a5a00]">Simulated, not a real position</span> : 'Driver phone'}</dd>
               </dl>
+              {telemetryRows(sel.telemetry).length ? (
+                <dl className="mt-3 grid grid-cols-2 gap-y-2 border-t border-rule-soft pt-3 text-[14px]">
+                  {telemetryRows(sel.telemetry).map(([k, v]) => (
+                    <div key={k} className="contents">
+                      <dt className="text-muted">{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                  {sel.telemetry?.at ? <p className="col-span-2 text-[13px] text-muted">Vehicle data as of {ago(sel.telemetry.at, now)}</p> : null}
+                </dl>
+              ) : (
+                <p className="mt-3 border-t border-rule-soft pt-3 text-[13px] text-muted">
+                  Odometer, fuel and engine data are not supplied by this truck&apos;s source.
+                </p>
+              )}
               <Link to={`/vehicles/${sel.vehicleId}`} className="mt-3 inline-block text-[14px] text-route hover:underline">
                 Open vehicle
               </Link>
@@ -260,19 +365,24 @@ export function LiveMap() {
                     onClick={() => focus(p)}
                     className={cn('flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-paper', selected === p.vehicleId && 'bg-paper')}
                   >
-                    <Plate reg={p.registrationNo} size="sm" />
+                    <span className="flex items-center gap-2">
+                      <span className={cn('size-2.5 shrink-0 rounded-full', motionDot[p.motion])} title={MOTION_LABEL[p.motion]} aria-hidden />
+                      <Plate reg={p.registrationNo} size="sm" />
+                    </span>
                     <span className="text-right text-[13px]">
                       <span className={cn('rounded px-1.5 py-0.5 font-medium', freshnessClass[p.freshness])}>{freshnessText[p.freshness]}</span>
-                      <span className="mt-0.5 block text-muted">{ago(p.deviceTs, now)}</span>
+                      <span className="mt-0.5 block text-muted">
+                        {MOTION_LABEL[p.motion]}, {ago(p.deviceTs, now)}
+                      </span>
                     </span>
                   </button>
                 </li>
               ))}
           </ul>
-          {positions.data?.unlocated.length ? (
+          {(show === 'ALL' || show === 'NO_POSITION') && positions.data?.unlocated.length ? (
             <div className="border-t border-rule px-4 py-3">
               <p className="text-[14px] font-medium">No position yet</p>
-              <p className="mb-2 text-[13px] text-muted">Register a GPS tracker on the vehicle's page.</p>
+              <p className="mb-2 text-[13px] text-muted">Register a GPS tracker on the vehicle&apos;s page, or add a GPS connection.</p>
               <ul className="flex flex-wrap gap-1.5">
                 {positions.data.unlocated.map((v) => (
                   <li key={v.id}>

@@ -210,3 +210,37 @@ describe('changing a record leaves what was not mentioned alone', () => {
     expect(after.paymentTermsDays).toBe(45);
   });
 });
+
+describe('what the fleet is doing right now', () => {
+  it('counts trucks as moving, idling, parked, offline or with no position', async () => {
+    const list = (await ok(h.call('GET', '/v1/vehicles', admin()))).items as Array<{ id: string; registrationNo: string; status: string }>;
+    const active = list.filter((v) => v.status !== 'INACTIVE');
+    expect(active.length).toBeGreaterThanOrEqual(3);
+    const [a, b, c] = active as [(typeof active)[number], (typeof active)[number], (typeof active)[number]];
+    const pos = (vehicleId: string, minutes: number, speed: number, ignition: boolean | null, telemetry?: object) => ({
+      vehicleId, lat: 20.3, lng: 85.8, accuracy: 8, speed, heading: 90, deviceTs: minutesAgo(minutes), receivedAt: minutesAgo(minutes), source: 'DEVICE' as const, deviceId: 'x', ownerId: null, ignition,
+      ...(telemetry ? { telemetry: telemetry as never } : {}),
+    });
+    await ok(h.call('PUT', '/v1/tracking/device-thresholds', admin(), { deviceStaleMinutes: 15, deviceOfflineMinutes: 60 }));
+    h.positions.set(tenant, [
+      pos(a.id, 1, 48, true, { odometerKm: 182400.5, fuelLevelPct: 62, fuelLitres: null, engineRpm: null, engineTempC: null, batteryVolts: 27.6, engineHours: null, faultCodes: null, at: minutesAgo(1) }),
+      pos(b.id, 2, 0, true),
+      pos(c.id, 200, 0, false),
+    ]);
+    const res = await ok(h.call('GET', '/v1/tracking/positions', admin()));
+    const of = (id: string) => res.items.find((i: { vehicleId: string }) => i.vehicleId === id);
+    expect(of(a.id).motion).toBe('MOVING');
+    expect(of(b.id).motion).toBe('IDLING');
+    expect(of(c.id).motion).toBe('OFFLINE');
+    expect(res.summary).toMatchObject({ MOVING: 1, IDLING: 1, PARKED: 0, OFFLINE: 1, NO_POSITION: active.length - 3, total: active.length, offlineMinutes: 60 });
+    // Telemetry is passed through as supplied: missing stays null, never zero.
+    expect(of(a.id).telemetry).toMatchObject({ odometerKm: 182400.5, fuelLevelPct: 62, fuelLitres: null, batteryVolts: 27.6 });
+    expect(of(b.id).telemetry).toBeUndefined();
+  });
+
+  it('another company sees none of it', async () => {
+    const res = await ok(h.call('GET', '/v1/tracking/positions', stranger()));
+    expect(res.items).toEqual([]);
+    expect(res.summary.total).toBe(0);
+  });
+});

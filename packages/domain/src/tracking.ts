@@ -102,7 +102,49 @@ export const gpsPointSchema = z.object({
   altitude: z.number().min(-500).max(9_000).optional(),
   battery: z.number().min(0).max(100).optional(),
   ignition: z.boolean().optional(),
+  // Vehicle telemetry, kept when the source supplies it. Left out means "not supplied":
+  // it is never stored or shown as zero.
+  /** Total distance on the truck's own odometer, km. */
+  odometerKm: z.number().min(0).max(10_000_000).optional(),
+  /** Fuel in the tank as a share of the tank, 0 to 100. Not a volume. */
+  fuelLevelPct: z.number().min(0).max(100).optional(),
+  /** Fuel in the tank in litres, when the source reports a volume. */
+  fuelLitres: z.number().min(0).max(2_000).optional(),
+  engineRpm: z.number().min(0).max(10_000).optional(),
+  engineTempC: z.number().min(-50).max(250).optional(),
+  /** Vehicle or tracker supply voltage. */
+  batteryVolts: z.number().min(0).max(60).optional(),
+  engineHours: z.number().min(0).max(1_000_000).optional(),
+  faultCodes: z.array(z.string().trim().min(1).max(20)).max(20).optional(),
+  /** Some trackers say when they have no satellite fix; such a point is not stored. */
+  valid: z.boolean().optional(),
 });
+
+/** The telemetry values beyond position, in the order screens list them. */
+export const TELEMETRY_VALUE_KEYS = ['odometerKm', 'fuelLevelPct', 'fuelLitres', 'engineRpm', 'engineTempC', 'batteryVolts', 'engineHours', 'faultCodes'] as const;
+export type TelemetryValueKey = (typeof TELEMETRY_VALUE_KEYS)[number];
+
+// ------------------------------------------------------------------ what a truck is doing
+export const MOTION_STATES = ['MOVING', 'IDLING', 'PARKED', 'OFFLINE'] as const;
+export type MotionState = (typeof MOTION_STATES)[number];
+export const MOTION_LABEL: Record<MotionState, string> = { MOVING: 'Moving', IDLING: 'Idling', PARKED: 'Parked', OFFLINE: 'Offline' };
+/** Below this a truck counts as standing: GPS speed wanders a little even when parked. */
+export const MOVING_ABOVE_KMPH = 3;
+
+/**
+ * Moving, idling (standing with the engine on), parked, or offline (nothing heard for the
+ * company's offline time). Idling needs the source to report ignition; without it a standing
+ * truck is shown as parked, never guessed to be idling.
+ */
+export function motionState(
+  p: { speed: number | null; ignition?: boolean | null; deviceTs: string },
+  offlineMinutes = DEVICE_OFFLINE_MINUTES_DEFAULT,
+  nowMs = Date.now(),
+): MotionState {
+  if (nowMs - Date.parse(p.deviceTs) >= offlineMinutes * 60_000) return 'OFFLINE';
+  if ((p.speed ?? 0) > MOVING_ABOVE_KMPH) return 'MOVING';
+  return p.ignition === true ? 'IDLING' : 'PARKED';
+}
 export type GpsPoint = z.infer<typeof gpsPointSchema>;
 
 /** Batch envelope; each point is validated on its own so one bad fix does not sink the batch. */
@@ -135,6 +177,7 @@ export function rejectReason(p: GpsPoint, now = Date.now()): string | null {
   if (t > now + MAX_FUTURE_SECONDS * 1000) return 'time is in the future';
   if (t < now - MAX_BACKFILL_DAYS * 86_400_000) return 'older than the back-fill window';
   if (p.lat === 0 && p.lng === 0) return 'no GPS fix (0,0)';
+  if (p.valid === false) return 'the tracker reported no valid GPS fix';
   return null;
 }
 
@@ -150,6 +193,9 @@ const num = (v: unknown): number | undefined => {
  * id, lat, lon, timestamp (epoch seconds or ISO), speed (knots), bearing, altitude,
  * accuracy, batt. Sent as query parameters or a form body.
  */
+const metresToKm = (m: number | undefined): number | undefined => (m === undefined ? undefined : Math.round(m) / 1000);
+const inRange = (v: number | undefined, lo: number, hi: number): number | undefined => (v !== undefined && v >= lo && v <= hi ? v : undefined);
+
 export function parseOsmAnd(params: Record<string, string | undefined>): { deviceId?: string; point: unknown } {
   const ts = params.timestamp;
   const tsNum = num(ts);
@@ -164,6 +210,9 @@ export function parseOsmAnd(params: Record<string, string | undefined>): { devic
       altitude: num(params.altitude),
       accuracy: num(params.accuracy ?? params.hdop),
       battery: num(params.batt ?? params.battery),
+      odometerKm: num(params.odometer) !== undefined ? num(params.odometer)! / 1000 : undefined, // metres
+      ignition: params.ignition === 'true' ? true : params.ignition === 'false' ? false : undefined,
+      valid: params.valid === 'true' ? true : params.valid === 'false' ? false : undefined,
     },
   };
 }
@@ -191,6 +240,14 @@ export function parseTraccar(body: unknown): { deviceId?: string; point: unknown
       accuracy: num(p.accuracy) || undefined,
       battery: num(attrs.batteryLevel),
       ignition: typeof attrs.ignition === 'boolean' ? attrs.ignition : undefined,
+      // Traccar's own attribute names; each is present only when the tracker reports it.
+      odometerKm: metresToKm(num(attrs.odometer) ?? num(attrs.totalDistance)),
+      fuelLevelPct: inRange(num(attrs.fuel), 0, 100),
+      engineRpm: num(attrs.rpm),
+      engineTempC: num(attrs.coolantTemp),
+      batteryVolts: num(attrs.power) ?? num(attrs.battery),
+      engineHours: num(attrs.hours) !== undefined ? num(attrs.hours)! / 3_600_000 : undefined, // milliseconds
+      valid: typeof p.valid === 'boolean' ? p.valid : undefined,
     },
   };
 }

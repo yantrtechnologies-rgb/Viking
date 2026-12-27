@@ -94,7 +94,10 @@ describe('the provider catalogue', () => {
   });
   it('says a field is unavailable rather than guessing', () => {
     expect(suppliesField('TATA_FLEET_EDGE', 'POSITION')).toBe(true);
-    expect(suppliesField('TATA_FLEET_EDGE', 'FUEL_LEVEL')).toBe(false);
+    // Carried when the provider sends it and the field is mapped.
+    expect(suppliesField('TATA_FLEET_EDGE', 'FUEL_LEVEL')).toBe(true);
+    expect(suppliesField('TATA_FLEET_EDGE', 'FAULT_CODES')).toBe(false);
+    expect(suppliesField('SIMULATED', 'FUEL_LEVEL')).toBe(false);
     expect(suppliesField('MOBILE_GPS', 'IGNITION')).toBe(false);
     expect(suppliesField('NO_SUCH_PROVIDER', 'POSITION')).toBe(false);
   });
@@ -131,5 +134,85 @@ describe('the simulated provider', () => {
     expect(errors).toEqual([]);
     expect(positions.map((p) => p.identifier)).toEqual(['OD02AB1234', 'OD05AD9012']);
     expect(positions[0]!.point.ignition).toBe(vehicles[0]!.ignition);
+  });
+});
+
+import { gpsPointSchema, motionState, parseOsmAnd, parseTraccar, rejectReason } from '../src/tracking.js';
+
+describe('what a truck is doing', () => {
+  const at = (minutesAgo: number) => iso(NOW - minutesAgo * 60_000);
+  it('moving, idling, parked and offline', () => {
+    expect(motionState({ speed: 42, ignition: true, deviceTs: at(1) }, 60, NOW)).toBe('MOVING');
+    expect(motionState({ speed: 0, ignition: true, deviceTs: at(1) }, 60, NOW)).toBe('IDLING');
+    expect(motionState({ speed: 0, ignition: false, deviceTs: at(1) }, 60, NOW)).toBe('PARKED');
+    expect(motionState({ speed: 55, ignition: true, deviceTs: at(60) }, 60, NOW)).toBe('OFFLINE');
+  });
+  it('GPS speed that wanders a little while standing is not movement', () => {
+    expect(motionState({ speed: 2.5, ignition: false, deviceTs: at(1) }, 60, NOW)).toBe('PARKED');
+    expect(motionState({ speed: 3.5, ignition: false, deviceTs: at(1) }, 60, NOW)).toBe('MOVING');
+  });
+  it('a standing truck whose source does not report ignition is parked, never guessed to be idling', () => {
+    expect(motionState({ speed: 0, deviceTs: at(1) }, 60, NOW)).toBe('PARKED');
+    expect(motionState({ speed: null, ignition: null, deviceTs: at(1) }, 60, NOW)).toBe('PARKED');
+  });
+  it('uses the company\'s own offline time', () => {
+    expect(motionState({ speed: 0, ignition: false, deviceTs: at(90) }, 240, NOW)).toBe('PARKED');
+    expect(motionState({ speed: 0, ignition: false, deviceTs: at(90) }, 60, NOW)).toBe('OFFLINE');
+  });
+});
+
+describe('vehicle telemetry in a position', () => {
+  const base = { ts: iso(NOW), lat: 20.3, lng: 85.8 };
+  it('keeps what is supplied and leaves the rest out, never as zero', () => {
+    const p = gpsPointSchema.parse({ ...base, odometerKm: 182400.5, fuelLevelPct: 62 });
+    expect(p).toMatchObject({ odometerKm: 182400.5, fuelLevelPct: 62 });
+    expect('fuelLitres' in p).toBe(false);
+    expect('engineRpm' in p).toBe(false);
+  });
+  it('fuel as a percentage and fuel in litres are separate values', () => {
+    expect(gpsPointSchema.safeParse({ ...base, fuelLevelPct: 250 }).success).toBe(false);
+    expect(gpsPointSchema.parse({ ...base, fuelLitres: 250 }).fuelLitres).toBe(250);
+  });
+  it('refuses values that cannot be real', () => {
+    for (const bad of [{ engineRpm: -1 }, { batteryVolts: 400 }, { odometerKm: -5 }, { engineTempC: 900 }]) {
+      expect(gpsPointSchema.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+  it('a point the tracker marks as having no valid fix is not stored', () => {
+    expect(rejectReason(gpsPointSchema.parse({ ...base, valid: false }), NOW)).toMatch(/no valid GPS fix/);
+    expect(rejectReason(gpsPointSchema.parse({ ...base, valid: true }), NOW)).toBeNull();
+    expect(rejectReason(gpsPointSchema.parse(base), NOW)).toBeNull();
+  });
+
+  it('a provider mapping reads telemetry only from the fields that were mapped', () => {
+    const mapping = { itemsPath: '', identifierPath: 'reg', identifierType: 'REGISTRATION' as const, latPath: 'lat', lngPath: 'lng', timePath: 'at', timeFormat: 'ISO' as const, speedUnit: 'KMH' as const };
+    const sample = { reg: 'OD02AB1234', lat: 20.3, lng: 85.8, at: iso(NOW), odo: 182400500, fuel: 62, rpm: '', volts: 'n/a' };
+    const plain = applyMapping(sample, mapping).positions[0]!.point;
+    expect(plain.odometerKm).toBeUndefined();
+    expect(plain.fuelLevelPct).toBeUndefined();
+    const full = applyMapping(sample, { ...mapping, odometerPath: 'odo', odometerUnit: 'M', fuelLevelPath: 'fuel', rpmPath: 'rpm', batteryVoltsPath: 'volts', engineTempPath: 'missing.field' }).positions[0]!.point;
+    expect(full.odometerKm).toBeCloseTo(182400.5);
+    expect(full.fuelLevelPct).toBe(62);
+    // Empty, unreadable and absent values stay missing.
+    expect(full.engineRpm).toBeUndefined();
+    expect(full.batteryVolts).toBeUndefined();
+    expect(full.engineTempC).toBeUndefined();
+  });
+
+  it('reads what a Traccar server forwards, in Viking\'s units', () => {
+    const { point } = parseTraccar({
+      device: { uniqueId: '358899051112223' },
+      position: { fixTime: iso(NOW), latitude: 20.3, longitude: 85.8, speed: 10, valid: true, attributes: { ignition: true, totalDistance: 182400500, fuel: 62, rpm: 1450, power: 27.6, hours: 7_200_000, coolantTemp: 88 } },
+    });
+    expect(gpsPointSchema.parse(point)).toMatchObject({ ignition: true, odometerKm: 182400.5, fuelLevelPct: 62, engineRpm: 1450, batteryVolts: 27.6, engineHours: 2, engineTempC: 88, valid: true });
+    // A fuel figure that is not a percentage is left out rather than misread.
+    const odd = parseTraccar({ device: { uniqueId: 'x' }, position: { fixTime: iso(NOW), latitude: 20.3, longitude: 85.8, attributes: { fuel: 310 } } });
+    expect(gpsPointSchema.parse(odd.point).fuelLevelPct).toBeUndefined();
+  });
+
+  it('reads the extra values an OsmAnd-style tracker may send', () => {
+    const { point } = parseOsmAnd({ id: 'abc12345', lat: '20.3', lon: '85.8', timestamp: String(Math.floor(NOW / 1000)), odometer: '182400500', ignition: 'true', valid: 'false' });
+    const p = gpsPointSchema.parse(point);
+    expect(p).toMatchObject({ odometerKm: 182400.5, ignition: true, valid: false });
   });
 });

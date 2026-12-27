@@ -398,7 +398,7 @@ function ConnectionForm({ existing, onClose }: { existing?: Integration; onClose
               <p className="mb-1.5 border-l-[3px] border-marigold pl-2 text-[#8a5a00]">Needs API access from the provider before it can be connected.</p>
             ) : null}
             <p>
-              <span className="text-muted">Viking reads: </span>
+              <span className="text-muted">{entry.adapter === 'SIMULATED' ? 'Viking reads: ' : 'Viking can read, when the provider sends it and you map the field: '}</span>
               {entry.supplies.map((f) => TELEMETRY_FIELD_LABEL[f]).join(', ')}
             </p>
             <p className="mt-0.5">
@@ -515,6 +515,28 @@ function ConnectionForm({ existing, onClose }: { existing?: Integration; onClose
             </Field>
             {pathInput('Heading (optional)', 'headingPath')}
             {pathInput('Ignition (optional)', 'ignitionPath')}
+          </div>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-3 border-l-[3px] border-rule pl-4">
+          <legend className="mb-1 text-[16px] font-semibold">Vehicle data, if the provider sends it</legend>
+          <p className="text-[14px] text-muted">All optional. Fill in only the fields your provider really supplies; anything left empty is shown in Viking as not supplied, never as zero.</p>
+          <div className="grid grid-cols-2 gap-2">
+            {pathInput('Odometer', 'odometerPath')}
+            <Field label="Odometer is in">
+              {(id) => (
+                <Select id={id} value={m.odometerUnit ?? 'KM'} onChange={(e) => setM((x) => ({ ...x, odometerUnit: e.target.value as 'KM' | 'M' }))}>
+                  <option value="KM">kilometres</option>
+                  <option value="M">metres</option>
+                </Select>
+              )}
+            </Field>
+            {pathInput('Fuel level, % of tank', 'fuelLevelPath')}
+            {pathInput('Fuel in tank, litres', 'fuelLitresPath')}
+            {pathInput('Engine speed, rpm', 'rpmPath')}
+            {pathInput('Engine temperature, °C', 'engineTempPath')}
+            {pathInput('Battery voltage', 'batteryVoltsPath')}
+            {pathInput('Engine hours', 'engineHoursPath')}
           </div>
         </fieldset>
 

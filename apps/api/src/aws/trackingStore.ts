@@ -32,6 +32,18 @@ export function dynamoTrackingStore(trackingTable: string, telemetryTable: strin
             source: i.source,
             deviceId: i.deviceId ?? null,
             ownerId: i.ownerId ?? null,
+            ignition: i.ignition ?? null,
+            telemetry: {
+              odometerKm: i.odometerKm ?? null,
+              fuelLevelPct: i.fuelLevelPct ?? null,
+              fuelLitres: i.fuelLitres ?? null,
+              engineRpm: i.engineRpm ?? null,
+              engineTempC: i.engineTempC ?? null,
+              batteryVolts: i.batteryVolts ?? null,
+              engineHours: i.engineHours ?? null,
+              faultCodes: i.faultCodes ?? null,
+              at: i.telemetryTs ?? null,
+            },
           });
         }
         start = res.LastEvaluatedKey;
