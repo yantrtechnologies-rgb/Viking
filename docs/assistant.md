@@ -73,8 +73,10 @@ The function, the route and the alarm add well under ₹10 a month.
    (27 December 2026), which is why Bedrock answers "not available for this account" for the
    current models and "Too many tokens per day" for Haiku 4.5. In Service Quotas → Amazon
    Bedrock, in Mumbai, ask to raise "Cross-region model inference tokens per minute for
-   Anthropic Claude Haiku 5.5" (code L-47520EB7). 200,000 a minute covers about 30 questions a
-   minute.
+   Anthropic Claude Haiku 5.5" (code L-47520EB7). AWS only accepts a figure above its normal
+   allowance of 10,000,000, so 10,000,001 was requested on 27 December 2026. Check its status
+   under Service Quotas → Quota request history. Viking's own limits (40 questions a day per
+   person, 300 per company) are what cap the bill, not this quota.
 3. Put the model in `infra/cdk.json` as `"assistantModel": "in.anthropic.claude-haiku-5-5"`
    and deploy. Do not set it before steps 1 and 2 are done: with a model set and no access, the button
    shows and every question fails.
