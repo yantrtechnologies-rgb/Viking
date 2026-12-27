@@ -18,6 +18,8 @@ const KIND_LABEL: Record<AlertKind, string> = {
   SOS: 'SOS',
   BREAKDOWN: 'Breakdown',
   IDLING: 'Engine idling',
+  DELAYED: 'Late delivery',
+  UNPLANNED_MOVEMENT: 'No trip',
 };
 const SEVERITY_LABEL: Record<AlertSeverity, string> = { CRITICAL: 'Act now', WARNING: 'Needs a look', INFO: 'For information' };
 const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'progress'> = {
@@ -30,6 +32,8 @@ const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'prog
   SOS: 'exception',
   BREAKDOWN: 'exception',
   IDLING: 'attention',
+  DELAYED: 'exception',
+  UNPLANNED_MOVEMENT: 'exception',
 };
 
 type View = 'OPEN' | 'ACKNOWLEDGED';
@@ -210,7 +214,8 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
 
 function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: () => void }) {
   const str = (n: number | null) => (n === null ? '' : String(n));
-  const f = useFormState({ overspeedKmph: str(initial.overspeedKmph), stoppageMinutes: str(initial.stoppageMinutes), noSignalMinutes: str(initial.noSignalMinutes), idlingMinutes: str(initial.idlingMinutes ?? null) });
+  const f = useFormState({ overspeedKmph: str(initial.overspeedKmph), stoppageMinutes: str(initial.stoppageMinutes), noSignalMinutes: str(initial.noSignalMinutes), idlingMinutes: str(initial.idlingMinutes ?? null), delayMinutes: str(initial.delayMinutes ?? null) });
+  const [unplanned, setUnplanned] = useState(Boolean(initial.unplannedMovement));
   const save = useSave<AlertSettings>('PUT', '/v1/alert-settings', [['alert-settings']], onClose);
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
   return (
@@ -218,7 +223,7 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ overspeedKmph: num(f.values.overspeedKmph), stoppageMinutes: num(f.values.stoppageMinutes), noSignalMinutes: num(f.values.noSignalMinutes), idlingMinutes: num(f.values.idlingMinutes) });
+        save.mutate({ overspeedKmph: num(f.values.overspeedKmph), stoppageMinutes: num(f.values.stoppageMinutes), noSignalMinutes: num(f.values.noSignalMinutes), idlingMinutes: num(f.values.idlingMinutes), delayMinutes: num(f.values.delayMinutes), unplannedMovement: unplanned });
       }}
     >
       <p className="text-[14px] text-muted">Leave a box empty to switch that alert off.</p>
@@ -234,6 +239,16 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
       <Field label="Engine running while standing for (minutes)" hint="Only for trucks whose GPS source reports ignition. Between 5 and 720." error={save.errors['idlingMinutes']}>
         {(id, d) => <Input id={id} aria-describedby={d} type="number" min={5} max={720} {...f.bind('idlingMinutes')} />}
       </Field>
+      <Field label="Late for delivery by (minutes)" hint="Counted from the expected time set on a trip\u2019s delivery stop. Between 15 and 1440." error={save.errors['delayMinutes']}>
+        {(id, d) => <Input id={id} aria-describedby={d} type="number" min={15} max={1440} {...f.bind('delayMinutes')} />}
+      </Field>
+      <label className="flex items-start gap-2 text-[15px]">
+        <input type="checkbox" className="mt-1" checked={unplanned} onChange={(e) => setUnplanned(e.target.checked)} />
+        <span>
+          Alert when a truck is driven without a trip
+          <span className="block text-[13px] text-muted">Raised after 5 minutes of steady driving by a truck that is not assigned to any trip.</span>
+        </span>
+      </label>
       <ErrorNote error={save.error} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onClose}>

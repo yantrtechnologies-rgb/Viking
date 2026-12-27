@@ -46,6 +46,8 @@ const KINDS: Array<{ kind: AlertKind; label: string }> = [
   { kind: 'NO_SIGNAL', label: 'No GPS signal' },
   { kind: 'GEOFENCE_ENTER', label: 'Arrival at a geofence' },
   { kind: 'GEOFENCE_EXIT', label: 'Departure from a geofence' },
+  { kind: 'DELAYED', label: 'Late for delivery' },
+  { kind: 'UNPLANNED_MOVEMENT', label: 'Driven without a trip' },
   { kind: 'IDLING', label: 'Engine running while standing' },
 ];
 const kindLabel = (k: AlertKind) => KINDS.find((x) => x.kind === k)?.label ?? k;

@@ -115,7 +115,7 @@ describe('the minute checker', () => {
   });
 
   it('follows the company\'s settings', async () => {
-    expect(await ok(h.call('GET', '/v1/alert-settings', manager()))).toEqual({ overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15 });
+    expect(await ok(h.call('GET', '/v1/alert-settings', manager()))).toEqual({ overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15, delayMinutes: 60, unplannedMovement: false });
     expect((await h.call('PUT', '/v1/alert-settings', accounts(), { overspeedKmph: 60, stoppageMinutes: null, noSignalMinutes: null })).status).toBe(403);
     await ok(h.call('PUT', '/v1/alert-settings', manager(), { overspeedKmph: null, stoppageMinutes: 20, noSignalMinutes: null }));
     report(truck, [point(12, 20.6, 85.9, 30), point(13, 20.61, 85.9, 120), point(14, 20.62, 85.9, 50)]);
@@ -167,5 +167,51 @@ describe('engine idling', () => {
     report(idle, [{ ...point(102, 21.0, 86.0, 0), ignition: false }, on(103), on(140)]);
     await check(141);
     expect((await ok(h.call('GET', '/v1/alerts?kind=IDLING', manager()))).items).toHaveLength(2);
+  });
+});
+
+describe('late delivery, movement without a trip and a truck\u2019s own speed limit', () => {
+  it('flags a trip that is past its expected delivery time, once', async () => {
+    await ok(h.call('PUT', '/v1/alert-settings', manager(), { overspeedKmph: null, stoppageMinutes: null, noSignalMinutes: null, idlingMinutes: null, delayMinutes: 30, unplannedMovement: true }));
+    await h.asSuperuser(() => h.pg.query(`update trip_stop set planned_at = $1 where trip_id = $2 and kind = 'DELIVERY'`, [at(150).toISOString(), tripId]));
+    await check(170); // 20 minutes past: within the allowance
+    expect((await ok(h.call('GET', '/v1/alerts?kind=DELAYED', manager()))).items).toHaveLength(0);
+    await check(200);
+    await check(201);
+    const late = (await ok(h.call('GET', '/v1/alerts?kind=DELAYED', manager()))).items;
+    expect(late).toHaveLength(1);
+    expect(late[0]).toMatchObject({ registrationNo: 'OD05A1111', tripId, severity: 'WARNING' });
+    expect(late[0].title).toMatch(/^Late for delivery at Sambalpur: expected 22 Dec/);
+    expect(new Date(late[0].occurredAt).toISOString()).toBe(at(180).toISOString());
+  });
+
+  it('flags a truck driven without a trip, but not the one on a trip', async () => {
+    report(idle, [point(201, 21.0, 86.0, 30), point(203, 21.01, 86.0, 32), point(207, 21.03, 86.0, 30)]);
+    report(truck, [point(201, 20.7, 85.9, 30), point(203, 20.71, 85.9, 32), point(207, 20.73, 85.9, 30)]);
+    await check(208);
+    const moved = (await ok(h.call('GET', '/v1/alerts?kind=UNPLANNED_MOVEMENT', manager()))).items;
+    expect(moved.map((a: any) => a.registrationNo)).toEqual(['OD05A2222']);
+    expect(moved[0].title).toBe('Being driven without a trip (30 km/h)');
+    // Still driving: no second alert.
+    report(idle, [point(209, 21.04, 86.0, 30)]);
+    await check(210);
+    expect((await ok(h.call('GET', '/v1/alerts?kind=UNPLANNED_MOVEMENT', manager()))).items).toHaveLength(1);
+  });
+
+  it('uses the truck\u2019s own speed limit in place of the company\u2019s', async () => {
+    const v = await ok(h.call('GET', `/v1/vehicles/${idle}`, admin()));
+    const set = await ok(h.call('PATCH', `/v1/vehicles/${idle}`, admin(), { speedLimitKmph: 40, version: v.version }));
+    expect(set.speedLimitKmph).toBe(40);
+    expect((await h.call('PATCH', `/v1/vehicles/${idle}`, admin(), { speedLimitKmph: 10, version: set.version })).status).toBe(400);
+    // The company has speeding switched off; this truck is still held to 40.
+    report(idle, [point(211, 21.05, 86.0, 52)]);
+    report(truck, [point(211, 20.75, 85.9, 120)]);
+    await check(212);
+    const fast = (await ok(h.call('GET', '/v1/alerts?kind=OVERSPEED&status=ALL', manager()))).items;
+    expect(fast[0]).toMatchObject({ registrationNo: 'OD05A2222', title: 'Speeding: 52 km/h (limit 40)' });
+    expect(fast.filter((a: any) => a.registrationNo === 'OD05A1111' && a.title.includes('120'))).toHaveLength(0);
+    // Clearing it goes back to the company's setting.
+    const cleared = await ok(h.call('PATCH', `/v1/vehicles/${idle}`, admin(), { speedLimitKmph: null, version: set.version }));
+    expect(cleared.speedLimitKmph).toBeNull();
   });
 });

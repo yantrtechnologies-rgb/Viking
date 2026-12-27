@@ -62,6 +62,7 @@ export interface Vehicle {
   chassisNo: string | null;
   engineNo: string | null;
   yearOfManufacture: number | null;
+  speedLimitKmph?: number | null;
   odometerKm: number;
   status: VehicleStatus;
   version: number;
@@ -155,7 +156,7 @@ export interface Geofence {
   version: number;
 }
 
-export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION' | 'SOS' | 'BREAKDOWN' | 'IDLING';
+export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION' | 'SOS' | 'BREAKDOWN' | 'IDLING' | 'DELAYED' | 'UNPLANNED_MOVEMENT';
 export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'INFO';
 
 /** One visit by a truck to a marked place. */
@@ -196,4 +197,6 @@ export interface AlertSettings {
   stoppageMinutes: number | null;
   noSignalMinutes: number | null;
   idlingMinutes?: number | null;
+  delayMinutes?: number | null;
+  unplannedMovement?: boolean;
 }

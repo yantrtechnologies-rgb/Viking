@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertSeverity, distanceMetres, evaluateTruck, freshMemory, type AlertSettings, type Fence, type TrackPoint } from '../src/alerts.js';
+import { alertSeverity, lateDeliveries, distanceMetres, evaluateTruck, freshMemory, type AlertSettings, type Fence, type TrackPoint } from '../src/alerts.js';
 
 // Cuttack depot and a point ~2 km east.
 const depot: Fence = { id: 'g-depot', name: 'Cuttack depot', purpose: 'DEPOT', lat: 20.4625, lng: 85.883, radiusMetres: 300, alertOnEnter: true, alertOnExit: true };
@@ -147,5 +147,46 @@ describe('how urgent an alert is', () => {
     expect(alertSeverity('OVERSPEED')).toBe('WARNING');
     expect(alertSeverity('ROUTE_DEVIATION')).toBe('WARNING');
     expect(alertSeverity('IDLING')).toBe('INFO');
+  });
+});
+
+describe('driven without a trip', () => {
+  const on: AlertSettings = { ...settings, stoppageMinutes: null, unplannedMovement: true };
+  const drive = (points: TrackPoint[], engaged: boolean | undefined, memory = freshMemory(), s = on) =>
+    evaluateTruck({ vehicleId: 'v1', memory, points, fences: [], settings: s, now: points.at(-1)!.ts, onTrip: false, engaged });
+
+  it('alerts after five minutes of steady driving, once', () => {
+    const r = drive([pt(0, 21, 86, 0), pt(1, 21, 86, 25), pt(4, 21.01, 86, 30), pt(6, 21.02, 86, 35), pt(20, 21.1, 86, 40)], false);
+    expect(r.alerts.map((a) => [a.kind, a.occurredAt])).toEqual([['UNPLANNED_MOVEMENT', at(1)]]);
+  });
+
+  it('ignores a shunt in the yard, a truck on a trip, and a company that has not asked for it', () => {
+    expect(drive([pt(0, 21, 86, 15), pt(2, 21, 86, 12), pt(3, 21, 86, 0), pt(9, 21, 86, 0)], false).alerts).toEqual([]);
+    expect(drive([pt(0, 21, 86, 30), pt(10, 21.05, 86, 30)], true).alerts).toEqual([]);
+    expect(drive([pt(0, 21, 86, 30), pt(10, 21.05, 86, 30)], undefined).alerts).toEqual([]);
+    expect(drive([pt(0, 21, 86, 30), pt(10, 21.05, 86, 30)], false, freshMemory(), { ...on, unplannedMovement: false }).alerts).toEqual([]);
+  });
+
+  it('can alert again only after the truck has rested for half an hour', () => {
+    const a = drive([pt(0, 21, 86, 30), pt(6, 21.03, 86, 30)], false);
+    expect(a.alerts).toHaveLength(1);
+    const soon = drive([pt(7, 21.03, 86, 0), pt(15, 21.03, 86, 0), pt(16, 21.03, 86, 30), pt(25, 21.08, 86, 30)], false, a.memory);
+    expect(soon.alerts).toEqual([]);
+    const later = drive([pt(26, 21.08, 86, 0), pt(60, 21.08, 86, 0), pt(61, 21.08, 86, 30), pt(70, 21.12, 86, 30)], false, soon.memory);
+    expect(later.alerts.map((x) => x.kind)).toEqual(['UNPLANNED_MOVEMENT']);
+  });
+});
+
+describe('late deliveries', () => {
+  const due = { tripId: 't1', stopId: 's1', stopName: 'Sambalpur', vehicleId: 'v1', plannedAt: at(0) };
+  it('counts from the expected time plus the allowance', () => {
+    expect(lateDeliveries([due], 60, at(59))).toEqual([]);
+    const [a] = lateDeliveries([due], 60, at(61));
+    expect(a).toMatchObject({ kind: 'DELAYED', occurredAt: at(60), tripId: 't1', vehicleId: 'v1', dedupKey: `DELAYED:t1:s1:${at(0)}` });
+    expect(a!.details).toMatchObject({ stop: 'Sambalpur', plannedAt: at(0) });
+  });
+  it('is off when the company switches it off', () => {
+    expect(lateDeliveries([due], null, at(600))).toEqual([]);
+    expect(lateDeliveries([due], undefined, at(600))).toEqual([]);
   });
 });

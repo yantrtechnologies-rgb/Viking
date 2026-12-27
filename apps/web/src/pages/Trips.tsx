@@ -61,7 +61,7 @@ interface TripDetail {
   version: number;
   vehicle: { id: string; registrationNo: string; vehicleType: string } | null;
   customer: { id: string; name: string } | null;
-  stops: Array<{ id: string; seq: number; kind: string; name: string; address: string | null }>;
+  stops: Array<{ id: string; seq: number; kind: string; name: string; address: string | null; plannedAt?: string | null }>;
   crew: Array<{ userId: string; crewRole: string; fullName: string; phone: string | null }>;
   history: Array<{ id: number; fromStatus: string | null; toStatus: string; note: string | null; createdAt: string }>;
   nextStatuses: TripStatus[];
@@ -166,7 +166,7 @@ export function Trips() {
   );
 }
 
-type StopDraft = { kind: 'PICKUP' | 'DELIVERY' | 'WAYPOINT'; name: string; address: string };
+type StopDraft = { kind: 'PICKUP' | 'DELIVERY' | 'WAYPOINT'; name: string; address: string; expectedBy?: string };
 
 function BookTrip({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
@@ -205,7 +205,7 @@ function BookTrip({ onClose }: { onClose: () => void }) {
       ...(goodsSummary ? { goodsSummary } : {}),
       ...(freight ? { freightAmount: Number(freight) } : {}),
       ...(plannedStart ? { plannedStart: new Date(plannedStart).toISOString() } : {}),
-      stops: stops.map((s) => ({ kind: s.kind, name: s.name, ...(s.address ? { address: s.address } : {}) })),
+      stops: stops.map((s) => ({ kind: s.kind, name: s.name, ...(s.address ? { address: s.address } : {}), ...(s.kind === 'DELIVERY' && s.expectedBy ? { plannedAt: new Date(s.expectedBy).toISOString() } : {}) })),
     });
 
   return (
@@ -283,6 +283,12 @@ function BookTrip({ onClose }: { onClose: () => void }) {
               <div className="flex flex-col gap-2">
                 <Input aria-label={`Stop ${i + 1} place`} placeholder="Place, for example Paradip Port" value={s.name} onChange={(e) => setStop(i, { name: e.target.value })} required />
                 <Input aria-label={`Stop ${i + 1} address`} placeholder="Address (optional)" value={s.address} onChange={(e) => setStop(i, { address: e.target.value })} />
+                {s.kind === 'DELIVERY' ? (
+                  <label className="flex flex-col gap-1 text-[13px] text-muted">
+                    Expected by (optional)
+                    <Input aria-label={`Stop ${i + 1} expected by`} type="datetime-local" value={s.expectedBy ?? ''} onChange={(e) => setStop(i, { expectedBy: e.target.value })} />
+                  </label>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -373,6 +379,7 @@ export function TripDetailPage() {
                     <p className="text-[13px] text-muted">{humanize(s.kind)}</p>
                     <p className="text-[16px] font-medium">{s.name}</p>
                     {s.address ? <p className="text-[14px] text-muted">{s.address}</p> : null}
+                    {s.plannedAt ? <p className="text-[14px] text-muted">Expected by {formatDateTime(s.plannedAt)}</p> : null}
                   </div>
                 </li>
               ))}

@@ -2,13 +2,14 @@
  * The minute checker: turns new GPS points into alerts for every active company.
  * Runs inside the VPC (it needs the database); reads positions and trails from DynamoDB.
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { schema, withScope, type Database, type Tx } from '@viking/db';
 import {
   DEFAULT_ALERT_SETTINGS,
   FIRST_LOOKBACK_MINUTES,
   evaluateTruck,
   freshMemory,
+  lateDeliveries,
   type AlertSettings,
   type Fence,
   type GeofencePurpose,
@@ -21,12 +22,14 @@ import type { TrackingStore } from './context.js';
 export const ENGAGED_STAGES = ['TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'UNLOADING'] as const;
 /** Stages where the truck should be moving and reporting (silence matters). */
 const ROAD_STAGES = new Set(['LOADED', 'IN_TRANSIT']);
+/** Stages before the goods reach the customer: a delivery can still be late. */
+const LATE_STAGES = ['ASSIGNED', 'TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT'] as const;
 /** A trail request covers at most this much (the trail API's own limit is 24 hours). */
 const MAX_WINDOW_MS = 6 * 3600_000;
 
 export async function loadAlertSettings(tx: Tx, tenantId: string): Promise<AlertSettings> {
   const [row] = await tx.select().from(schema.alertSettings).where(eq(schema.alertSettings.tenantId, tenantId));
-  return row ? { overspeedKmph: row.overspeedKmph, stoppageMinutes: row.stoppageMinutes, noSignalMinutes: row.noSignalMinutes, idlingMinutes: row.idlingMinutes } : DEFAULT_ALERT_SETTINGS;
+  return row ? { overspeedKmph: row.overspeedKmph, stoppageMinutes: row.stoppageMinutes, noSignalMinutes: row.noSignalMinutes, idlingMinutes: row.idlingMinutes, delayMinutes: row.delayMinutes, unplannedMovement: row.unplannedMovement } : DEFAULT_ALERT_SETTINGS;
 }
 
 export interface CheckResult {
@@ -43,6 +46,38 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
   const result: CheckResult = { tenants: tenants.length, vehicles: 0, alerts: 0 };
 
   for (const { id: tenantId } of tenants) {
+    // Late deliveries are measured against what was promised, so they are checked even for a
+    // company whose trucks have sent no position.
+    await withScope(deps.db, { tenantId }, async (tx) => {
+      const settings = await loadAlertSettings(tx, tenantId);
+      if (settings.delayMinutes === null || settings.delayMinutes === undefined) return;
+      const pending = await tx
+        .select({ tripId: schema.trip.id, vehicleId: schema.trip.vehicleId, stopId: schema.tripStop.id, stopName: schema.tripStop.name, plannedAt: schema.tripStop.plannedAt })
+        .from(schema.tripStop)
+        .innerJoin(schema.trip, eq(schema.trip.id, schema.tripStop.tripId))
+        .where(
+          and(
+            eq(schema.tripStop.kind, 'DELIVERY'),
+            isNotNull(schema.tripStop.plannedAt),
+            isNull(schema.tripStop.arrivedAt),
+            isNotNull(schema.trip.vehicleId),
+            inArray(schema.trip.status, [...LATE_STAGES]),
+          ),
+        );
+      const late = lateDeliveries(
+        pending.map((d) => ({ tripId: d.tripId, stopId: d.stopId, stopName: d.stopName, vehicleId: d.vehicleId!, plannedAt: d.plannedAt!.toISOString() })),
+        settings.delayMinutes,
+        nowIso,
+      );
+      if (!late.length) return;
+      const inserted = await tx
+        .insert(schema.alert)
+        .values(late.map((a) => ({ tenantId, kind: a.kind, vehicleId: a.vehicleId, tripId: a.tripId, geofenceId: null, occurredAt: new Date(a.occurredAt), lat: null, lng: null, details: a.details, dedupKey: a.dedupKey })))
+        .onConflictDoNothing()
+        .returning({ id: schema.alert.id });
+      result.alerts += inserted.length;
+    });
+
     const positions = await deps.tracking.positions(tenantId);
     if (!positions.length) continue;
     await withScope(deps.db, { tenantId }, async (tx) => {
@@ -70,6 +105,14 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
           ? (await tx.select().from(schema.plannedRoute).where(inArray(schema.plannedRoute.id, routeIds))).map((r) => [r.id, { id: r.id, name: r.name, line: r.line, corridorMetres: r.corridorMetres }])
           : [],
       );
+      // A truck may carry a speed limit of its own.
+      const ownLimit = new Map(
+        (await tx.select({ id: schema.vehicle.id, limit: schema.vehicle.speedLimitKmph }).from(schema.vehicle).where(inArray(schema.vehicle.id, vehicleIds))).map((v) => [v.id, v.limit]),
+      );
+      // Assigned counts too: a truck driving to the pickup point is on its trip.
+      const assigned = new Set(
+        (await tx.select({ vehicleId: schema.trip.vehicleId }).from(schema.trip).where(and(inArray(schema.trip.vehicleId, vehicleIds), eq(schema.trip.status, 'ASSIGNED')))).map((t) => t.vehicleId),
+      );
       const memories = new Map(
         (await tx.select().from(schema.vehicleAlertState).where(inArray(schema.vehicleAlertState.vehicleId, vehicleIds))).map((r) => [r.vehicleId, r.memory as TruckMemory]),
       );
@@ -85,7 +128,7 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
           // A truck with no stored trail yet still has its latest position.
           if (!points.length) points = [{ ts: pos.deviceTs, lat: pos.lat, lng: pos.lng, speed: pos.speed, accuracy: pos.accuracy, source: pos.source, ignition: pos.ignition ?? null }];
         }
-        const out = evaluateTruck({ vehicleId: pos.vehicleId, memory, points, fences, settings, now: nowIso, onTrip: Boolean(trip && ROAD_STAGES.has(trip.status)), route: trip?.plannedRouteId && ROAD_STAGES.has(trip.status) ? routes.get(trip.plannedRouteId) ?? null : null });
+        const out = evaluateTruck({ vehicleId: pos.vehicleId, memory, points, fences, settings: ownLimit.get(pos.vehicleId) ? { ...settings, overspeedKmph: ownLimit.get(pos.vehicleId)! } : settings, engaged: Boolean(trip) || assigned.has(pos.vehicleId), now: nowIso, onTrip: Boolean(trip && ROAD_STAGES.has(trip.status)), route: trip?.plannedRouteId && ROAD_STAGES.has(trip.status) ? routes.get(trip.plannedRouteId) ?? null : null });
         result.vehicles++;
         if (out.alerts.length) {
           const inserted = await tx

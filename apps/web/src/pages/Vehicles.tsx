@@ -311,6 +311,7 @@ export function VehicleDetail() {
           ['Chassis number (VIN)', v.chassisNo ?? 'Not recorded'],
           ['Engine number', v.engineNo ?? 'Not recorded'],
           ['Year of manufacture', v.yearOfManufacture ? String(v.yearOfManufacture) : 'Not recorded'],
+          ['Speed limit', v.speedLimitKmph ? `${v.speedLimitKmph} km/h (this truck)` : 'The company\u2019s limit'],
         ].map(([k, val]) => (
           <div key={k}>
             <dt className="text-[13px] text-muted">{k}</dt>
@@ -386,6 +387,7 @@ function EditVehicle({ vehicle, onClose }: { vehicle: Vehicle; onClose: () => vo
     chassisNo: text(vehicle.chassisNo),
     engineNo: text(vehicle.engineNo),
     yearOfManufacture: text(vehicle.yearOfManufacture),
+    speedLimitKmph: text(vehicle.speedLimitKmph ?? null),
   });
   const save = useSave<object>('PATCH', `/v1/vehicles/${vehicle.id}`, [['vehicle', vehicle.id], ['vehicles']], onClose);
   const num = (s: string) => (s === '' ? undefined : Number(s));
@@ -402,6 +404,7 @@ function EditVehicle({ vehicle, onClose }: { vehicle: Vehicle; onClose: () => vo
         chassisNo: f.values.chassisNo.trim().toUpperCase(),
         engineNo: f.values.engineNo.trim().toUpperCase(),
         yearOfManufacture: num(f.values.yearOfManufacture),
+        speedLimitKmph: f.values.speedLimitKmph === '' ? null : Number(f.values.speedLimitKmph),
       }),
       version: vehicle.version,
     });
@@ -452,6 +455,9 @@ function EditVehicle({ vehicle, onClose }: { vehicle: Vehicle; onClose: () => vo
             {(id) => <Input id={id} type="number" min={1980} max={2100} {...f.bind('yearOfManufacture')} />}
           </Field>
         </div>
+        <Field label="Speed limit for this truck (km/h)" hint="Leave empty to use the company\u2019s limit from Alert settings. Between 20 and 150." error={save.errors['speedLimitKmph']}>
+          {(id, d) => <Input id={id} aria-describedby={d} type="number" min={20} max={150} {...f.bind('speedLimitKmph')} />}
+        </Field>
         <ErrorNote error={save.error} />
       </form>
     </Sheet>

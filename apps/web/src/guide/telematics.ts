@@ -167,4 +167,56 @@ export const telematicsTopics: GuideTopic[] = [
       'Urgency is fixed by the kind of alert: Act now, Needs a look, or For information. It cannot be changed per alert.',
     ],
   },
+  {
+    id: 'late-and-unplanned',
+    title: 'Late deliveries, trucks driven without a trip, and a truck\u2019s own speed limit',
+    where: 'Trips → Trips (New trip), Tracking → Alerts (Alert settings), and Fleet → Trucks (Edit details)',
+    who: 'Setting an expected time: anyone who can create trips. Alert settings: anyone who can manage alerts. A truck\u2019s speed limit: anyone who can edit trucks.',
+    purpose: [
+      'Three ways to make alerts fit how you actually work. A trip can carry the time the customer expects the goods, and Viking tells you when that time has passed and the truck has not arrived. You can be told when a truck is driven although it is not on any trip. And a truck can have a speed limit of its own, so a loaded tanker is not held to the same limit as a light pickup.',
+    ],
+    tasks: [
+      {
+        title: 'Set when a delivery is expected',
+        steps: [
+          'Open Trips → Trips and click New trip.',
+          'Under Route, on each Delivery stop, fill in "Expected by" with the date and time promised to the customer.',
+          'Save the trip. The expected time shows under the stop on the trip\u2019s page and on the customer\u2019s tracking link.',
+        ],
+      },
+      {
+        title: 'Choose how late counts as late',
+        steps: [
+          'Open Tracking → Alerts and click Alert settings.',
+          'In "Late for delivery by (minutes)", enter the allowance. New companies start at 60 minutes.',
+          'Leave the box empty to switch the alert off, then save.',
+        ],
+      },
+      {
+        title: 'Be told when a truck is driven without a trip',
+        steps: [
+          'Open Tracking → Alerts and click Alert settings.',
+          'Tick "Alert when a truck is driven without a trip" and save.',
+        ],
+      },
+      {
+        title: 'Give one truck its own speed limit',
+        steps: [
+          'Open Fleet → Trucks, open the truck and click Edit details.',
+          'Fill in "Speed limit for this truck (km/h)" and save.',
+          'Empty the box to go back to the company\u2019s limit.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'A trip is late against the time you entered, whatever the GPS says, so this alert works even for a truck with no tracker.',
+      'One late alert is raised per delivery stop. It stops being checked once the trip is marked as arrived.',
+      'The expected time can be entered when the trip is created. It cannot be changed afterwards yet.',
+      'The alert for driving without a trip is off until you tick it, because many fleets move trucks to the workshop or the fuel pump without a trip.',
+      'It is raised after 5 minutes of steady driving above 10 km/h, so moving a truck around the yard does not set it off. A truck assigned to a trip, even one that has not started, does not raise it.',
+      'After one such alert, the truck must stand for 30 minutes before another can be raised.',
+      'A truck\u2019s own speed limit applies even when the company\u2019s speeding alert is switched off.',
+      'All three alerts can be sent on WhatsApp by adding them to a rule under Tracking → WhatsApp alerts.',
+    ],
+  },
 ];

@@ -273,7 +273,7 @@ Still open:
 | 2c. Telemetry | Built and live (27 December 2026): odometer, fuel level (percent and litres kept apart), engine speed, temperature and hours, battery voltage, fault codes and a validity flag carried from trackers and provider mappings through to the latest position; moving, idling, parked and offline status. |
 | 4a. Live dashboard | Partly built with 2c: count tiles, status filter, status colours, heading arrow, vehicle-data panel. Still to do: clustering, filters by branch and provider, route playback. |
 | 4b. Trips | Built and live (27 December 2026): distance travelled, driving, standing and idle time, speed, stops, planned versus actual distance, the road taken beside the planned route, playback, and a rough arrival time. Still to do: GPS-assisted arrival and departure offered for a person to confirm, and geofence-based loading and unloading detection. |
-| 4c. Geofences and alerts | Part built, not yet deployed: a record of every visit to a marked place with time spent, the engine-idling alert with a company limit, and alert urgency (act now, needs a look, for information). Still to do: polygon shapes, per-truck limits, unexpected-movement and delayed-delivery alerts, a closed state for alerts, and email alerts. |
+| 4c. Geofences and alerts | Live (27 December 2026): a record of every visit to a marked place with time spent, the engine-idling alert, and alert urgency. Built, not yet deployed: the late-delivery alert against a stop's expected time, the alert for a truck driven without a trip, and a truck's own speed limit. Still to do: polygon shapes, a closed state for alerts, and email alerts. |
 | 4d onwards | Not started. |
 
 Differences from the design above, decided while building:

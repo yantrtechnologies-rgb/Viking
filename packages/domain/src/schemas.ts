@@ -99,6 +99,8 @@ const vehicleBase = z.object({
   engineNo: z.string().trim().max(40).optional(),
   chassisNo: z.string().trim().max(40).optional(),
   yearOfManufacture: z.number().int().min(1980).max(2100).optional(),
+  /** This truck's own speed limit; null or left out uses the company's. */
+  speedLimitKmph: z.number().int().min(20).max(150).nullable().optional(),
   odometerKm: z.number().min(0).max(10_000_000).default(0),
 });
 
