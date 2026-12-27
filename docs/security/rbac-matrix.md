@@ -218,6 +218,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/trips/:id/detention/restore` | invoice:write |
 | `POST /v1/trips/:id/detention/waive` | invoice:write |
 | `POST /v1/trips/:id/evidence` | cargo:write |
+| `GET /v1/trips/:id/gps-review` | tracking:history |
 | `POST /v1/trips/:id/items` | cargo:write |
 | `GET /v1/trips/:id/journey` | tracking:history |
 | `POST /v1/trips/:id/loading` | cargo:write |

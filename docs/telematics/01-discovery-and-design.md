@@ -275,7 +275,8 @@ Still open:
 | 4b. Trips | Built and live (27 December 2026): distance travelled, driving, standing and idle time, speed, stops, planned versus actual distance, the road taken beside the planned route, playback, and a rough arrival time. Still to do: GPS-assisted arrival and departure offered for a person to confirm, and geofence-based loading and unloading detection. |
 | 4c. Geofences and alerts | Complete. Live (27 December 2026): visits to marked places, the engine-idling, late-delivery and driven-without-a-trip alerts, alert urgency, a truck's own speed limit, a closed state for alerts with an outcome, and alerts by email. Built: places drawn as a boundary. |
 | 4d. Fuel | Live (27 December 2026): tank level over time, fills, sudden drops while standing, fuel used, mileage, fills compared with recorded fuel entries, and fuel figures on a trip's journey. The simulated provider now reports a made-up tank level. No real source has sent fuel readings yet. |
-| 4e onwards | Not started. |
+| 4e. Billing review | Built: on a trip's page, GPS time at marked places beside the waiting time detention is charged on, and GPS distance beside the priced or planned distance. Nothing is charged or changed automatically. Not built: GPS distance across many trips in the profitability report, which would need each trip's journey stored when it ends. |
+| 4f onwards | Not started. |
 
 Differences from the design above, decided while building:
 

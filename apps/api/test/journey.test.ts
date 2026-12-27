@@ -95,3 +95,29 @@ describe('a trip\'s journey from GPS', () => {
     expect((await h.call('GET', `/v1/trips/${tripId}/journey`, stranger())).status).toBe(404);
   });
 });
+
+describe('GPS check before billing', () => {
+  it('sets the time at a marked place beside the waiting time the stages record', async () => {
+    await move('LOADING', 70);
+    await move('LOADED', 240);
+    const g = await ok(h.call('POST', '/v1/geofences', admin(), { name: 'Cuttack yard', purpose: 'DEPOT', lat: 20.46, lng: 85.88, radiusMetres: 500, alertOnEnter: false, alertOnExit: false }), 201);
+    // No marked place visited yet: GPS cannot say anything about the wait.
+    const before = await ok(h.call('GET', `/v1/trips/${tripId}/gps-review`, admin()));
+    expect(before.waiting).toHaveLength(1);
+    expect(before.waiting[0]).toMatchObject({ place: 'LOADING', stageHours: 3, gpsHours: null, verdict: 'NO_GPS' });
+    await h.asSuperuser(() =>
+      h.pg.query('insert into geofence_visit (tenant_id, vehicle_id, geofence_id, trip_id, entered_at, left_at, minutes) values ($1, $2, $3, $4, $5, $6, 54)', [tenant, truck, g.id, tripId, at(66), at(120)]),
+    );
+    const r = await ok(h.call('GET', `/v1/trips/${tripId}/gps-review`, admin()));
+    expect(r.waiting[0]).toMatchObject({ stageHours: 3, gpsHours: 0.9, differenceHours: -2.1, verdict: 'GPS_SHORTER', places: ['Cuttack yard'] });
+    expect(r.visits).toHaveLength(1);
+    // Nothing to compare the distance with: no priced distance, no planned route, and still on the road.
+    expect(r.distance).toMatchObject({ billedKm: null, plannedKm: null, verdict: 'NOTHING_TO_COMPARE' });
+    expect(r.distance.gpsKm).toBeGreaterThan(20);
+  });
+
+  it('is for the office only', async () => {
+    expect((await h.call('GET', `/v1/trips/${tripId}/gps-review`, driver())).status).toBe(403);
+    expect((await h.call('GET', `/v1/trips/${tripId}/gps-review`, stranger())).status).toBe(404);
+  });
+});

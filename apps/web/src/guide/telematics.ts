@@ -340,4 +340,39 @@ export const telematicsTopics: GuideTopic[] = [
       'Changing a place\u2019s shape applies from then on. Visits already recorded are not changed.',
     ],
   },
+  {
+    id: 'gps-billing-check',
+    title: 'GPS check before billing',
+    where: 'Trips → Trips, on the trip\u2019s page, under Detention',
+    who: 'People who can see invoices and location history: by default the company admin and the manager. It is not shown in the vendor portal.',
+    purpose: [
+      'Detention is charged on the stage times people record on a trip, and a per-kilometre freight on the distance in the rate card. Before the invoice goes out, this section sets the GPS record beside both: how long the truck was actually at the loading and unloading places, and how far it actually drove.',
+      'Use it to catch a stage marked late or early before a customer disputes the detention, and to see when a trip ran much longer or shorter than it was priced for. It only informs. It never changes a charge, an invoice or a settlement.',
+    ],
+    tasks: [
+      {
+        title: 'Check the waiting time before charging detention',
+        steps: [
+          'Open the trip from Trips → Trips and scroll to "GPS check before billing".',
+          'For loading and for unloading, read the waiting time by the stage times, and under it what GPS shows.',
+          '"GPS agrees" means the truck was at a marked place for about that long. "GPS shows less" means it was there for a shorter time: check the stage times before charging. "GPS shows more" means it waited longer than the stages say.',
+        ],
+      },
+      {
+        title: 'Check the distance',
+        steps: [
+          'In the same section, read Distance by GPS beside the distance the freight is priced on and the planned route.',
+          'Result says whether GPS agrees, or by how many kilometres it differs. The comparison is made once the trip has unloaded.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'The waiting check works only where the loading or unloading site is a marked place under Tracking → Geofences. Without one, the section says GPS cannot confirm the wait.',
+      'Waiting counts as agreeing when GPS and the stage times are within 1 hour of each other.',
+      'Distance counts as agreeing within 10 percent, or 5 kilometres on a short run.',
+      'GPS distance is compared with the priced distance when the freight is per kilometre, and otherwise with the planned route.',
+      'GPS can be missing or wrong. The stage times remain what detention is charged on; change them, or waive the detention, if the check shows they are wrong.',
+      'Every look is written to the audit trail.',
+    ],
+  },
 ];

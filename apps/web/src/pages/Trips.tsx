@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { TripCargo } from './Cargo';
 import { TripCosts } from './Fuel';
 import { TripDetention } from './Detention';
+import { TripGpsReview } from './TripGpsReview';
 import { TripTracking } from './TrackingLinks';
 import { TripRoute } from './PlannedRoutes';
 import { TripJourney } from './TripJourney';
@@ -388,6 +389,7 @@ export function TripDetailPage() {
           <TripCargo tripId={t.id} status={t.status} stops={t.stops} />
           <TripCosts tripId={t.id} vehicleId={t.vehicle?.id ?? null} status={t.status} />
           <TripDetention tripId={t.id} status={t.status} />
+          {can('tracking:history') && can('invoice:read') && !me?.fleetOwnerId ? <TripGpsReview tripId={t.id} /> : null}
           <TripRoute tripId={t.id} stops={t.stops} />
           {can('tracking:history') && can('trip:read') ? <TripJourney tripId={t.id} /> : null}
           <TripTracking tripId={t.id} status={t.status} />
