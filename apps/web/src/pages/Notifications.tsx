@@ -46,6 +46,7 @@ const KINDS: Array<{ kind: AlertKind; label: string }> = [
   { kind: 'NO_SIGNAL', label: 'No GPS signal' },
   { kind: 'GEOFENCE_ENTER', label: 'Arrival at a geofence' },
   { kind: 'GEOFENCE_EXIT', label: 'Departure from a geofence' },
+  { kind: 'IDLING', label: 'Engine running while standing' },
 ];
 const kindLabel = (k: AlertKind) => KINDS.find((x) => x.kind === k)?.label ?? k;
 const showPhone = (p: string) => p.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');

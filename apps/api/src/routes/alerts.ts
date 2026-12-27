@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, lt } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema, withScope, writeAudit, type Tx } from '@viking/db';
-import { AppError, ALERT_KINDS, alertSettingsSchema, describeAlert, geofenceSchema, type AlertKind } from '@viking/domain';
+import { AppError, ALERT_KINDS, ALERT_SEVERITIES, alertSettingsSchema, alertSeverity, describeAlert, geofenceSchema, type AlertKind } from '@viking/domain';
 import { loadAlertSettings } from '../alerting.js';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -115,6 +115,7 @@ const listQuery = z.object({
   status: z.enum(['OPEN', 'ACKNOWLEDGED', 'ALL']).default('OPEN'),
   kind: z.enum(ALERT_KINDS).optional(),
   vehicleId: z.uuid().optional(),
+  severity: z.enum(ALERT_SEVERITIES).optional(),
   before: z.iso.datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
@@ -122,7 +123,7 @@ const listQuery = z.object({
 alertRoutes.get('/alerts', requirePermission('alert:read'), async (c) => {
   const q = listQuery.safeParse(c.req.query());
   if (!q.success) throw new AppError('VALIDATION', 'Check the filters');
-  const { status, kind, vehicleId, before, limit } = q.data;
+  const { status, kind, vehicleId, severity, before, limit } = q.data;
   const out = await withScope(c.get('deps').db, scopeOf(c.get('principal')), async (tx) => {
     const filters = [
       status === 'ALL' ? undefined : eq(schema.alert.status, status),
@@ -147,16 +148,63 @@ alertRoutes.get('/alerts', requirePermission('alert:read'), async (c) => {
     const [open] = await tx.select({ n: count() }).from(schema.alert).where(eq(schema.alert.status, 'OPEN'));
     return { rows, open: Number(open?.n ?? 0) };
   });
-  return c.json({
-    open: out.open,
-    items: out.rows.map((r) => ({
-      ...r.alert,
-      registrationNo: r.registrationNo,
-      tripNo: r.tripNo,
-      geofenceName: r.geofenceName,
-      title: describeAlert(r.alert.kind as AlertKind, r.alert.details as Record<string, unknown>),
-    })),
-  });
+  const items = out.rows.map((r) => ({
+    ...r.alert,
+    registrationNo: r.registrationNo,
+    tripNo: r.tripNo,
+    geofenceName: r.geofenceName,
+    title: describeAlert(r.alert.kind as AlertKind, r.alert.details as Record<string, unknown>),
+    severity: alertSeverity(r.alert.kind as AlertKind, r.alert.details as Record<string, unknown>),
+  }));
+  // Severity is worked out from the alert, so it is filtered here rather than in the query.
+  return c.json({ open: out.open, items: severity ? items.filter((i) => i.severity === severity) : items });
+});
+
+const visitQuery = z.object({
+  geofenceId: z.uuid().optional(),
+  vehicleId: z.uuid().optional(),
+  tripId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+/**
+ * Visits to marked places, newest first: when a truck arrived, when it left and how long it
+ * stayed. Where a truck has been is location history, so it needs that right.
+ */
+alertRoutes.get('/geofence-visits', requirePermission('tracking:history'), async (c) => {
+  const q = visitQuery.safeParse(c.req.query());
+  if (!q.success) throw new AppError('VALIDATION', 'Check the filters');
+  const { geofenceId, vehicleId, tripId, limit } = q.data;
+  const rows = await withScope(c.get('deps').db, scopeOf(c.get('principal')), (tx) =>
+    tx
+      .select({
+        id: schema.geofenceVisit.id,
+        geofenceId: schema.geofenceVisit.geofenceId,
+        geofenceName: schema.geofence.name,
+        purpose: schema.geofence.purpose,
+        vehicleId: schema.geofenceVisit.vehicleId,
+        registrationNo: schema.vehicle.registrationNo,
+        tripId: schema.geofenceVisit.tripId,
+        tripNo: schema.trip.tripNo,
+        enteredAt: schema.geofenceVisit.enteredAt,
+        leftAt: schema.geofenceVisit.leftAt,
+        minutes: schema.geofenceVisit.minutes,
+      })
+      .from(schema.geofenceVisit)
+      .innerJoin(schema.geofence, eq(schema.geofence.id, schema.geofenceVisit.geofenceId))
+      .innerJoin(schema.vehicle, eq(schema.vehicle.id, schema.geofenceVisit.vehicleId))
+      .leftJoin(schema.trip, eq(schema.trip.id, schema.geofenceVisit.tripId))
+      .where(
+        and(
+          geofenceId ? eq(schema.geofenceVisit.geofenceId, geofenceId) : undefined,
+          vehicleId ? eq(schema.geofenceVisit.vehicleId, vehicleId) : undefined,
+          tripId ? eq(schema.geofenceVisit.tripId, tripId) : undefined,
+        ),
+      )
+      .orderBy(desc(schema.geofenceVisit.enteredAt))
+      .limit(limit),
+  );
+  return c.json({ items: rows });
 });
 
 const ackSchema = z.object({ ids: z.array(z.uuid()).min(1).max(200), note: z.string().trim().max(500).optional() });

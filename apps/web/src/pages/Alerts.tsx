@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { useFormState, useSave } from '../lib/form';
 import { formatDateTime } from '../lib/format';
 import { useSession } from '../lib/session';
-import type { AlertItem, AlertKind, AlertSettings } from '../lib/types';
+import type { AlertItem, AlertKind, AlertSettings, AlertSeverity } from '../lib/types';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Plate, Select, Sheet, Status, Table, Td } from '../components/ui';
 
 const KIND_LABEL: Record<AlertKind, string> = {
@@ -17,7 +17,9 @@ const KIND_LABEL: Record<AlertKind, string> = {
   ROUTE_DEVIATION: 'Off route',
   SOS: 'SOS',
   BREAKDOWN: 'Breakdown',
+  IDLING: 'Engine idling',
 };
+const SEVERITY_LABEL: Record<AlertSeverity, string> = { CRITICAL: 'Act now', WARNING: 'Needs a look', INFO: 'For information' };
 const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'progress'> = {
   GEOFENCE_ENTER: 'progress',
   GEOFENCE_EXIT: 'progress',
@@ -27,6 +29,7 @@ const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'prog
   ROUTE_DEVIATION: 'exception',
   SOS: 'exception',
   BREAKDOWN: 'exception',
+  IDLING: 'attention',
 };
 
 type View = 'OPEN' | 'ACKNOWLEDGED';
@@ -35,12 +38,13 @@ export function Alerts() {
   const { can } = useSession();
   const [view, setView] = useState<View>('OPEN');
   const [kind, setKind] = useState<AlertKind | ''>('');
+  const [severity, setSeverity] = useState<AlertSeverity | ''>('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [acking, setAcking] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const alerts = useQuery({
-    queryKey: ['alerts', view, kind],
-    queryFn: () => api<{ open: number; items: AlertItem[] }>(`/v1/alerts?status=${view}${kind ? `&kind=${kind}` : ''}`),
+    queryKey: ['alerts', view, kind, severity],
+    queryFn: () => api<{ open: number; items: AlertItem[] }>(`/v1/alerts?status=${view}${kind ? `&kind=${kind}` : ''}${severity ? `&severity=${severity}` : ''}`),
     refetchInterval: 60_000,
   });
   const items = alerts.data?.items ?? [];
@@ -86,6 +90,14 @@ export function Alerts() {
             </option>
           ))}
         </Select>
+        <Select aria-label="How urgent" className="w-auto" value={severity} onChange={(e) => setSeverity(e.target.value as AlertSeverity | '')}>
+          <option value="">Any urgency</option>
+          {(Object.keys(SEVERITY_LABEL) as AlertSeverity[]).map((s) => (
+            <option key={s} value={s}>
+              {SEVERITY_LABEL[s]}
+            </option>
+          ))}
+        </Select>
         {canAck && picked.size ? <Button onClick={() => setAcking(true)}>Acknowledge {picked.size}</Button> : null}
       </div>
       {alerts.isLoading ? (
@@ -118,7 +130,10 @@ export function Alerts() {
               </Td>
               <Td>
                 <div className="flex flex-col gap-1">
-                  <Status value={KIND_LABEL[a.kind]} tone={KIND_TONE[a.kind]} />
+                  <span className="flex flex-wrap gap-1">
+                    <Status value={KIND_LABEL[a.kind]} tone={KIND_TONE[a.kind]} />
+                    {a.severity === 'CRITICAL' ? <Status value={SEVERITY_LABEL.CRITICAL} tone="exception" /> : null}
+                  </span>
                   <span>{a.title}</span>
                 </div>
               </Td>
@@ -195,7 +210,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
 
 function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: () => void }) {
   const str = (n: number | null) => (n === null ? '' : String(n));
-  const f = useFormState({ overspeedKmph: str(initial.overspeedKmph), stoppageMinutes: str(initial.stoppageMinutes), noSignalMinutes: str(initial.noSignalMinutes) });
+  const f = useFormState({ overspeedKmph: str(initial.overspeedKmph), stoppageMinutes: str(initial.stoppageMinutes), noSignalMinutes: str(initial.noSignalMinutes), idlingMinutes: str(initial.idlingMinutes ?? null) });
   const save = useSave<AlertSettings>('PUT', '/v1/alert-settings', [['alert-settings']], onClose);
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
   return (
@@ -203,7 +218,7 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ overspeedKmph: num(f.values.overspeedKmph), stoppageMinutes: num(f.values.stoppageMinutes), noSignalMinutes: num(f.values.noSignalMinutes) });
+        save.mutate({ overspeedKmph: num(f.values.overspeedKmph), stoppageMinutes: num(f.values.stoppageMinutes), noSignalMinutes: num(f.values.noSignalMinutes), idlingMinutes: num(f.values.idlingMinutes) });
       }}
     >
       <p className="text-[14px] text-muted">Leave a box empty to switch that alert off.</p>
@@ -215,6 +230,9 @@ function SettingsForm({ initial, onClose }: { initial: AlertSettings; onClose: (
       </Field>
       <Field label="No signal after (minutes)" hint="Only for trucks loaded or on the road." error={save.errors['noSignalMinutes']}>
         {(id, d) => <Input id={id} aria-describedby={d} type="number" min={10} max={1440} {...f.bind('noSignalMinutes')} />}
+      </Field>
+      <Field label="Engine running while standing for (minutes)" hint="Only for trucks whose GPS source reports ignition. Between 5 and 720." error={save.errors['idlingMinutes']}>
+        {(id, d) => <Input id={id} aria-describedby={d} type="number" min={5} max={720} {...f.bind('idlingMinutes')} />}
       </Field>
       <ErrorNote error={save.error} />
       <div className="flex justify-end gap-2">

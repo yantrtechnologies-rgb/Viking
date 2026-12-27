@@ -155,11 +155,28 @@ export interface Geofence {
   version: number;
 }
 
-export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION' | 'SOS' | 'BREAKDOWN';
+export type AlertKind = 'GEOFENCE_ENTER' | 'GEOFENCE_EXIT' | 'OVERSPEED' | 'STOPPAGE' | 'NO_SIGNAL' | 'ROUTE_DEVIATION' | 'SOS' | 'BREAKDOWN' | 'IDLING';
+export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'INFO';
+
+/** One visit by a truck to a marked place. */
+export interface GeofenceVisit {
+  id: string;
+  geofenceId: string;
+  geofenceName: string;
+  purpose: GeofencePurpose;
+  vehicleId: string;
+  registrationNo: string;
+  tripId: string | null;
+  tripNo: string | null;
+  enteredAt: string;
+  leftAt: string | null;
+  minutes: number | null;
+}
 
 export interface AlertItem {
   id: string;
   kind: AlertKind;
+  severity: AlertSeverity;
   vehicleId: string;
   registrationNo: string;
   tripId: string | null;
@@ -178,4 +195,5 @@ export interface AlertSettings {
   overspeedKmph: number | null;
   stoppageMinutes: number | null;
   noSignalMinutes: number | null;
+  idlingMinutes?: number | null;
 }

@@ -859,6 +859,7 @@ export const alertSettings = pgTable('alert_settings', {
   overspeedKmph: integer('overspeed_kmph'),
   stoppageMinutes: integer('stoppage_minutes'),
   noSignalMinutes: integer('no_signal_minutes'),
+  idlingMinutes: integer('idling_minutes').default(15),
   deviceStaleMinutes: integer('device_stale_minutes').notNull().default(15),
   deviceOfflineMinutes: integer('device_offline_minutes').notNull().default(60),
   updatedBy: uuid('updated_by'),
@@ -882,6 +883,18 @@ export const alert = pgTable('alert', {
   acknowledgedAt: ts('acknowledged_at'),
   note: text('note'),
   createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Every visit to a marked place, with how long the truck stayed. */
+export const geofenceVisit = pgTable('geofence_visit', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  geofenceId: uuid('geofence_id').notNull(),
+  tripId: uuid('trip_id'),
+  enteredAt: ts('entered_at').notNull(),
+  leftAt: ts('left_at'),
+  minutes: integer('minutes'),
 });
 
 export const vehicleAlertState = pgTable('vehicle_alert_state', {

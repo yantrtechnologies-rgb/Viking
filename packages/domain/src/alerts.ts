@@ -13,7 +13,7 @@ import { OFF_ROUTE_FIXES, distanceToLineMetres, type LngLat } from './plannedRou
 export const GEOFENCE_PURPOSES = ['DEPOT', 'CUSTOMER_SITE', 'FUEL_STATION', 'CHECKPOINT', 'NO_GO', 'OTHER'] as const;
 export type GeofencePurpose = (typeof GEOFENCE_PURPOSES)[number];
 
-export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION', 'SOS', 'BREAKDOWN'] as const;
+export const ALERT_KINDS = ['GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'OVERSPEED', 'STOPPAGE', 'NO_SIGNAL', 'ROUTE_DEVIATION', 'SOS', 'BREAKDOWN', 'IDLING'] as const;
 /** Raised by the crew from the driver app, not by the GPS checker. */
 export const EMERGENCY_KINDS = ['SOS', 'BREAKDOWN'] as const;
 export const emergencySchema = z.object({
@@ -25,6 +25,30 @@ export const emergencySchema = z.object({
 });
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED'] as const;
+
+/** How urgently an alert needs someone. Worked out from the alert, so every screen agrees. */
+export const ALERT_SEVERITIES = ['CRITICAL', 'WARNING', 'INFO'] as const;
+export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
+export const ALERT_SEVERITY_LABEL: Record<AlertSeverity, string> = { CRITICAL: 'Act now', WARNING: 'Needs a look', INFO: 'For information' };
+
+export function alertSeverity(kind: AlertKind, details: Record<string, unknown> = {}): AlertSeverity {
+  switch (kind) {
+    case 'SOS':
+    case 'BREAKDOWN':
+      return 'CRITICAL';
+    case 'GEOFENCE_ENTER':
+      // Driving into a no-go area is not the same as arriving at the depot.
+      return details.purpose === 'NO_GO' ? 'CRITICAL' : 'INFO';
+    case 'OVERSPEED':
+    case 'ROUTE_DEVIATION':
+    case 'NO_SIGNAL':
+    case 'STOPPAGE':
+      return 'WARNING';
+    case 'GEOFENCE_EXIT':
+    case 'IDLING':
+      return 'INFO';
+  }
+}
 
 /** A truck must be this far outside the edge before it counts as having left (GPS jitter). */
 export const EXIT_MARGIN_METRES = 50;
@@ -54,10 +78,12 @@ export const alertSettingsSchema = z.object({
   overspeedKmph: z.number().int().min(20).max(150).nullable(),
   stoppageMinutes: z.number().int().min(5).max(24 * 60).nullable(),
   noSignalMinutes: z.number().int().min(10).max(24 * 60).nullable(),
+  /** Standing with the engine on. Left out keeps what was set; null switches it off. */
+  idlingMinutes: z.number().int().min(5).max(12 * 60).nullable().optional(),
 });
 export type AlertSettings = z.infer<typeof alertSettingsSchema>;
 /** New companies start with these; each can be switched off (null). */
-export const DEFAULT_ALERT_SETTINGS: AlertSettings = { overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60 };
+export const DEFAULT_ALERT_SETTINGS: AlertSettings = { overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15 };
 
 export interface Fence {
   id: string;
@@ -76,6 +102,8 @@ export interface TrackPoint {
   lng: number;
   speed?: number | null; // km/h
   accuracy?: number | null; // metres
+  /** Left out or null when the source does not report it. */
+  ignition?: boolean | null;
 }
 
 /** What the checker remembers about a truck between runs. */
@@ -89,7 +117,18 @@ export interface TruckMemory {
   /** Precise fixes in a row outside the planned route's corridor (absent in older memories). */
   offRouteFixes?: number;
   offRoute?: boolean;
+  /** When the truck entered each place it is in now (absent in older memories). */
+  insideSince?: Record<string, string>;
+  /** Standing with the engine on since (absent in older memories). */
+  idleSince?: string | null;
+  idleAlerted?: boolean;
 }
+
+/** A truck arriving at or leaving a marked place: recorded for every place, alert or not. */
+export type VisitEvent =
+  | { type: 'ENTER'; geofenceId: string; at: string }
+  /** enteredAt is null for a truck that was already inside when visits began to be recorded. */
+  | { type: 'EXIT'; geofenceId: string; at: string; enteredAt: string | null };
 
 /** The route a truck on a trip is meant to follow. */
 export interface RouteToFollow {
@@ -137,10 +176,11 @@ export function evaluateTruck(input: {
   onTrip: boolean;
   /** Only while the truck is on the road on a trip that has a route to follow. */
   route?: RouteToFollow | null;
-}): { alerts: RaisedAlert[]; memory: TruckMemory } {
+}): { alerts: RaisedAlert[]; memory: TruckMemory; visits: VisitEvent[] } {
   const { vehicleId, fences, settings, now, onTrip } = input;
-  const m: TruckMemory = { ...input.memory, inside: [...input.memory.inside] };
+  const m: TruckMemory = { ...input.memory, inside: [...input.memory.inside], insideSince: { ...(input.memory.insideSince ?? {}) } };
   const alerts: RaisedAlert[] = [];
+  const visits: VisitEvent[] = [];
   const raise = (kind: AlertKind, at: string, p: TrackPoint | null, geofenceId: string | null, details: Record<string, unknown>) =>
     alerts.push({ kind, occurredAt: at, lat: p?.lat ?? null, lng: p?.lng ?? null, geofenceId, details, dedupKey: `${kind}:${vehicleId}:${geofenceId ?? '-'}:${at}` });
 
@@ -159,9 +199,13 @@ export function evaluateTruck(input: {
         const wasIn = m.inside.includes(f.id);
         if (!wasIn && d <= f.radiusMetres) {
           m.inside.push(f.id);
+          m.insideSince![f.id] = p.ts;
+          visits.push({ type: 'ENTER', geofenceId: f.id, at: p.ts });
           if (f.alertOnEnter || f.purpose === 'NO_GO') raise('GEOFENCE_ENTER', p.ts, p, f.id, { geofence: f.name, purpose: f.purpose });
         } else if (wasIn && d > f.radiusMetres + EXIT_MARGIN_METRES) {
           m.inside = m.inside.filter((id) => id !== f.id);
+          visits.push({ type: 'EXIT', geofenceId: f.id, at: p.ts, enteredAt: m.insideSince![f.id] ?? null });
+          delete m.insideSince![f.id];
           if (f.alertOnExit) raise('GEOFENCE_EXIT', p.ts, p, f.id, { geofence: f.name, purpose: f.purpose });
         }
       }
@@ -210,6 +254,19 @@ export function evaluateTruck(input: {
       m.stoppageAlerted = true;
       raise('STOPPAGE', m.stillSince, p, null, { minutes: Math.round(minutesBetween(m.stillSince, p.ts)) });
     }
+    // Idling: standing with the engine on, wherever the truck is. Only a source that reports
+    // ignition can say so; one alert per spell.
+    if (p.ignition === true && speed !== null && speed < STILL_KMPH) {
+      m.idleSince ??= p.ts;
+    } else if (p.ignition === false || (speed !== null && speed >= STILL_KMPH)) {
+      m.idleSince = null;
+      m.idleAlerted = false;
+    }
+    const idleLimit = settings.idlingMinutes ?? null;
+    if (idleLimit !== null && m.idleSince && !m.idleAlerted && minutesBetween(m.idleSince, p.ts) >= idleLimit) {
+      m.idleAlerted = true;
+      raise('IDLING', m.idleSince, p, null, { minutes: Math.round(minutesBetween(m.idleSince, p.ts)), limitMinutes: idleLimit });
+    }
     m.lastTs = p.ts;
   }
 
@@ -218,7 +275,7 @@ export function evaluateTruck(input: {
     m.noSignalAlerted = true;
     raise('NO_SIGNAL', m.lastTs, null, null, { silentMinutes: Math.round(minutesBetween(m.lastTs, now)) });
   }
-  return { alerts, memory: m };
+  return { alerts, memory: m, visits };
 }
 
 /** Plain-language title for an alert, shared by the inbox and any notifications. */
@@ -236,6 +293,8 @@ export function describeAlert(kind: AlertKind, details: Record<string, unknown>)
       return `No GPS signal for ${details.silentMinutes} minutes during a trip`;
     case 'ROUTE_DEVIATION':
       return `Off the planned route (${details.route}), ${details.offKm} km away`;
+    case 'IDLING':
+      return `Engine running while standing for ${details.minutes} minutes`;
     case 'SOS':
       return `SOS from ${details.driver}${details.phone ? ` (${details.phone})` : ''}${details.note ? `: ${details.note}` : ''}`;
     case 'BREAKDOWN':

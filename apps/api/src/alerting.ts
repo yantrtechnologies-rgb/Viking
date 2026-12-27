@@ -2,7 +2,7 @@
  * The minute checker: turns new GPS points into alerts for every active company.
  * Runs inside the VPC (it needs the database); reads positions and trails from DynamoDB.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { schema, withScope, type Database, type Tx } from '@viking/db';
 import {
   DEFAULT_ALERT_SETTINGS,
@@ -26,7 +26,7 @@ const MAX_WINDOW_MS = 6 * 3600_000;
 
 export async function loadAlertSettings(tx: Tx, tenantId: string): Promise<AlertSettings> {
   const [row] = await tx.select().from(schema.alertSettings).where(eq(schema.alertSettings.tenantId, tenantId));
-  return row ? { overspeedKmph: row.overspeedKmph, stoppageMinutes: row.stoppageMinutes, noSignalMinutes: row.noSignalMinutes } : DEFAULT_ALERT_SETTINGS;
+  return row ? { overspeedKmph: row.overspeedKmph, stoppageMinutes: row.stoppageMinutes, noSignalMinutes: row.noSignalMinutes, idlingMinutes: row.idlingMinutes } : DEFAULT_ALERT_SETTINGS;
 }
 
 export interface CheckResult {
@@ -83,7 +83,7 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
           const fromMs = Math.max(memory.lastTs ? Date.parse(memory.lastTs) : now.getTime() - FIRST_LOOKBACK_MINUTES * 60_000, now.getTime() - MAX_WINDOW_MS);
           points = await deps.tracking.trail(tenantId, pos.vehicleId, new Date(fromMs).toISOString(), nowIso);
           // A truck with no stored trail yet still has its latest position.
-          if (!points.length) points = [{ ts: pos.deviceTs, lat: pos.lat, lng: pos.lng, speed: pos.speed, accuracy: pos.accuracy, source: pos.source }];
+          if (!points.length) points = [{ ts: pos.deviceTs, lat: pos.lat, lng: pos.lng, speed: pos.speed, accuracy: pos.accuracy, source: pos.source, ignition: pos.ignition ?? null }];
         }
         const out = evaluateTruck({ vehicleId: pos.vehicleId, memory, points, fences, settings, now: nowIso, onTrip: Boolean(trip && ROAD_STAGES.has(trip.status)), route: trip?.plannedRouteId && ROAD_STAGES.has(trip.status) ? routes.get(trip.plannedRouteId) ?? null : null });
         result.vehicles++;
@@ -107,6 +107,28 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
             .onConflictDoNothing()
             .returning({ id: schema.alert.id });
           result.alerts += inserted.length;
+        }
+        // Every arrival and departure is kept, whether or not the place raises an alert.
+        for (const v of out.visits) {
+          if (v.type === 'ENTER') {
+            await tx
+              .insert(schema.geofenceVisit)
+              .values({ tenantId, vehicleId: pos.vehicleId, geofenceId: v.geofenceId, tripId: trip?.id ?? null, enteredAt: new Date(v.at) })
+              .onConflictDoNothing();
+          } else if (v.enteredAt) {
+            const minutes = Math.max(0, Math.round((Date.parse(v.at) - Date.parse(v.enteredAt)) / 60_000));
+            await tx
+              .update(schema.geofenceVisit)
+              .set({ leftAt: new Date(v.at), minutes })
+              .where(
+                and(
+                  eq(schema.geofenceVisit.vehicleId, pos.vehicleId),
+                  eq(schema.geofenceVisit.geofenceId, v.geofenceId),
+                  eq(schema.geofenceVisit.enteredAt, new Date(v.enteredAt)),
+                  isNull(schema.geofenceVisit.leftAt),
+                ),
+              );
+          }
         }
         if (JSON.stringify(out.memory) !== JSON.stringify(memory) || !memories.has(pos.vehicleId)) {
           await tx

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceMetres, evaluateTruck, freshMemory, type AlertSettings, type Fence, type TrackPoint } from '../src/alerts.js';
+import { alertSeverity, distanceMetres, evaluateTruck, freshMemory, type AlertSettings, type Fence, type TrackPoint } from '../src/alerts.js';
 
 // Cuttack depot and a point ~2 km east.
 const depot: Fence = { id: 'g-depot', name: 'Cuttack depot', purpose: 'DEPOT', lat: 20.4625, lng: 85.883, radiusMetres: 300, alertOnEnter: true, alertOnExit: true };
@@ -90,5 +90,62 @@ describe('driving alerts', () => {
     const off: AlertSettings = { overspeedKmph: null, stoppageMinutes: null, noSignalMinutes: null };
     const r = run([road(0, 120), road(1, 0), road(60, 0)], freshMemory(), { settings: off, now: at(500), fences: [] });
     expect(r.alerts).toEqual([]);
+  });
+});
+
+describe('visits to marked places', () => {
+  it('records arriving and leaving for every place, whether or not it alerts', () => {
+    const quiet: Fence = { ...depot, id: 'g-quiet', alertOnEnter: false, alertOnExit: false };
+    const r = run([pt(0, 20.48, 85.883), pt(1, 20.4626, 85.8831), pt(30, 20.4626, 85.8831, 0), pt(31, 20.48, 85.883)], freshMemory(), { fences: [quiet] });
+    expect(r.alerts).toEqual([]);
+    expect(r.visits).toEqual([
+      { type: 'ENTER', geofenceId: 'g-quiet', at: at(1) },
+      { type: 'EXIT', geofenceId: 'g-quiet', at: at(31), enteredAt: at(1) },
+    ]);
+    expect(r.memory.insideSince).toEqual({});
+  });
+
+  it('remembers the arrival between runs, and copes with memories from before visits were kept', () => {
+    const a = run([pt(1, 20.4626, 85.8831)]);
+    expect(a.memory.insideSince).toEqual({ 'g-depot': at(1) });
+    const b = run([pt(9, 20.48, 85.883)], a.memory);
+    expect(b.visits).toEqual([{ type: 'EXIT', geofenceId: 'g-depot', at: at(9), enteredAt: at(1) }]);
+    const old = run([pt(9, 20.48, 85.883)], { ...freshMemory(), lastTs: at(1), inside: ['g-depot'] });
+    expect(old.visits).toEqual([{ type: 'EXIT', geofenceId: 'g-depot', at: at(9), enteredAt: null }]);
+  });
+});
+
+describe('engine idling', () => {
+  const idle: AlertSettings = { ...settings, stoppageMinutes: null, idlingMinutes: 10 };
+  const ig = (min: number, speed: number, ignition: boolean | null): TrackPoint => ({ ...pt(min, 21, 86, speed), ignition });
+
+  it('alerts once per spell, measured from the first still fix with the engine on', () => {
+    const r = run([ig(0, 40, true), ig(1, 0, true), ig(8, 0, true), ig(12, 0, true), ig(30, 0, true)], freshMemory(), { settings: idle, fences: [] });
+    expect(r.alerts.map((a) => [a.kind, a.occurredAt, a.details.minutes])).toEqual([['IDLING', at(1), 11]]);
+  });
+
+  it('ends when the engine is switched off or the truck moves', () => {
+    const off = run([ig(0, 0, true), ig(8, 0, false), ig(9, 0, true), ig(15, 0, true)], freshMemory(), { settings: idle, fences: [] });
+    expect(off.alerts).toEqual([]);
+    const moved = run([ig(0, 0, true), ig(8, 20, true), ig(9, 0, true), ig(15, 0, true)], freshMemory(), { settings: idle, fences: [] });
+    expect(moved.alerts).toEqual([]);
+  });
+
+  it('says nothing when the source does not report ignition, or when switched off', () => {
+    expect(run([ig(0, 0, null), ig(60, 0, null)], freshMemory(), { settings: idle, fences: [] }).alerts).toEqual([]);
+    expect(run([ig(0, 0, true), ig(60, 0, true)], freshMemory(), { settings: { ...idle, idlingMinutes: null }, fences: [] }).alerts).toEqual([]);
+    expect(run([ig(0, 0, true), ig(60, 0, true)], freshMemory(), { settings: { ...settings, stoppageMinutes: null }, fences: [] }).alerts).toEqual([]);
+  });
+});
+
+describe('how urgent an alert is', () => {
+  it('puts emergencies and no-go areas first, and arrivals last', () => {
+    expect(alertSeverity('SOS')).toBe('CRITICAL');
+    expect(alertSeverity('BREAKDOWN')).toBe('CRITICAL');
+    expect(alertSeverity('GEOFENCE_ENTER', { purpose: 'NO_GO' })).toBe('CRITICAL');
+    expect(alertSeverity('GEOFENCE_ENTER', { purpose: 'DEPOT' })).toBe('INFO');
+    expect(alertSeverity('OVERSPEED')).toBe('WARNING');
+    expect(alertSeverity('ROUTE_DEVIATION')).toBe('WARNING');
+    expect(alertSeverity('IDLING')).toBe('INFO');
   });
 });

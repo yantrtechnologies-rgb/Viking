@@ -98,10 +98,24 @@ describe('the minute checker', () => {
     ]);
     expect(inbox.items[0].title).toBe('Speeding: 95 km/h (limit 80)');
     expect(inbox.items[2]).toMatchObject({ title: 'Arrived at Cuttack depot', geofenceName: 'Cuttack depot', tripId });
+    expect(inbox.items.map((a: any) => a.severity)).toEqual(['WARNING', 'INFO', 'INFO']);
+    expect((await ok(h.call('GET', '/v1/alerts?severity=WARNING', manager()))).items.map((a: any) => a.kind)).toEqual(['OVERSPEED']);
+  });
+
+  it('keeps a record of the visit, with how long the truck stayed', async () => {
+    const visits = (await ok(h.call('GET', `/v1/geofence-visits?geofenceId=${depotId}`, manager()))).items;
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({ registrationNo: 'OD05A1111', geofenceName: 'Cuttack depot', tripId, minutes: 4 });
+    expect(new Date(visits[0].enteredAt).toISOString()).toBe(at(1).toISOString());
+    expect(new Date(visits[0].leftAt).toISOString()).toBe(at(5).toISOString());
+    expect((await ok(h.call('GET', `/v1/geofence-visits?tripId=${tripId}`, admin()))).items).toHaveLength(1);
+    // Where a truck has been is location history: not for the driver or the accountant.
+    expect((await h.call('GET', '/v1/geofence-visits', driver())).status).toBe(403);
+    expect((await h.call('GET', '/v1/geofence-visits', accounts())).status).toBe(403);
   });
 
   it('follows the company\'s settings', async () => {
-    expect(await ok(h.call('GET', '/v1/alert-settings', manager()))).toEqual({ overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60 });
+    expect(await ok(h.call('GET', '/v1/alert-settings', manager()))).toEqual({ overspeedKmph: 80, stoppageMinutes: 30, noSignalMinutes: 60, idlingMinutes: 15 });
     expect((await h.call('PUT', '/v1/alert-settings', accounts(), { overspeedKmph: 60, stoppageMinutes: null, noSignalMinutes: null })).status).toBe(403);
     await ok(h.call('PUT', '/v1/alert-settings', manager(), { overspeedKmph: null, stoppageMinutes: 20, noSignalMinutes: null }));
     report(truck, [point(12, 20.6, 85.9, 30), point(13, 20.61, 85.9, 120), point(14, 20.62, 85.9, 50)]);
@@ -127,5 +141,31 @@ describe('the minute checker', () => {
         await tx.query(`update alert set status = 'OPEN', acknowledged_at = null where id = $1`, [open[0]!.id]);
       }),
     ).rejects.toThrow(/already been acknowledged/);
+  });
+});
+
+describe('engine idling', () => {
+  it('alerts once when a truck stands with its engine on, and only when ignition is reported', async () => {
+    // Saving the other settings without the idling box keeps it at the default.
+    expect((await ok(h.call('GET', '/v1/alert-settings', manager()))).idlingMinutes).toBe(15);
+    const on = (min: number): TrailPoint => ({ ...point(min, 21.0, 86.0, 0), ignition: true });
+    report(idle, [on(50), on(60), on(70)]);
+    await check(71);
+    const idling = (await ok(h.call('GET', '/v1/alerts?kind=IDLING', manager()))).items;
+    expect(idling).toHaveLength(1);
+    expect(idling[0]).toMatchObject({ registrationNo: 'OD05A2222', title: 'Engine running while standing for 20 minutes', severity: 'INFO' });
+
+    // Still idling: no second alert. Engine off, then on again: a new spell.
+    report(idle, [on(80)]);
+    await check(81);
+    report(idle, [{ ...point(82, 21.0, 86.0, 0), ignition: false }, on(83), on(100)]);
+    await check(101);
+    expect((await ok(h.call('GET', '/v1/alerts?kind=IDLING', manager()))).items).toHaveLength(2);
+
+    // Switched off by the company.
+    await ok(h.call('PUT', '/v1/alert-settings', manager(), { overspeedKmph: null, stoppageMinutes: null, noSignalMinutes: null, idlingMinutes: null }));
+    report(idle, [{ ...point(102, 21.0, 86.0, 0), ignition: false }, on(103), on(140)]);
+    await check(141);
+    expect((await ok(h.call('GET', '/v1/alerts?kind=IDLING', manager()))).items).toHaveLength(2);
   });
 });

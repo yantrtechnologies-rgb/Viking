@@ -64,6 +64,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `GET /v1/geo/places/:placeId` | geofence:write |
 | `POST /v1/geo/places/suggest` | geofence:write |
 | `POST /v1/geo/routes` | geofence:write |
+| `GET /v1/geofence-visits` | tracking:history |
 | `GET /v1/geofences` | vehicle:read |
 | `POST /v1/geofences` | geofence:write |
 | `PUT /v1/geofences/:id` | geofence:write |

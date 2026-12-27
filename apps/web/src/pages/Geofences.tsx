@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { getConfig } from '../lib/config';
 import { useFormState, useSave } from '../lib/form';
-import { humanize } from '../lib/format';
+import { formatDateTime, humanize } from '../lib/format';
 import { drawGeofences } from '../lib/geo';
 import { useSession } from '../lib/session';
 import { PlaceSearch } from '../components/PlaceSearch';
-import type { Customer, Geofence, GeofencePurpose } from '../lib/types';
-import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td } from '../components/ui';
+import type { Customer, Geofence, GeofencePurpose, GeofenceVisit } from '../lib/types';
+import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Plate, Select, Sheet, Status, Table, Td } from '../components/ui';
 
 const PURPOSES: Array<{ value: GeofencePurpose; label: string; hint: string }> = [
   { value: 'DEPOT', label: 'Depot or yard', hint: 'Where trucks park and start trips.' },
@@ -36,6 +36,7 @@ export function Geofences() {
     queryFn: () => api<{ items: Geofence[] }>(`/v1/geofences${archived ? '?include=archived' : ''}`),
   });
   const [editing, setEditing] = useState<Geofence | 'new' | null>(null);
+  const [visitsOf, setVisitsOf] = useState<Geofence | null>(null);
   const toggle = useSave<{ id: string; active: boolean }>('POST', (b) => `/v1/geofences/${b.id}/active`, [['geofences']]);
   const editable = can('geofence:write');
 
@@ -72,6 +73,11 @@ export function Geofences() {
                 <Status value={g.active ? 'ACTIVE' : 'ARCHIVED'} tone={g.active ? 'done' : 'neutral'} />
               </Td>
               <Td className="whitespace-nowrap text-right">
+                {can('tracking:history') ? (
+                  <Button variant="ghost" onClick={() => setVisitsOf(g)}>
+                    Visits
+                  </Button>
+                ) : null}
                 {editable ? (
                   <>
                     {g.active ? (
@@ -90,6 +96,7 @@ export function Geofences() {
         </Table>
       )}
       <ErrorNote error={toggle.error} />
+      {visitsOf ? <VisitsSheet fence={visitsOf} onClose={() => setVisitsOf(null)} /> : null}
       {editing ? <GeofenceForm fence={editing === 'new' ? null : editing} others={(fences.data?.items ?? []).filter((g) => g.active && g.id !== (editing === 'new' ? '' : editing.id))} onClose={() => setEditing(null)} /> : null}
     </div>
   );
@@ -270,6 +277,56 @@ function GeofenceForm({ fence, others, onClose }: { fence: Geofence | null; othe
         </fieldset>
         <ErrorNote error={save.error} />
       </form>
+    </Sheet>
+  );
+}
+
+const stay = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`);
+
+/** Every visit to one place: when each truck arrived, when it left and how long it stayed. */
+function VisitsSheet({ fence, onClose }: { fence: Geofence; onClose: () => void }) {
+  const visits = useQuery({
+    queryKey: ['geofence-visits', fence.id],
+    queryFn: () => api<{ items: GeofenceVisit[] }>(`/v1/geofence-visits?geofenceId=${fence.id}`),
+  });
+  const items = visits.data?.items ?? [];
+  return (
+    <Sheet open title={`Visits to ${fence.name}`} onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <p className="text-[14px] text-muted">
+          Worked out from GPS, starting from when visits began to be recorded. A visit shows the truck was at this place; it does not show that goods were loaded or delivered.
+        </p>
+        {visits.isLoading ? (
+          <Loading />
+        ) : visits.error ? (
+          <ErrorNote error={visits.error} />
+        ) : items.length === 0 ? (
+          <Empty title="No visits recorded yet">A visit appears here once a truck with GPS arrives at this place.</Empty>
+        ) : (
+          <ul className="flex flex-col divide-y divide-rule-soft border-y border-rule-soft">
+            {items.map((v) => (
+              <li key={v.id} className="flex items-start justify-between gap-4 py-3">
+                <div className="flex flex-col gap-1">
+                  <Plate reg={v.registrationNo} size="sm" />
+                  {v.tripNo ? <span className="text-[13px] text-muted">On trip {v.tripNo}</span> : null}
+                </div>
+                <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1 text-[14px] tabular-nums">
+                  <dt className="text-muted">Arrived</dt>
+                  <dd className="text-right">{formatDateTime(v.enteredAt)}</dd>
+                  <dt className="text-muted">Left</dt>
+                  <dd className="text-right">{v.leftAt ? formatDateTime(v.leftAt) : 'Still here'}</dd>
+                  {v.minutes !== null ? (
+                    <>
+                      <dt className="text-muted">Stayed</dt>
+                      <dd className="text-right font-medium">{stay(v.minutes)}</dd>
+                    </>
+                  ) : null}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Sheet>
   );
 }

@@ -121,4 +121,50 @@ export const telematicsTopics: GuideTopic[] = [
       'Every time someone opens a trip\u2019s journey, it is written to the audit trail.',
     ],
   },
+  {
+    id: 'place-visits',
+    title: 'Visits to marked places, idling and urgency',
+    where: 'Tracking → Geofences (Visits) and Tracking → Alerts',
+    who: 'Visits: by default the company admin, the manager, and the fleet owner for their own trucks. Alerts: anyone who can see alerts; changing the settings needs the right to manage alerts.',
+    purpose: [
+      'Viking keeps a record of every time a truck with GPS arrives at a marked place and leaves it, with how long it stayed. This happens for every marked place, whether or not that place raises alerts. Use it to answer questions such as how long trucks wait at a customer\u2019s gate.',
+      'Two more things help you sort alerts. Each alert now carries how urgent it is, so the ones that cannot wait stand out. And a new alert tells you when a truck stands with its engine running for too long, which burns diesel for nothing.',
+    ],
+    tasks: [
+      {
+        title: 'See who visited a place and for how long',
+        steps: [
+          'Open Tracking → Geofences.',
+          'Click Visits on the place\u2019s row.',
+          'Each visit shows the truck, when it arrived, when it left and how long it stayed. "Still here" means the truck has not left yet.',
+        ],
+      },
+      {
+        title: 'Show only the alerts that cannot wait',
+        steps: [
+          'Open Tracking → Alerts.',
+          'In the box that says Any urgency, choose Act now.',
+          'You see SOS, breakdowns and trucks that entered a no-go area. Choose Needs a look for speeding, off route, long stops and lost signal.',
+        ],
+      },
+      {
+        title: 'Set the idling alert',
+        steps: [
+          'Open Tracking → Alerts and click Alert settings.',
+          'In "Engine running while standing for (minutes)", enter the limit. New companies start at 15 minutes.',
+          'Leave the box empty to switch the alert off, then save.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'Visits are recorded from the day this feature was switched on. Earlier visits are not filled in.',
+      'A visit shows the truck was at the place. It does not show that goods were loaded or delivered; that still comes from the trip\u2019s stages and the proof of delivery.',
+      'A truck counts as having left only when it is 50 metres beyond the edge, so GPS wobble at the gate does not split one visit into several.',
+      'A visit made during a trip carries that trip\u2019s number.',
+      'The idling alert needs a GPS source that reports ignition. Trucks whose source does not report it never raise this alert.',
+      'One spell of idling raises one alert. Switching the engine off, or moving, ends the spell.',
+      'The idling alert can also be sent on WhatsApp: add "Engine running while standing" to a rule under Tracking → WhatsApp alerts.',
+      'Urgency is fixed by the kind of alert: Act now, Needs a look, or For information. It cannot be changed per alert.',
+    ],
+  },
 ];
