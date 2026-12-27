@@ -54,6 +54,8 @@ interface TripFacts {
   ownerId: string | null;
   ownerName: string | null;
   lane: string;
+  /** Distance by GPS, kept on the trip when it unloaded; null without positions. */
+  gpsKm: number | null;
   economics: TripEconomics;
 }
 
@@ -64,6 +66,7 @@ async function tripsWithEconomics(tx: Tx, from: string, to: string): Promise<Tri
       id: schema.trip.id,
       tripNo: schema.trip.tripNo,
       freight: schema.trip.freightAmount,
+      gpsKm: schema.trip.gpsKm,
       endedOn: istDate(schema.trip.actualEnd),
       customerId: schema.trip.customerId,
       customerName: schema.customer.name,
@@ -103,6 +106,7 @@ async function tripsWithEconomics(tx: Tx, from: string, to: string): Promise<Tri
     const earned = earnings.filter((e) => e.tripId === t.id);
     return {
       id: t.id,
+      gpsKm: t.gpsKm,
       tripNo: t.tripNo,
       endedOn: String(t.endedOn),
       customerId: t.customerId,
@@ -189,7 +193,7 @@ reportRoutes.get('/reports/profitability', async (c) => {
       groupBy: by,
       rows: rows.map((r) => {
         const t = trip?.get(r.key);
-        return t ? { ...r, endedOn: t.endedOn, customer: t.customerName, registrationNo: t.registrationNo, lane: t.lane } : r;
+        return t ? { ...r, endedOn: t.endedOn, customer: t.customerName, registrationNo: t.registrationNo, lane: t.lane, gpsKm: t.gpsKm, revenuePerGpsKm: t.gpsKm && t.gpsKm >= 1 ? Math.round((r.revenue / t.gpsKm) * 100) / 100 : null } : r;
       }),
       total: totalOf(rows),
       monthlyHireLeftOut: by === 'vehicle' || by === 'owner' ? 0 : hire.reduce((s, h) => s + Math.round(h.amount * 100), 0) / 100,

@@ -19,6 +19,7 @@ import { requireOperator, requirePermission, scopeOf, tenantOf } from '../middle
 import { finalizeCargo } from './cargo.js';
 import { freightDetail, quoteFreight } from '../pricing.js';
 import { todayIst } from '../ledger.js';
+import { recordGpsDistance } from './tripExtras.js';
 
 export const tripRoutes = new Hono<AppEnv>();
 
@@ -374,5 +375,9 @@ tripRoutes.post('/:id/status', async (c) => {
     });
     return updated;
   });
+  // Kept for reports; a failure here must never undo or hide the stage change.
+  if (input.status === 'UNLOADED') {
+    await recordGpsDistance(c.get('deps'), tenantId, id).catch((err) => console.error(JSON.stringify({ level: 'error', msg: 'gps distance not recorded', tripId: id, error: String((err as Error).message) })));
+  }
   return c.json(row);
 });

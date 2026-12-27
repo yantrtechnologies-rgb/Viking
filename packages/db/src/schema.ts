@@ -224,6 +224,10 @@ export const trip = pgTable('trip', {
   /** Set when the trip was booked from a regular booking, with the day it was booked for. */
   bookingTemplateId: uuid('booking_template_id'),
   bookedFor: date('booked_for', { mode: 'string' }),
+  /** Distance and driving time by GPS, worked out when the goods are unloaded. */
+  gpsKm: numeric('gps_km', { mode: 'number' }),
+  gpsDrivingMinutes: integer('gps_driving_minutes'),
+  gpsComputedAt: ts('gps_computed_at'),
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),

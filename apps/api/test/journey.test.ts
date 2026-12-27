@@ -121,3 +121,43 @@ describe('GPS check before billing', () => {
     expect((await h.call('GET', `/v1/trips/${tripId}/gps-review`, stranger())).status).toBe(404);
   });
 });
+
+describe('GPS help on a trip', () => {
+  let yardId: string;
+  it('offers the next stage with the time the truck left the place, for a person to confirm', async () => {
+    yardId = (await ok(h.call('GET', '/v1/geofences', admin()))).items[0].id;
+    expect((await ok(h.call('GET', `/v1/trips/${tripId}/stage-suggestion`, admin()))).suggestion).toBeNull();
+    await h.asSuperuser(() =>
+      h.pg.query('insert into geofence_visit (tenant_id, vehicle_id, geofence_id, trip_id, entered_at, left_at, minutes) values ($1, $2, $3, $4, $5, $6, 25)', [tenant, truck, yardId, tripId, at(230), at(255)]),
+    );
+    const { suggestion } = await ok(h.call('GET', `/v1/trips/${tripId}/stage-suggestion`, admin()));
+    expect(suggestion).toMatchObject({ status: 'IN_TRANSIT', at: at(255), place: 'Cuttack yard', what: 'LEFT' });
+    expect((await h.call('GET', `/v1/trips/${tripId}/stage-suggestion`, driver())).status).toBe(403);
+    // Confirming it is an ordinary stage change at that time.
+    await ok(h.call('POST', `/v1/trips/${tripId}/status`, admin(), { status: suggestion.status, version: suggestion.version, happenedAt: suggestion.at }));
+    expect((await ok(h.call('GET', `/v1/trips/${tripId}`, admin()))).status).toBe('IN_TRANSIT');
+  });
+
+  it('lets the office set, change and clear when a delivery is expected, until the trip finishes', async () => {
+    const t = await ok(h.call('GET', `/v1/trips/${tripId}`, admin()));
+    const drop = t.stops.find((s: any) => s.kind === 'DELIVERY');
+    const pickup = t.stops.find((s: any) => s.kind === 'PICKUP');
+    const saved = await ok(h.call('PUT', `/v1/trips/${tripId}/stops/${drop.id}/expected`, admin(), { plannedAt: at(600) }));
+    expect(new Date(saved.plannedAt).toISOString()).toBe(at(600));
+    expect((await h.call('PUT', `/v1/trips/${tripId}/stops/${pickup.id}/expected`, admin(), { plannedAt: at(600) })).status).toBe(400);
+    expect((await h.call('PUT', `/v1/trips/${tripId}/stops/${drop.id}/expected`, driver(), { plannedAt: at(600) })).status).toBe(403);
+    expect((await ok(h.call('PUT', `/v1/trips/${tripId}/stops/${drop.id}/expected`, admin(), { plannedAt: null }))).plannedAt).toBeNull();
+  });
+
+  it('keeps the GPS distance on the trip once it has unloaded', async () => {
+    await move('ARRIVED', 300);
+    await move('UNLOADING', 310);
+    await move('UNLOADED', 330);
+    const t = await ok(h.call('GET', `/v1/trips/${tripId}`, admin()));
+    expect(t.gpsKm).toBeGreaterThan(20);
+    expect(t.gpsKm).toBeLessThan(22);
+    expect(t.gpsDrivingMinutes).toBe(20);
+    const drop = t.stops.find((s: any) => s.kind === 'DELIVERY');
+    expect((await h.call('PUT', `/v1/trips/${tripId}/stops/${drop.id}/expected`, admin(), { plannedAt: at(600) })).status).toBe(409);
+  });
+});

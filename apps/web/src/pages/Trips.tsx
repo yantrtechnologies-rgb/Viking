@@ -8,6 +8,7 @@ import { TripCargo } from './Cargo';
 import { TripCosts } from './Fuel';
 import { TripDetention } from './Detention';
 import { TripGpsReview } from './TripGpsReview';
+import { ExpectedBy, StageSuggestion } from './TripGpsHelpers';
 import { TripTracking } from './TrackingLinks';
 import { TripRoute } from './PlannedRoutes';
 import { TripJourney } from './TripJourney';
@@ -363,6 +364,7 @@ export function TripDetailPage() {
           ))}
         </div>
       </div>
+      {operator && can('tracking:history') && has('LOCATION_HISTORY') && ['ASSIGNED', 'LOADED', 'IN_TRANSIT'].includes(t.status) ? <StageSuggestion tripId={t.id} status={t.status} /> : null}
       <ErrorNote error={move.error ?? price.error} />
 
       <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
@@ -380,7 +382,9 @@ export function TripDetailPage() {
                     <p className="text-[13px] text-muted">{humanize(s.kind)}</p>
                     <p className="text-[16px] font-medium">{s.name}</p>
                     {s.address ? <p className="text-[14px] text-muted">{s.address}</p> : null}
-                    {s.plannedAt ? <p className="text-[14px] text-muted">Expected by {formatDateTime(s.plannedAt)}</p> : null}
+                    {s.kind === 'DELIVERY' ? (
+                      <ExpectedBy tripId={t.id} stopId={s.id} stopName={s.name} plannedAt={s.plannedAt ?? null} editable={operator && !['UNLOADED', 'POD_VERIFIED', 'INVOICED', 'PAID', 'CLOSED', 'CANCELLED'].includes(t.status)} />
+                    ) : null}
                   </div>
                 </li>
               ))}

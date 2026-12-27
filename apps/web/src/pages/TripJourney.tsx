@@ -9,7 +9,7 @@ import { maplibregl } from '../lib/maplibre';
 import { formatDateTime, formatNumber } from '../lib/format';
 import { Button, ErrorNote, Loading } from '../components/ui';
 
-interface TrackPoint {
+export interface TrackPoint {
   ts: string;
   lat: number;
   lng: number;
@@ -150,7 +150,7 @@ export function TripJourney({ tripId }: { tripId: string }) {
   );
 }
 
-function JourneyMap({ track, planned, stops }: { track: TrackPoint[]; planned: Journey['planned']; stops: NonNullable<Journey['summary']>['stops'] }) {
+export function JourneyMap({ track, planned, stops }: { track: TrackPoint[]; planned: Journey['planned']; stops: NonNullable<Journey['summary']>['stops'] }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const truck = useRef<Marker | null>(null);

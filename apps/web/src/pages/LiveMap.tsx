@@ -5,11 +5,13 @@ import { maplibregl } from '../lib/maplibre';
 import type { Geofence } from '../lib/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { freshness, MOTION_LABEL, MOTION_STATES, motionState, type Freshness, type MotionState } from '@viking/domain';
+import { freshness, MOTION_LABEL, MOTION_STATES, motionState, summariseJourney, thinTrack, type Freshness, type MotionState } from '@viking/domain';
 import { api, currentToken } from '../lib/api';
 import { getConfig } from '../lib/config';
 import { formatDateTime, formatNumber, humanize } from '../lib/format';
-import { ErrorNote, Loading, PageHeader, Plate, cn } from '../components/ui';
+import { useSession } from '../lib/session';
+import { ErrorNote, Loading, PageHeader, Plate, Select, Sheet, cn } from '../components/ui';
+import { JourneyMap, type TrackPoint } from './TripJourney';
 
 interface Position {
   vehicleId: string;
@@ -24,6 +26,7 @@ interface Position {
   deviceTs: string;
   receivedAt: string;
   source: 'DEVICE' | 'PHONE' | 'SIMULATED';
+  branchId?: string;
   freshness: Freshness;
   lowAccuracy: boolean;
   /** Null when the source does not report it. */
@@ -46,7 +49,7 @@ interface Telemetry {
 
 interface PositionsResponse {
   items: Position[];
-  unlocated: Array<{ id: string; registrationNo: string; status: string }>;
+  unlocated: Array<{ id: string; registrationNo: string; status: string; branchId?: string }>;
   summary?: { offlineMinutes: number };
 }
 
@@ -134,6 +137,45 @@ function useLivePositions(onPositions: (items: Array<Omit<Position, 'registratio
   return connected;
 }
 
+/** Below this zoom, trucks that would overlap are grouped into one count. */
+const CLUSTER_BELOW_ZOOM = 10;
+const CLUSTER_CELL_PX = 70;
+
+/** The road one truck took over the last 24 hours, with playback. */
+function TrailPlayback({ vehicle, onClose }: { vehicle: { id: string; registrationNo: string }; onClose: () => void }) {
+  const trail = useQuery({
+    queryKey: ['trail-24h', vehicle.id],
+    queryFn: () => api<{ from: string; to: string; points: Array<TrackPoint & { accuracy: number | null }> }>(`/v1/tracking/vehicles/${vehicle.id}/trail?from=${encodeURIComponent(new Date(Date.now() - 24 * 3_600_000).toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`),
+    staleTime: 60_000,
+  });
+  const summary = useMemo(() => (trail.data ? summariseJourney(trail.data.points) : null), [trail.data]);
+  const track = useMemo(
+    () => thinTrack((trail.data?.points ?? []).filter((p) => p.accuracy === null || p.accuracy <= 200).sort((a, b) => a.ts.localeCompare(b.ts)), 1500),
+    [trail.data],
+  );
+  return (
+    <Sheet open title={`${vehicle.registrationNo}: the last 24 hours`} onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        {trail.isLoading ? (
+          <Loading />
+        ) : trail.error ? (
+          <ErrorNote error={trail.error} />
+        ) : !summary || track.length < 2 ? (
+          <p className="text-[15px] text-muted">No positions were received from this truck in the last 24 hours.</p>
+        ) : (
+          <>
+            <p className="text-[15px]">
+              {formatNumber(summary.distanceKm)} km, driving for {Math.floor(summary.drivingMinutes / 60)} h {summary.drivingMinutes % 60} min, with {summary.stops.length} {summary.stops.length === 1 ? 'stop' : 'stops'} of 5 minutes or more.
+            </p>
+            <JourneyMap track={track} planned={null} stops={summary.stops} />
+            <p className="text-[13px] text-muted">Looking at where a truck has been is written to the audit trail.</p>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 export function LiveMap() {
   const qc = useQueryClient();
   const positions = useQuery({
@@ -146,6 +188,13 @@ export function LiveMap() {
   const [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState<string | null>(null);
   const [show, setShow] = useState<Filter>('ALL');
+  const [branch, setBranch] = useState('');
+  const [source, setSource] = useState<'' | Position['source']>('');
+  const [playing, setPlaying] = useState<{ id: string; registrationNo: string } | null>(null);
+  // Bumped whenever the map stops moving, so trucks are regrouped for the new zoom.
+  const [viewTick, setViewTick] = useState(0);
+  const { can, has } = useSession();
+  const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<{ items: Array<{ id: string; name: string }> }>('/v1/branches'), retry: false });
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const markers = useRef(new Map<string, Marker>());
@@ -176,10 +225,13 @@ export function LiveMap() {
     [positions.data, now, offlineMinutes],
   );
   // Retired trucks keep their last position on the map but are left out of the counts.
-  const counted = all.filter((p) => p.status !== 'INACTIVE');
-  const unlocated = positions.data?.unlocated ?? [];
+  // Branch and source narrow everything on the page: the counts, the map and the list.
+  const scoped = useMemo(() => all.filter((p) => (!branch || p.branchId === branch) && (!source || p.source === source)), [all, branch, source]);
+  const counted = scoped.filter((p) => p.status !== 'INACTIVE');
+  // A truck with no position has no source, so a source filter leaves it out.
+  const unlocated = source ? [] : (positions.data?.unlocated ?? []).filter((v) => !branch || v.branchId === branch);
   const count = (f: Filter) => (f === 'ALL' ? counted.length + unlocated.length : f === 'NO_POSITION' ? unlocated.length : counted.filter((p) => p.motion === f).length);
-  const items = useMemo(() => (show === 'ALL' ? all : show === 'NO_POSITION' ? [] : all.filter((p) => p.motion === show)), [all, show]);
+  const items = useMemo(() => (show === 'ALL' ? scoped : show === 'NO_POSITION' ? [] : scoped.filter((p) => p.motion === show)), [scoped, show]);
 
   // Create the map once.
   useEffect(() => {
@@ -192,6 +244,7 @@ export function LiveMap() {
       attributionControl: { compact: true },
     });
     created.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    created.on('moveend', () => setViewTick((t) => t + 1));
     map.current = created;
     return () => {
       map.current?.remove();
@@ -209,7 +262,51 @@ export function LiveMap() {
     const m = map.current;
     if (!m) return;
     const seen = new Set<string>();
-    for (const p of items) {
+    // Zoomed out, trucks that would sit on top of each other are shown as one count. The
+    // selected truck always keeps its own plate.
+    const single: typeof items = [];
+    const groups = new Map<string, typeof items>();
+    if (m.getZoom() < CLUSTER_BELOW_ZOOM && items.length > 1) {
+      for (const p of items) {
+        if (p.vehicleId === selected) {
+          single.push(p);
+          continue;
+        }
+        const pt = m.project([p.lng, p.lat]);
+        const key = `${Math.floor(pt.x / CLUSTER_CELL_PX)}:${Math.floor(pt.y / CLUSTER_CELL_PX)}`;
+        const g = groups.get(key);
+        if (g) g.push(p);
+        else groups.set(key, [p]);
+      }
+      for (const [key, g] of [...groups]) {
+        if (g.length === 1) {
+          single.push(g[0]!);
+          groups.delete(key);
+        }
+      }
+    } else {
+      single.push(...items);
+    }
+    for (const [key, g] of groups) {
+      const id = `cluster:${key}`;
+      seen.add(id);
+      const lng = g.reduce((a, p) => a + p.lng, 0) / g.length;
+      const lat = g.reduce((a, p) => a + p.lat, 0) / g.length;
+      let marker = markers.current.get(id);
+      if (!marker) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'viking-marker flex size-9 items-center justify-center rounded-full border-2 border-white bg-ink font-plate text-[13px] font-bold text-white shadow';
+        marker = new maplibregl.Marker({ element: button, anchor: 'center' }).setLngLat([lng, lat]).addTo(m);
+        markers.current.set(id, marker);
+      }
+      const el = marker.getElement();
+      el.textContent = String(g.length);
+      el.setAttribute('aria-label', `${g.length} trucks close together. Zoom in to see them.`);
+      el.onclick = () => m.flyTo({ center: [lng, lat], zoom: Math.min(m.getZoom() + 2, 14) });
+      marker.setLngLat([lng, lat]);
+    }
+    for (const p of single) {
       seen.add(p.vehicleId);
       let marker: Marker | undefined = markers.current.get(p.vehicleId);
       if (!marker) {
@@ -255,7 +352,7 @@ export function LiveMap() {
       items.forEach((p) => b.extend([p.lng, p.lat]));
       m.fitBounds(b, { padding: 80, maxZoom: 12, duration: 0 });
     }
-  }, [items, selected]);
+  }, [items, selected, viewTick]);
 
   const focus = (p: Position) => {
     setSelected(p.vehicleId);
@@ -297,6 +394,30 @@ export function LiveMap() {
           </button>
         ))}
       </div>
+      <div className="-mt-1 flex flex-wrap items-center gap-3">
+        {(branches.data?.items.length ?? 0) > 1 ? (
+          <Select aria-label="Branch" className="w-auto" value={branch} onChange={(e) => setBranch(e.target.value)}>
+            <option value="">All branches</option>
+            {branches.data!.items.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        <Select aria-label="Where the position comes from" className="w-auto" value={source} onChange={(e) => setSource(e.target.value as '' | Position['source'])}>
+          <option value="">Any source</option>
+          <option value="DEVICE">GPS tracker</option>
+          <option value="PHONE">Driver&apos;s phone</option>
+          <option value="SIMULATED">Simulated</option>
+        </Select>
+        {branch || source ? (
+          <button type="button" className="text-[14px] text-route underline" onClick={() => { setBranch(''); setSource(''); }}>
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+      {playing ? <TrailPlayback vehicle={playing} onClose={() => setPlaying(null)} /> : null}
       {offlineMinutes ? (
         <p className="-mt-2 text-[13px] text-muted">
           A truck counts as offline after {offlineMinutes} minutes without a position. Idling needs a source that reports ignition; without it a standing truck is shown as parked.
@@ -349,9 +470,16 @@ export function LiveMap() {
                   Odometer, fuel and engine data are not supplied by this truck&apos;s source.
                 </p>
               )}
-              <Link to={`/vehicles/${sel.vehicleId}`} className="mt-3 inline-block text-[14px] text-route hover:underline">
-                Open vehicle
-              </Link>
+              <div className="mt-3 flex flex-wrap items-center gap-4">
+                <Link to={`/vehicles/${sel.vehicleId}`} className="text-[14px] text-route hover:underline">
+                  Open vehicle
+                </Link>
+                {can('tracking:history') && has('LOCATION_HISTORY') ? (
+                  <button type="button" className="text-[14px] text-route hover:underline" onClick={() => setPlaying({ id: sel.vehicleId, registrationNo: sel.registrationNo })}>
+                    Play back the last 24 hours
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
           <ul className="divide-y divide-rule-soft">
@@ -379,12 +507,12 @@ export function LiveMap() {
                 </li>
               ))}
           </ul>
-          {(show === 'ALL' || show === 'NO_POSITION') && positions.data?.unlocated.length ? (
+          {(show === 'ALL' || show === 'NO_POSITION') && unlocated.length ? (
             <div className="border-t border-rule px-4 py-3">
               <p className="text-[14px] font-medium">No position yet</p>
               <p className="mb-2 text-[13px] text-muted">Register a GPS tracker on the vehicle&apos;s page, or add a GPS connection.</p>
               <ul className="flex flex-wrap gap-1.5">
-                {positions.data.unlocated.map((v) => (
+                {unlocated.map((v) => (
                   <li key={v.id}>
                     <Link to={`/vehicles/${v.id}`}>
                       <Plate reg={v.registrationNo} size="sm" />

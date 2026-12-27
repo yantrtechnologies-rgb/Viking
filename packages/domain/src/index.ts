@@ -30,3 +30,4 @@ export * from './plans.js';
 export * from './customerPortal.js';
 export * from './fuelSensor.js';
 export * from './gpsReview.js';
+export * from './stageSuggestion.js';

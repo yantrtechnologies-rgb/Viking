@@ -227,7 +227,9 @@ A change here is a change to who can do what: review it before accepting the new
 | `POST /v1/trips/:id/price` | trip:write |
 | `GET /v1/trips/:id/route` | trip:read |
 | `POST /v1/trips/:id/route` | trip:write |
+| `GET /v1/trips/:id/stage-suggestion` | tracking:history |
 | `POST /v1/trips/:id/status` | trip:write |
+| `PUT /v1/trips/:id/stops/:stopId/expected` | trip:write |
 | `GET /v1/trips/:id/tracking-links` | trip:read |
 | `POST /v1/trips/:id/tracking-links` | trip:write |
 | `POST /v1/trips/:id/unloading` | cargo:write |

@@ -441,4 +441,79 @@ export const telematicsTopics: GuideTopic[] = [
       'What each alarm means and what to do about it is written in docs/runbooks/operations.md in the code repository.',
     ],
   },
+  {
+    id: 'live-map-tools',
+    title: 'Live map: filters, grouped trucks and playback',
+    where: 'Tracking → Live fleet',
+    who: 'Anyone who can see trucks. Playback needs the right to see location history.',
+    purpose: [
+      'Three tools for a fleet too large to read at a glance. Filters narrow the page to one branch or one kind of position source. When you zoom out, trucks that would sit on top of each other are shown as one circle with a count, so the map stays readable. And you can play back where any one truck has been over the last 24 hours without leaving the map.',
+    ],
+    tasks: [
+      {
+        title: 'Show one branch, or one source',
+        steps: [
+          'Open Tracking → Live fleet.',
+          'Under the count tiles, choose a branch, or choose where the position comes from: GPS tracker, driver\u2019s phone or simulated.',
+          'The counts, the map and the list all change to match. Click "Clear filters" to see everything again.',
+        ],
+      },
+      {
+        title: 'Open a group of trucks',
+        steps: [
+          'A dark circle with a number means that many trucks are close together at this zoom.',
+          'Click the circle. The map zooms in until each truck has its own number plate.',
+        ],
+      },
+      {
+        title: 'Play back a truck\u2019s last 24 hours',
+        steps: [
+          'Click the truck on the map or in the list.',
+          'In its panel, click "Play back the last 24 hours".',
+          'A panel shows the distance, driving time and stops, with the road taken on a map. Click Play, or drag the slider.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'The branch box appears only when the company has more than one branch.',
+      'A truck that has never sent a position has no source, so choosing a source leaves it out.',
+      'Trucks are grouped only when zoomed out. The truck you have selected always keeps its own plate.',
+      'Playback covers the last 24 hours. For a whole trip, open the trip and use Journey from GPS.',
+      'Each playback is written to the audit trail.',
+    ],
+  },
+  {
+    id: 'gps-stage-help',
+    title: 'GPS help with trip stages, and changing an expected time',
+    where: 'Trips → Trips, on the trip\u2019s page',
+    who: 'People who can change trips and see location history: by default the company admin and the manager.',
+    purpose: [
+      'When a truck on a trip reaches a marked place, or drives away from one, Viking offers the trip\u2019s next stage with the time GPS saw it. You confirm with one click, and the stage gets the real time instead of the time someone remembered to press the button. You can also now set or change when a delivery is expected after the trip has been created.',
+    ],
+    tasks: [
+      {
+        title: 'Confirm a stage GPS offers',
+        steps: [
+          'Open the trip. If GPS has something to offer, a blue box near the top says where the truck arrived or left, and when.',
+          'If that place is this trip\u2019s loading or delivery point, click the "Mark ... at ..." button. The stage is recorded at that time.',
+          'If it is some other place, click "Not this trip\u2019s place". Nothing changes.',
+        ],
+      },
+      {
+        title: 'Set or change when a delivery is expected',
+        steps: [
+          'Open the trip and find the delivery stop under Route.',
+          'Click "Set expected time" or "Change", pick the date and time, and save. "Clear" removes it.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'GPS offers three stages: truck arrived (an assigned truck reaches a place), in transit (a loaded truck leaves the place), and arrived (a truck on the road reaches a place).',
+      'Only depots, customer sites and places marked "other" count. Fuel stations, checkpoints and no-go areas never produce an offer.',
+      'Nothing is changed until a person confirms. A truck being at a place is not proof that goods were loaded or delivered.',
+      'The offer works only for places marked under Tracking → Geofences.',
+      'An expected time can be changed until the goods are unloaded. Changing it restarts the late-delivery check for that stop.',
+      'When a trip unloads, its GPS distance is kept on the trip. Reports → Profitability, by trip, shows GPS kilometres and revenue per GPS kilometre.',
+    ],
+  },
 ];

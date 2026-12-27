@@ -115,7 +115,7 @@ trackingRoutes.get('/tracking/positions', requirePermission('vehicle:read'), asy
     return {
       offlineMinutes: s?.m ?? DEVICE_OFFLINE_MINUTES_DEFAULT,
       vehicles: await tx
-        .select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo, status: schema.vehicle.status, vehicleType: schema.vehicle.vehicleType })
+        .select({ id: schema.vehicle.id, registrationNo: schema.vehicle.registrationNo, status: schema.vehicle.status, vehicleType: schema.vehicle.vehicleType, branchId: schema.vehicle.branchId })
         .from(schema.vehicle),
     };
   });

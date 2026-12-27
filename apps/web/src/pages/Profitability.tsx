@@ -7,7 +7,7 @@ import { api } from '../lib/api';
 import { formatDate, formatMoney } from '../lib/format';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Table, Td } from '../components/ui';
 
-type Row = ProfitRow & { endedOn?: string; customer?: string | null; registrationNo?: string | null; lane?: string };
+type Row = ProfitRow & { endedOn?: string; customer?: string | null; registrationNo?: string | null; lane?: string; gpsKm?: number | null; revenuePerGpsKm?: number | null };
 interface Report {
   from: string;
   to: string;
@@ -98,7 +98,7 @@ export function Profitability() {
             <span className="ml-2 text-muted">contribution on ₹{formatMoney(r.total.revenue)} revenue from {r.total.trips} {r.total.trips === 1 ? 'trip' : 'trips'}</span>
             {r.total.margin !== null ? <span className={`ml-3 font-medium tabular-nums ${marginClass(r.total.margin)}`}>{r.total.margin}% margin</span> : null}
           </p>
-          <Table head={[GROUP_LABEL[by].replace(/s$/, ''), ...(by === 'trip' ? [] : ['Trips']), 'Revenue', 'Fuel', 'Expenses', 'Owner hire', 'Recovered', 'Contribution', 'Margin']}>
+          <Table head={[GROUP_LABEL[by].replace(/s$/, ''), ...(by === 'trip' ? ['GPS km', 'Revenue per GPS km'] : ['Trips']), 'Revenue', 'Fuel', 'Expenses', 'Owner hire', 'Recovered', 'Contribution', 'Margin']}>
             {r.rows.map((x) => (
               <tr key={x.key}>
                 <Td>
@@ -116,7 +116,14 @@ export function Profitability() {
                   )}
                   {x.missingFreight ? <span className="block text-[13px] text-[#8a5a00]">Freight not recorded</span> : null}
                 </Td>
-                {by === 'trip' ? null : <Td className="text-right tabular-nums">{x.trips}</Td>}
+                {by === 'trip' ? (
+                  <>
+                    <Td className="text-right tabular-nums">{x.gpsKm == null ? <span className="text-muted">No GPS</span> : x.gpsKm}</Td>
+                    <Td className="text-right tabular-nums">{x.revenuePerGpsKm == null ? '–' : money(x.revenuePerGpsKm)}</Td>
+                  </>
+                ) : (
+                  <Td className="text-right tabular-nums">{x.trips}</Td>
+                )}
                 <Td className="text-right tabular-nums">{money(x.revenue)}</Td>
                 <Td className="text-right tabular-nums">{money(x.fuel)}</Td>
                 <Td className="text-right tabular-nums">{money(x.expenses)}</Td>
@@ -128,7 +135,14 @@ export function Profitability() {
             ))}
             <tr className="border-t-2 border-ink font-semibold">
               <Td>Total</Td>
-              {by === 'trip' ? null : <Td className="text-right tabular-nums">{r.total.trips}</Td>}
+              {by === 'trip' ? (
+                <>
+                  <Td />
+                  <Td />
+                </>
+              ) : (
+                <Td className="text-right tabular-nums">{r.total.trips}</Td>
+              )}
               <Td className="text-right tabular-nums">{money(r.total.revenue)}</Td>
               <Td className="text-right tabular-nums">{money(r.total.fuel)}</Td>
               <Td className="text-right tabular-nums">{money(r.total.expenses)}</Td>
