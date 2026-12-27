@@ -72,7 +72,7 @@ const tripTone = (s: string) =>
   s === 'CANCELLED' ? 'neutral' : s === 'BOOKED' ? 'neutral' : ['POD_VERIFIED', 'INVOICED', 'PAID', 'CLOSED'].includes(s) ? 'done' : 'progress';
 
 export function Trips() {
-  const { can, me } = useSession();
+  const { can, has, me } = useSession();
   const [status, setStatus] = useState('');
   const [view, setView] = useState<'list' | 'board' | 'calendar'>('list');
   const [booking, setBooking] = useState(false);
@@ -316,7 +316,7 @@ const PRICEABLE: TripStatus[] = ['BOOKED', 'ASSIGNED', 'TRUCK_ARRIVED', 'LOADING
 
 export function TripDetailPage() {
   const { id = '' } = useParams();
-  const { can, me } = useSession();
+  const { can, has, me } = useSession();
   const trip = useQuery({ queryKey: ['trip', id], queryFn: () => api<TripDetail>(`/v1/trips/${id}`) });
   const [assigning, setAssigning] = useState(false);
   const move = useSave<{ status: TripStatus; version: number }>('POST', `/v1/trips/${id}/status`, [['trip', id], ['trips'], ['vehicles']]);
@@ -389,9 +389,9 @@ export function TripDetailPage() {
           <TripCargo tripId={t.id} status={t.status} stops={t.stops} />
           <TripCosts tripId={t.id} vehicleId={t.vehicle?.id ?? null} status={t.status} />
           <TripDetention tripId={t.id} status={t.status} />
-          {can('tracking:history') && can('invoice:read') && !me?.fleetOwnerId ? <TripGpsReview tripId={t.id} /> : null}
+          {can('tracking:history') && can('invoice:read') && !me?.fleetOwnerId && has('BILLING_CHECK') ? <TripGpsReview tripId={t.id} /> : null}
           <TripRoute tripId={t.id} stops={t.stops} />
-          {can('tracking:history') && can('trip:read') ? <TripJourney tripId={t.id} /> : null}
+          {can('tracking:history') && can('trip:read') && has('LOCATION_HISTORY') ? <TripJourney tripId={t.id} /> : null}
           <TripTracking tripId={t.id} status={t.status} />
           <section className="flex flex-col gap-3">
             <h2 className="text-[20px] font-semibold">History</h2>

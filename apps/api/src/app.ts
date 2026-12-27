@@ -44,7 +44,7 @@ import { plannedRouteRoutes } from './routes/plannedRoutes.js';
 import { geoRoutes } from './routes/geo.js';
 import { consumeGeoQuota } from './geoQuota.js';
 import { parseBody } from './http.js';
-import { geoUseSchema } from '@viking/domain';
+import { PLAN_FEATURES, geoUseSchema } from '@viking/domain';
 import { platformRoutes } from './routes/platform.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 
@@ -73,7 +73,7 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
     const p = c.get('principal');
     const names = p.tenantId
       ? await withScope(deps.db, { tenantId: p.tenantId }, async (tx) => {
-          const [t] = await tx.select({ name: schema.tenant.name, slug: schema.tenant.slug }).from(schema.tenant).where(eq(schema.tenant.id, p.tenantId!));
+          const [t] = await tx.select({ name: schema.tenant.name, slug: schema.tenant.slug, features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, p.tenantId!));
           const [u] = p.userId
             ? await tx
                 .select({ fullName: schema.appUser.fullName, email: schema.appUser.email, employeeCode: schema.appUser.employeeCode })
@@ -83,9 +83,9 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
           const [o] = p.fleetOwnerId
             ? await tx.select({ name: schema.fleetOwner.name }).from(schema.fleetOwner).where(eq(schema.fleetOwner.id, p.fleetOwnerId))
             : [];
-          return { tenantName: t?.name ?? null, companyCode: t?.slug ?? null, fullName: u?.fullName ?? null, email: u?.employeeCode ? null : (u?.email ?? null), employeeCode: u?.employeeCode ?? null, fleetOwnerName: o?.name ?? null };
+          return { features: t?.features ?? [...PLAN_FEATURES], tenantName: t?.name ?? null, companyCode: t?.slug ?? null, fullName: u?.fullName ?? null, email: u?.employeeCode ? null : (u?.email ?? null), employeeCode: u?.employeeCode ?? null, fleetOwnerName: o?.name ?? null };
         })
-      : { tenantName: null, companyCode: null, fullName: null, email: null, employeeCode: null, fleetOwnerName: null };
+      : { features: [...PLAN_FEATURES] as string[], tenantName: null, companyCode: null, fullName: null, email: null, employeeCode: null, fleetOwnerName: null };
     return c.json({ ...p, ...names, permissions: [...p.permissions].sort() });
   });
   v1.route('/platform', platformRoutes);

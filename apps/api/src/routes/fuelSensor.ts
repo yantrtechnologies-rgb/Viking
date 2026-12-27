@@ -9,13 +9,13 @@ import { schema, withScope, writeAudit } from '@viking/db';
 import { AppError, FUEL_MAX_HOURS, analyseFuel, matchFills, summariseJourney } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam } from '../http.js';
-import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const fuelSensorRoutes = new Hono<AppEnv>();
 
 const query = z.object({ hours: z.coerce.number().int().min(1).max(FUEL_MAX_HOURS).default(72) });
 
-fuelSensorRoutes.get('/vehicles/:id/fuel-sensor', requirePermission('tracking:history'), async (c) => {
+fuelSensorRoutes.get('/vehicles/:id/fuel-sensor', requirePermission('tracking:history'), requireFeature('FUEL_SENSOR'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const vehicleId = idParam(c);

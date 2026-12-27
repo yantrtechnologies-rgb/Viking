@@ -28,6 +28,8 @@ export const tenant = pgTable('tenant', {
   fleetLimit: integer('fleet_limit').notNull().default(50),
   /** The plan the company is on; the fleet limit is copied from it when the plan is assigned. */
   planId: uuid('plan_id'),
+  /** Add-on features the company may use, copied from its plan. Null means all of them. */
+  features: text('features').array(),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
@@ -1259,6 +1261,7 @@ export const plan = pgTable('plan', {
   name: text('name').notNull(),
   fleetLimit: integer('fleet_limit').notNull(),
   monthlyPrice: numeric('monthly_price', { mode: 'number' }).notNull(),
+  features: text('features').array().notNull(),
   active: boolean('active').notNull().default(true),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),

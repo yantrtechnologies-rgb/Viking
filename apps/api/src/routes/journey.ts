@@ -6,10 +6,10 @@
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { schema, withScope, writeAudit } from '@viking/db';
-import { AppError, JOURNEY_MAX_DAYS, analyseFuel, roughEta, summariseJourney, thinTrack } from '@viking/domain';
+import { AppError, JOURNEY_MAX_DAYS, hasFeature, analyseFuel, roughEta, summariseJourney, thinTrack } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam } from '../http.js';
-import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const journeyRoutes = new Hono<AppEnv>();
 
@@ -17,7 +17,7 @@ export const journeyRoutes = new Hono<AppEnv>();
 const STARTS = ['TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT'];
 const ENDS = ['UNLOADED', 'DELIVERED', 'POD_VERIFIED', 'INVOICED', 'CLOSED', 'CANCELLED'];
 
-journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), async (c) => {
+journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), requireFeature('LOCATION_HISTORY'), async (c) => {
   const p = c.get('principal');
   if (!p.permissions.has('trip:read')) throw new AppError('FORBIDDEN', 'Missing permission trip:read');
   const tenantId = tenantOf(p);
@@ -49,7 +49,8 @@ journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), a
       // Where a truck has been says where its driver has been: every look is on the record.
       await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'tracking.history_viewed', entity: 'trip', entityId: tripId, after: { vehicleId: vehicle.id } });
     }
-    return { trip, vehicle: vehicle ?? null, route: route ?? null, started, ended };
+    const [plan] = await tx.select({ features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, tenantId));
+    return { trip, vehicle: vehicle ?? null, route: route ?? null, started, ended, fuelIncluded: hasFeature(plan?.features, 'FUEL_SENSOR') };
   });
 
   const planned = found.route ? { name: found.route.name, distanceKm: found.route.distanceKm, durationMinutes: found.route.durationMinutes, line: found.route.line } : null;
@@ -76,7 +77,7 @@ journeyRoutes.get('/trips/:id/journey', requirePermission('tracking:history'), a
     window: { from: new Date(from).toISOString(), to: new Date(to).toISOString(), clipped: from > found.started.getTime() },
     summary,
     /** From the tracker's tank readings; null when it sends none. */
-    fuel: fuel.hasData ? { unit: fuel.unit, usedLitres: fuel.usedLitres, kmPerLitre: fuel.kmPerLitre, fills: fuel.fills.length, filledLitres: fuel.unit === 'LITRES' ? Math.round(fuel.fills.reduce((a, f) => a + f.amount, 0) * 10) / 10 : null, drops: fuel.drops.length } : null,
+    fuel: fuel.hasData && found.fuelIncluded ? { unit: fuel.unit, usedLitres: fuel.usedLitres, kmPerLitre: fuel.kmPerLitre, fills: fuel.fills.length, filledLitres: fuel.unit === 'LITRES' ? Math.round(fuel.fills.reduce((a, f) => a + f.amount, 0) * 10) / 10 : null, drops: fuel.drops.length } : null,
     track,
     planned,
     /** Positive: the truck drove further than the planned route. Null without a planned route or once the trip is still running. */

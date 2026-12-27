@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
 import { schema, withScope, type RequestScope } from '@viking/db';
-import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, MFA_PERMISSIONS, isPermission, type Permission } from '@viking/domain';
+import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, MFA_PERMISSIONS, PLAN_FEATURE_LABEL, hasFeature, isPermission, type Permission, type PlanFeature } from '@viking/domain';
 import type { Context, Next } from 'hono';
 import { PLATFORM_ADMIN_GROUP, type AppEnv, type Deps, type Principal } from './context.js';
 
@@ -105,6 +105,21 @@ export const requirePlatformAdmin = createMiddleware<AppEnv>(async (c, next) => 
   if (!c.get('principal').platformAdmin) throw new AppError('FORBIDDEN', 'Platform administrators only');
   return next();
 });
+
+/**
+ * Stops a company whose plan does not include an add-on. Checked on the server, so hiding a
+ * menu item is never what keeps a feature closed.
+ */
+export function requireFeature(feature: PlanFeature) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const p = c.get('principal');
+    if (p.tenantId) {
+      const [t] = await withScope(c.get('deps').db, { tenantId: p.tenantId }, (tx) => tx.select({ features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, p.tenantId!)));
+      if (!hasFeature(t?.features, feature)) throw new AppError('LIMIT_REACHED', `Your plan does not include ${PLAN_FEATURE_LABEL[feature].name.toLowerCase()}. Ask Xolnet to add it to your plan.`);
+    }
+    return next();
+  });
+}
 
 /** Tenant id of the caller; every tenant route is mounted behind requirePermission. */
 export function tenantOf(p: Principal): string {

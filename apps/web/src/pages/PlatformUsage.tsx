@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { PLAN_FEATURES, PLAN_FEATURE_LABEL, type PlanFeature } from '@viking/domain';
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { useSave } from '../lib/form';
@@ -10,6 +11,7 @@ interface Plan {
   name: string;
   fleetLimit: number;
   monthlyPrice: number;
+  features?: PlanFeature[];
   active: boolean;
   companies: number;
 }
@@ -138,7 +140,7 @@ export function PlatformUsage() {
             A plan sets how many trucks a company may run and what it pays each month.
           </Empty>
         ) : (
-          <Table head={['Plan', 'Trucks allowed', 'Price a month', 'Companies', '']}>
+          <Table head={['Plan', 'Trucks allowed', 'Price a month', 'Includes', 'Companies', '']}>
             {plans.data.items.map((p) => (
               <tr key={p.id}>
                 <Td>
@@ -146,6 +148,7 @@ export function PlatformUsage() {
                 </Td>
                 <Td className="tabular-nums">{num.format(p.fleetLimit)}</Td>
                 <Td className="tabular-nums">{formatRupees(p.monthlyPrice)}</Td>
+                <Td>{!p.features || p.features.length === PLAN_FEATURES.length ? 'Every extra' : p.features.length ? p.features.map((f) => PLAN_FEATURE_LABEL[f].name).join(', ') : 'No extras'}</Td>
                 <Td className="tabular-nums">{p.companies}</Td>
                 <Td className="text-right">
                   <Button variant="secondary" onClick={() => setEditing(p)}>
@@ -169,6 +172,7 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
   const [fleetLimit, setFleetLimit] = useState(plan ? String(plan.fleetLimit) : '');
   const [price, setPrice] = useState(plan ? String(plan.monthlyPrice) : '');
   const [active, setActive] = useState(plan?.active ?? true);
+  const [features, setFeatures] = useState<Set<PlanFeature>>(new Set(plan?.features ?? PLAN_FEATURES));
   const save = useSave<unknown>(plan ? 'PUT' : 'POST', plan ? `/v1/platform/plans/${plan.id}` : '/v1/platform/plans', [['plans'], ['platform-usage'], ['tenants']], onClose);
   return (
     <Sheet open title={plan ? 'Change the plan' : 'Add a plan'} onClose={onClose}>
@@ -176,7 +180,7 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ name, fleetLimit: Number(fleetLimit), monthlyPrice: Number(price), active });
+          save.mutate({ name, fleetLimit: Number(fleetLimit), monthlyPrice: Number(price), features: PLAN_FEATURES.filter((f) => features.has(f)), active });
         }}
       >
         <Field label="Name" hint="For example: Starter." error={save.errors['name']}>
@@ -192,6 +196,34 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
         <Field label="Price a month (₹)" hint="Before GST. Viking records this; it does not bill the company." error={save.errors['monthlyPrice']}>
           {(id, d) => <Input id={id} aria-describedby={d} type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required />}
         </Field>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-[14px] font-medium">What the plan includes</legend>
+          <p className="text-[13px] text-muted">
+            Trips, invoices, the live map and alerts in the app are part of every plan. These are the extras.
+            {plan?.companies ? ` Changes apply at once to the ${plan.companies} ${plan.companies === 1 ? 'company' : 'companies'} on this plan.` : ''}
+          </p>
+          {PLAN_FEATURES.map((f) => (
+            <label key={f} className="flex items-start gap-2 text-[15px]">
+              <input
+                type="checkbox"
+                className="mt-1 accent-[#1e5b3f]"
+                checked={features.has(f)}
+                onChange={(e) =>
+                  setFeatures((s) => {
+                    const n = new Set(s);
+                    if (e.target.checked) n.add(f);
+                    else n.delete(f);
+                    return n;
+                  })
+                }
+              />
+              <span>
+                {PLAN_FEATURE_LABEL[f].name}
+                <span className="block text-[13px] text-muted">{PLAN_FEATURE_LABEL[f].what}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         {plan ? (
           <label className="flex items-center gap-2 text-[15px]">
             <input type="checkbox" className="accent-[#1e5b3f]" checked={active} onChange={(e) => setActive(e.target.checked)} />

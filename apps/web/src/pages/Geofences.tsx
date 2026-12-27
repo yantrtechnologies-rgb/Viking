@@ -29,7 +29,7 @@ const SIZES: Array<{ metres: number; label: string; hint: string }> = [
 const purposeLabel = (p: GeofencePurpose) => PURPOSES.find((x) => x.value === p)?.label ?? humanize(p);
 
 export function Geofences() {
-  const { can } = useSession();
+  const { can, has } = useSession();
   const [archived, setArchived] = useState(false);
   const fences = useQuery({
     queryKey: ['geofences', archived],
@@ -73,7 +73,7 @@ export function Geofences() {
                 <Status value={g.active ? 'ACTIVE' : 'ARCHIVED'} tone={g.active ? 'done' : 'neutral'} />
               </Td>
               <Td className="whitespace-nowrap text-right">
-                {can('tracking:history') ? (
+                {can('tracking:history') && has('LOCATION_HISTORY') ? (
                   <Button variant="ghost" onClick={() => setVisitsOf(g)}>
                     Visits
                   </Button>

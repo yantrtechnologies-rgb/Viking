@@ -6,7 +6,7 @@ import { schema, withScope, writeAudit } from '@viking/db';
 import { AppError, NOTIFICATION_DAILY_LIMIT, describeAlert, notificationRuleSchema, type AlertKind, type NotificationState } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const notificationRoutes = new Hono<AppEnv>();
 
@@ -26,7 +26,7 @@ notificationRoutes.get('/notification-rules', requirePermission('alert:read'), a
   return c.json({ sender: channel?.sender ?? null, connected: Boolean(channel?.connected), emailFrom: channel?.emailFrom ?? null, dailyLimit: NOTIFICATION_DAILY_LIMIT, items });
 });
 
-notificationRoutes.post('/notification-rules', requirePermission('notification:write'), async (c) => {
+notificationRoutes.post('/notification-rules', requirePermission('notification:write'), requireFeature('ALERT_MESSAGES'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const input = await parseBody(c, notificationRuleSchema);
@@ -39,7 +39,7 @@ notificationRoutes.post('/notification-rules', requirePermission('notification:w
   return c.json(row, 201);
 });
 
-notificationRoutes.put('/notification-rules/:id', requirePermission('notification:write'), async (c) => {
+notificationRoutes.put('/notification-rules/:id', requirePermission('notification:write'), requireFeature('ALERT_MESSAGES'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const id = idParam(c);

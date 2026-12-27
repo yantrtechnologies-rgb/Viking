@@ -87,3 +87,50 @@ describe('plans and usage', () => {
     expect(await ok(h.call('PUT', `/v1/platform/tenants/${a}/plan`, platformAdmin, { planId: null }))).toMatchObject({ planId: null, fleetLimit: 15 });
   });
 });
+
+describe('what a plan includes', () => {
+  const adminB = () => user('pl-b', 'owner@bargarh.test', b);
+  const ruleBody = { name: 'Emergencies', kinds: ['SOS'], recipients: [{ name: 'Owner', phone: '9861000001', level: 1 }], escalateAfterMinutes: null, active: true };
+  let basic: string;
+  let truckB: string;
+
+  it('a company with no plan, or on a plan that lists nothing, has every add-on', async () => {
+    const hq = (await h.call('GET', '/v1/branches', adminB())).body.items[0].id;
+    truckB = (await ok(h.call('POST', '/v1/vehicles', adminB(), { branchId: hq, registrationNo: 'OD17B0001', vehicleType: 'Truck' }), 201)).id;
+    expect((await ok(h.call('GET', '/v1/me', adminB()))).features).toHaveLength(5);
+    expect((await h.call('GET', `/v1/vehicles/${truckB}/fuel-sensor`, adminB())).status).toBe(200);
+    // A plan made without saying what it includes has everything.
+    const all = await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Everything', fleetLimit: 20, monthlyPrice: 9999 }), 201);
+    expect(all.features).toHaveLength(5);
+  });
+
+  it('a plan without an add-on closes it on the server, and says why', async () => {
+    const made = await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Basic', fleetLimit: 20, monthlyPrice: 1999, features: ['LOCATION_HISTORY'] }), 201);
+    basic = made.id;
+    expect((await h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Odd', fleetLimit: 5, monthlyPrice: 1, features: ['TELEPORT'] })).status).toBe(400);
+    await ok(h.call('PUT', `/v1/platform/tenants/${b}/plan`, platformAdmin, { planId: basic }));
+    expect((await ok(h.call('GET', '/v1/me', adminB()))).features).toEqual(['LOCATION_HISTORY']);
+
+    const fuel = await h.call('GET', `/v1/vehicles/${truckB}/fuel-sensor`, adminB());
+    expect(fuel.status).toBe(422);
+    expect(fuel.body.message).toMatch(/does not include fuel from the tracker/);
+    expect((await h.call('POST', '/v1/notification-rules', adminB(), ruleBody)).status).toBe(422);
+    expect((await h.call('GET', '/v1/trips/00000000-0000-4000-8000-000000000000/gps-review', adminB())).status).toBe(422);
+    // What the plan does include stays open, and so does everything that is not an add-on.
+    expect((await h.call('GET', '/v1/geofence-visits', adminB())).status).toBe(200);
+    expect((await h.call('GET', '/v1/alerts', adminB())).status).toBe(200);
+    // The other company is untouched.
+    expect((await h.call('GET', '/v1/geofence-visits', adminA())).status).toBe(200);
+  });
+
+  it('changing the plan changes what its companies have, at once', async () => {
+    const p = (await ok(h.call('GET', '/v1/platform/plans', platformAdmin))).items.find((x: any) => x.id === basic);
+    await ok(h.call('PUT', `/v1/platform/plans/${basic}`, platformAdmin, { name: p.name, fleetLimit: p.fleetLimit, monthlyPrice: p.monthlyPrice, features: ['FUEL_SENSOR', 'ALERT_MESSAGES'], active: true }));
+    expect((await h.call('GET', `/v1/vehicles/${truckB}/fuel-sensor`, adminB())).status).toBe(200);
+    expect((await h.call('POST', '/v1/notification-rules', adminB(), ruleBody)).status).toBe(201);
+    expect((await h.call('GET', '/v1/geofence-visits', adminB())).status).toBe(422);
+    // Off the plan again: everything, as before.
+    await ok(h.call('PUT', `/v1/platform/tenants/${b}/plan`, platformAdmin, { planId: null }));
+    expect((await h.call('GET', '/v1/geofence-visits', adminB())).status).toBe(200);
+  });
+});

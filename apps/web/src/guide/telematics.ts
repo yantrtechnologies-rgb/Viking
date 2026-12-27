@@ -375,4 +375,34 @@ export const telematicsTopics: GuideTopic[] = [
       'Every look is written to the audit trail.',
     ],
   },
+  {
+    id: 'plan-features',
+    title: 'What a plan includes',
+    where: 'For Xolnet: Platform → Plans and usage. For a company: shown as a note where an extra is not included.',
+    who: 'Only the platform admin at Xolnet sets what a plan includes.',
+    purpose: [
+      'Trips, invoices, payments, the live map and alerts in the app are part of every plan. Five extras can be included in a plan or left out: location history, GPS connections, alert messages, fuel from the tracker, and the GPS check before billing.',
+      'When an extra is left out, the company does not see it, and the server refuses it even if someone asks for it directly. A company that is on no plan, or on a plan that includes every extra, sees no difference from before.',
+    ],
+    tasks: [
+      {
+        title: 'Choose what a plan includes (Xolnet)',
+        steps: [
+          'Open Platform → Plans and usage.',
+          'Click Add a plan, or Change on an existing plan.',
+          'Under "What the plan includes", tick the extras and save.',
+          'The change applies at once to every company on that plan.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'Location history covers a truck\u2019s trail, a trip\u2019s journey and playback, and visits to marked places.',
+      'GPS connections covers adding, changing and testing connections to GPS providers. A connection already set up keeps working and can still be disconnected.',
+      'Alert messages covers WhatsApp and email. Without it no message is sent, even from rules made earlier; alerts still show in the app.',
+      'Fuel from the tracker covers the fuel section on a truck\u2019s page and the fuel figures on a trip\u2019s journey.',
+      'GPS check before billing covers that section on a trip\u2019s page.',
+      'Taking a company off its plan gives it every extra again.',
+      'Nothing recorded is deleted when an extra is taken away: history, visits and rules are kept and reappear if the extra is added back.',
+    ],
+  },
 ];

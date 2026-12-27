@@ -6,7 +6,7 @@ import { enqueueEvent, schema, withScope, writeAudit } from '@viking/db';
 import { AppError, DEVICE_OFFLINE_MINUTES_DEFAULT, freshness, LOW_ACCURACY_METRES, MOTION_STATES, motionState, registerDeviceSchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requireOperator, requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requireOperator, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 import { relayOutbox } from '../outbox.js';
 
 export const trackingRoutes = new Hono<AppEnv>();
@@ -148,7 +148,7 @@ trackingRoutes.get('/tracking/positions', requirePermission('vehicle:read'), asy
  * Route history for playback, up to 24 hours at a time. Where a truck has been says where its
  * driver has been, so it needs its own right and every look is written to the audit trail.
  */
-trackingRoutes.get('/tracking/vehicles/:id/trail', requirePermission('tracking:history'), async (c) => {
+trackingRoutes.get('/tracking/vehicles/:id/trail', requirePermission('tracking:history'), requireFeature('LOCATION_HISTORY'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const vehicleId = idParam(c);

@@ -33,7 +33,7 @@ export function useVehicles() {
 }
 
 export function Vehicles() {
-  const { can, me } = useSession();
+  const { can, has, me } = useSession();
   const vehicles = useVehicles();
   const owners = useQuery({
     queryKey: ['fleet-owners'],
@@ -250,7 +250,7 @@ function AddVehicle({ owners, onClose }: { owners: FleetOwner[]; onClose: () => 
 
 export function VehicleDetail() {
   const { id = '' } = useParams();
-  const { can, me } = useSession();
+  const { can, has, me } = useSession();
   const vehicle = useQuery({
     queryKey: ['vehicle', id],
     queryFn: () => api<Vehicle & { documents: VehicleDocument[] }>(`/v1/vehicles/${id}`),
@@ -328,7 +328,7 @@ export function VehicleDetail() {
         ) : null}
       </dl>
 
-      {can('tracking:history') ? <FuelSensor vehicleId={v.id} /> : null}
+      {can('tracking:history') && has('FUEL_SENSOR') ? <FuelSensor vehicleId={v.id} /> : null}
 
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">

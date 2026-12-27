@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
 import { createContext, useContext, type ReactNode } from 'react';
-import type { Permission } from '@viking/domain';
+import type { Permission, PlanFeature } from '@viking/domain';
 import { api } from './api';
 import { isLocalDemo, leaveLocalPerson, localToken } from './devAuth';
 import type { Me } from './types';
@@ -9,6 +9,8 @@ import type { Me } from './types';
 interface SessionValue {
   me: Me;
   can: (p: Permission) => boolean;
+  /** Whether the company's plan includes an add-on. */
+  has: (f: PlanFeature) => boolean;
   signOut: () => Promise<void>;
 }
 
@@ -44,6 +46,7 @@ export function SessionProvider({ me, children, onSignOut }: { me: Me; children:
   const value: SessionValue = {
     me,
     can: (p) => set.has(p),
+    has: (f) => !me.features || me.features.includes(f),
     signOut: async () => {
       if (onSignOut) {
         await onSignOut();

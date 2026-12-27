@@ -12,6 +12,7 @@ import {
   NOTIFICATION_DAILY_LIMIT,
   describeAlert,
   dueNotifications,
+  hasFeature,
   templateText,
   type AlertKind,
   type NotificationRecipient,
@@ -25,6 +26,8 @@ const startOfIstDay = (now: Date) => new Date(Math.floor((now.getTime() + 330 * 
 
 /** Queues every message that is due for one company. Safe to run as often as you like. */
 export async function queueNotifications(tx: Tx, tenantId: string, now = new Date()): Promise<number> {
+  const [plan] = await tx.select({ features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, tenantId));
+  if (!hasFeature(plan?.features, 'ALERT_MESSAGES')) return 0;
   const rules = await tx.select().from(schema.notificationRule).where(eq(schema.notificationRule.active, true));
   if (!rules.length) return 0;
   const kinds = [...new Set(rules.flatMap((r) => r.kinds))];

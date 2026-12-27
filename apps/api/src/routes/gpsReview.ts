@@ -8,14 +8,14 @@ import { schema, withScope, writeAudit } from '@viking/db';
 import { AppError, JOURNEY_MAX_DAYS, distanceCheck, summariseJourney, waitingCheck, type StageSpan } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam } from '../http.js';
-import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const gpsReviewRoutes = new Hono<AppEnv>();
 
 const STARTS = ['TRUCK_ARRIVED', 'LOADING', 'LOADED', 'IN_TRANSIT'];
 const ENDS = ['UNLOADED', 'DELIVERED', 'POD_VERIFIED', 'INVOICED', 'CLOSED', 'CANCELLED'];
 
-gpsReviewRoutes.get('/trips/:id/gps-review', requirePermission('tracking:history'), async (c) => {
+gpsReviewRoutes.get('/trips/:id/gps-review', requirePermission('tracking:history'), requireFeature('BILLING_CHECK'), async (c) => {
   const p = c.get('principal');
   // Billing is the office's business, as detention is.
   if (!p.permissions.has('invoice:read')) throw new AppError('FORBIDDEN', 'Missing permission invoice:read');

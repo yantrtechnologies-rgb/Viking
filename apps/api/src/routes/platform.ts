@@ -171,7 +171,8 @@ platformRoutes.put('/plans/:id', async (c) => {
     const [saved] = await tx.update(schema.plan).set({ ...input, updatedAt: new Date() }).where(eq(schema.plan.id, id)).returning();
     // Companies on the plan get its new truck allowance. Trucks already added stay; the limit
     // only stops new ones.
-    if (before!.fleetLimit !== input.fleetLimit) await tx.update(schema.tenant).set({ fleetLimit: input.fleetLimit, updatedAt: new Date() }).where(eq(schema.tenant.planId, id));
+    // The same goes for what the plan includes.
+    await tx.update(schema.tenant).set({ fleetLimit: input.fleetLimit, features: input.features, updatedAt: new Date() }).where(eq(schema.tenant.planId, id));
     return saved;
   });
   return c.json(row);
@@ -186,14 +187,17 @@ platformRoutes.put('/tenants/:id/plan', async (c) => {
     const before = assertFound(t, 'Tenant');
     let fleetLimit = before.fleetLimit;
     let planName: string | null = null;
+    // Off a plan, a company has every add-on, as before plans listed them.
+    let features: string[] | null = null;
     if (planId) {
       const [p] = await tx.select().from(schema.plan).where(eq(schema.plan.id, planId));
       const plan = assertFound(p, 'Plan');
       if (!plan.active) throw new AppError('VALIDATION', 'This plan is no longer offered');
       fleetLimit = plan.fleetLimit;
       planName = plan.name;
+      features = plan.features;
     }
-    const [saved] = await tx.update(schema.tenant).set({ planId, fleetLimit, updatedAt: new Date() }).where(eq(schema.tenant.id, id)).returning();
+    const [saved] = await tx.update(schema.tenant).set({ planId, fleetLimit, features, updatedAt: new Date() }).where(eq(schema.tenant.id, id)).returning();
     await setTenant(tx, id);
     await writeAudit(tx, { tenantId: id, actorUserId: null, action: 'tenant.plan_changed', entity: 'tenant', entityId: id, before: { planId: before.planId, fleetLimit: before.fleetLimit }, after: { planId, planName, fleetLimit } });
     return saved;

@@ -17,6 +17,8 @@ export interface Me {
   employeeCode?: string | null;
   /** Must set up two-step sign-in before using Viking. */
   mfaRequired?: boolean;
+  /** Add-on features the company's plan includes. Left out by an older server: treat as all. */
+  features?: string[];
 }
 
 export interface Tenant {

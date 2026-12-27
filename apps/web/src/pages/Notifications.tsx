@@ -65,8 +65,9 @@ const STATE: Record<Message['state'], { label: string; tone: 'neutral' | 'progre
 };
 
 export function Notifications() {
-  const { can } = useSession();
-  const canEdit = can('notification:write');
+  const { can, has } = useSession();
+  const included = has('ALERT_MESSAGES');
+  const canEdit = can('notification:write') && included;
   const [editing, setEditing] = useState<Rule | 'new' | null>(null);
   const rules = useQuery({ queryKey: ['notification-rules'], queryFn: () => api<RuleList>('/v1/notification-rules') });
   const log = useQuery({ queryKey: ['notifications'], queryFn: () => api<{ items: Message[] }>('/v1/notifications'), refetchInterval: 60_000 });
@@ -79,6 +80,11 @@ export function Notifications() {
         description="Choose who gets a WhatsApp message or an email when an alert is raised, and who is told next if nobody in the office responds."
         actions={canEdit ? <Button onClick={() => setEditing('new')}>Add a rule</Button> : undefined}
       />
+      {!included ? (
+        <p role="status" className="border border-rule bg-surface px-4 py-3 text-[14px]">
+          Your plan does not include alert messages, so nothing is sent by WhatsApp or email. Alerts still show in the app under Tracking → Alerts. Ask Xolnet to add alert messages to your plan.
+        </p>
+      ) : null}
       {rules.isLoading ? (
         <Loading />
       ) : rules.error ? (

@@ -7,7 +7,7 @@ import { AppError, ALERT_KINDS, ALERT_OUTCOMES, ALERT_SEVERITIES, POLYGON_MAX_KM
 import { loadAlertSettings } from '../alerting.js';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 
 export const alertRoutes = new Hono<AppEnv>();
 
@@ -182,7 +182,7 @@ const visitQuery = z.object({
  * Visits to marked places, newest first: when a truck arrived, when it left and how long it
  * stayed. Where a truck has been is location history, so it needs that right.
  */
-alertRoutes.get('/geofence-visits', requirePermission('tracking:history'), async (c) => {
+alertRoutes.get('/geofence-visits', requirePermission('tracking:history'), requireFeature('LOCATION_HISTORY'), async (c) => {
   const q = visitQuery.safeParse(c.req.query());
   if (!q.success) throw new AppError('VALIDATION', 'Check the filters');
   const { geofenceId, vehicleId, tripId, limit } = q.data;

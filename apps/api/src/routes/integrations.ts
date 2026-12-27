@@ -7,7 +7,7 @@ import { AppError, applyMapping, fieldMappingSchema, integrationSchema, integrat
 import { sealSecret } from '@viking/domain/envelope';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
 import { relayOutbox } from '../outbox.js';
 
 export const integrationRoutes = new Hono<AppEnv>();
@@ -52,7 +52,7 @@ integrationRoutes.get('/integrations', requirePermission('integration:write'), a
   return c.json({ items });
 });
 
-integrationRoutes.post('/integrations', requirePermission('integration:write'), async (c) => {
+integrationRoutes.post('/integrations', requirePermission('integration:write'), requireFeature('GPS_CONNECTIONS'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const input = await parseBody(c, integrationSchema);
@@ -134,7 +134,7 @@ integrationRoutes.patch('/integrations/:id/status', requirePermission('integrati
 });
 
 /** Change a connection's name, field mapping, address or key. A new key replaces the old one; it is never shown again. */
-integrationRoutes.put('/integrations/:id', requirePermission('integration:write'), async (c) => {
+integrationRoutes.put('/integrations/:id', requirePermission('integration:write'), requireFeature('GPS_CONNECTIONS'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const id = idParam(c);
@@ -196,7 +196,7 @@ integrationRoutes.delete('/integrations/:id', requirePermission('integration:wri
  * not the connection is paused or waiting after failures, and the result appears in the
  * sync log. A paused connection is tested without storing anything.
  */
-integrationRoutes.post('/integrations/:id/test', requirePermission('integration:write'), async (c) => {
+integrationRoutes.post('/integrations/:id/test', requirePermission('integration:write'), requireFeature('GPS_CONNECTIONS'), async (c) => {
   const p = c.get('principal');
   const id = idParam(c);
   const deps = c.get('deps');
