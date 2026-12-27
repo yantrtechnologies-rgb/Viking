@@ -157,6 +157,11 @@ after 7 days and can be re-sent with `admin-create-user --message-action RESEND`
 | 2026-12-24 | Deployed stock and the trips board and calendar. Platform plans and usage (migration 0030; platform administrator only). A plan has a name, a truck allowance and a monthly price; the plan table has no company column and a database policy that lets only the platform administrator read or write it. Putting a company on a plan copies the plan's truck allowance to the company, and changing a plan's allowance changes it for every company on that plan (trucks already added stay). Usage for a chosen India-time month, per company: trucks against the allowance (nearly full at 90%), people, trips booked, invoices issued and their amount, WhatsApp messages and map lookups, read inside each company's own scope and returned as counts only. Plans and usage page. Viking records the price; it does not bill the company or take payment. Still unbuilt: customer portal beyond tracking links. 347 tests. |
 | 2026-12-24 | Customer page (migration 0031; creating and withdrawing with customer:write, viewing the list with customer:read). From the Customers page the office creates a link for one customer that works for 7 to 90 days; the customer opens it without an account and sees their consignments under way (stage in plain words, places, goods, truck number), what was delivered in the last 60 days, and their unpaid invoices with the balance, due date and what is overdue. Freight per trip, costs, crew, internal ids and other customers are never sent. Same safeguards as tracking links: a 32-character random token of which only the hash is stored, shown once, withdrawable, dead on expiry or when the company is suspended, an open count for the office, and its own rate limit (5 a second). This is a link, not a login: anyone holding it can open it, which the office is told when creating one. A customer login with its own password was not built. Every screen in the spec's list now has a first version. 351 tests. |
 
+| 2026-12-25 | Side menu grouped under headings. Demo company "Mahanadi Roadlines (Demo)" loaded on the live site. Viking's emails now come from viking@xolnet.in (SES production access granted 26 December). |
+| 2026-12-26 | In-app Help guide with screenshots. WhatsApp number linked and the alert template approved; a test message was received. Total weight on goods for per-tonne pricing. Driver app packaged for Android (signed) and prepared for iOS. Privacy policy published at /privacy. |
+| 2026-12-27 | Telematics programme (plan and progress in `docs/telematics/01-discovery-and-design.md`; migrations 0032 to 0041): provider adapters and a simulated provider, tracker inventory and stock, consent to share a truck's position, vehicle data (odometer, fuel, engine), truck status on the live map with filters, grouping and playback, a trip's journey from GPS, visits to marked places, drawn boundaries, eight new alert kinds with urgency, closing and email, fuel from the tracker, the GPS check before billing, plan extras and limits, signed webhooks, eleven alarms, a Platform health page and an operations runbook. All live. |
+| 2026-12-27 | Load test on the live site with a throwaway company: clean at 50 trucks reporting every 10 seconds; at 200 the account's limit of 10 Lambda functions at once was reached. AWS has been asked to raise it to 1,000 (case 179837454600138). Dependency scan: no known vulnerabilities. |
+
 GPS: Tata factory telematics need API access from Tata Motors (Fleet Edge) for the fleet; the connection is ready to configure once that is granted.
 
 Remaining roadmap: Play Store / App Store builds of the driver app (needs Q8: store accounts), alert notifications by WhatsApp/SMS/email (needs Q9: providers), load test (needs the Load Test company), pilot and UAT with the first company, then smaller items (TDS certificates).
@@ -614,6 +619,26 @@ expiry and scope test; OWASP ASVS L2 checklist; dependency and IaC scanning clea
 findings; MFA enforced for admin and accountant roles; no secrets in the repository.
 
 **Failure scenarios** — all eleven scenarios in spec §30 executed with documented expected behaviour.
+
+### Where the acceptance criteria stand (27 December 2026)
+
+| Criterion | State |
+|---|---|
+| Automated tests | 510 tests pass, including the cross-company suite and the role matrix (`apps/api/test/security.test.ts`, `docs/security/rbac-matrix.md`). |
+| GPS workload | Not run at the agreed 100 trucks every 30 seconds. A heavier run was: 50 trucks every 10 seconds for 3 minutes, 900 positions, none lost, 95 in 100 answered within 107 ms. |
+| GPS to dashboard within 5 seconds | Not measured. |
+| Standard API within 1 second | Not measured under load. During the load runs the business API's slowest answer was 125 ms. |
+| 24-hour history for one truck within 2 seconds | Not measured. |
+| Offline phone, 8 hours of data | Not measured. |
+| Duplicate postings under concurrent retries | Covered by tests; not run as a load test. |
+| Large report generated in the background | Reports answer directly; none has needed a background job at today's data size. |
+| Restore drill | Done in December 2026 (`docs/runbooks/restore-drill.md`). |
+| Dependency and infrastructure scanning | Clean: `npm audit` reports no known vulnerabilities and the infrastructure rules report no findings (27 December 2026). |
+| Two-step sign-in for admin and accounts roles | Enforced. |
+| Secrets in the repository | None found by the scan that runs before every commit. |
+| OWASP ASVS level 2 checklist | Not gone through formally. |
+| The eleven failure scenarios | Not executed as a set. |
+| User acceptance and pilot with 5 to 10 trucks | Not started: needs the first real company. |
 
 ---
 
