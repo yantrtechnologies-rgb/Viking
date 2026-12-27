@@ -31,7 +31,7 @@ const app = createApp(
       const r = await storePoints({ tenantId: t.tenantId, vehicleId: t.vehicleId, ownerId: t.ownerId, deviceId: `phone:${t.userId}`, source: 'PHONE' }, points);
       return { stored: r.stored, duplicates: r.duplicates, rejected: r.rejected.length };
     },
-    notifications: whatsappChannel(process.env.OUTBOX_TABLE as string, process.env.WHATSAPP_SENDER, process.env.WHATSAPP_PHONE_NUMBER_ID),
+    notifications: whatsappChannel(process.env.OUTBOX_TABLE as string, process.env.WHATSAPP_SENDER, process.env.WHATSAPP_PHONE_NUMBER_ID, process.env.ALERT_EMAIL_FROM),
     driverPins: process.env.DRIVER_PIN_TABLE ? dynamoDriverPinStore(process.env.DRIVER_PIN_TABLE) : undefined,
     integrationHealth: async (id) => {
       const res = await ddb.send(new GetCommand({ TableName: process.env.TRACKING_TABLE, Key: integrationKeys.integration(id) }));

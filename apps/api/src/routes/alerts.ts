@@ -1,9 +1,9 @@
 /** Geofences, alert settings and the alert inbox. Alerts themselves are raised by alerting.ts. */
-import { and, asc, count, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema, withScope, writeAudit, type Tx } from '@viking/db';
-import { AppError, ALERT_KINDS, ALERT_SEVERITIES, alertSettingsSchema, alertSeverity, describeAlert, geofenceSchema, type AlertKind } from '@viking/domain';
+import { AppError, ALERT_KINDS, ALERT_OUTCOMES, ALERT_SEVERITIES, alertSettingsSchema, alertSeverity, describeAlert, geofenceSchema, type AlertKind } from '@viking/domain';
 import { loadAlertSettings } from '../alerting.js';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -112,7 +112,7 @@ alertRoutes.put('/alert-settings', requirePermission('alert:write'), async (c) =
 
 // ------------------------------------------------------------------ inbox
 const listQuery = z.object({
-  status: z.enum(['OPEN', 'ACKNOWLEDGED', 'ALL']).default('OPEN'),
+  status: z.enum(['OPEN', 'ACKNOWLEDGED', 'CLOSED', 'ALL']).default('OPEN'),
   kind: z.enum(ALERT_KINDS).optional(),
   vehicleId: z.uuid().optional(),
   severity: z.enum(ALERT_SEVERITIES).optional(),
@@ -226,4 +226,37 @@ alertRoutes.post('/alerts/acknowledge', requirePermission('alert:write'), async 
     return rows.length;
   });
   return c.json({ acknowledged: done });
+});
+
+const closeSchema = z.object({ ids: z.array(z.uuid()).min(1).max(200), outcome: z.enum(ALERT_OUTCOMES), note: z.string().trim().max(500).optional() });
+
+/**
+ * Close alerts with how they ended. An open alert can be closed in one step, which also
+ * records it as acknowledged by the same person. A closed alert is final.
+ */
+alertRoutes.post('/alerts/close', requirePermission('alert:write'), async (c) => {
+  const p = c.get('principal');
+  const tenantId = tenantOf(p);
+  const { ids, outcome, note } = await parseBody(c, closeSchema);
+  const done = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    const now = new Date();
+    const rows = await tx
+      .update(schema.alert)
+      .set({
+        status: 'CLOSED',
+        closedBy: p.userId,
+        closedAt: now,
+        outcome,
+        closeNote: note || null,
+        acknowledgedAt: sql`coalesce(${schema.alert.acknowledgedAt}, ${now.toISOString()}::timestamptz)`,
+        acknowledgedBy: sql`coalesce(${schema.alert.acknowledgedBy}, ${p.userId}::uuid)`,
+      })
+      .where(and(inArray(schema.alert.id, [...new Set(ids)]), inArray(schema.alert.status, ['OPEN', 'ACKNOWLEDGED'])))
+      .returning({ id: schema.alert.id });
+    if (rows.length) {
+      await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'alert.closed', entity: 'alert', entityId: rows[0]!.id, after: { ids: rows.map((r) => r.id), outcome, note } });
+    }
+    return rows.length;
+  });
+  return c.json({ closed: done });
 });

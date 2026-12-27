@@ -23,7 +23,7 @@ notificationRoutes.get('/notification-rules', requirePermission('alert:read'), a
   const items = await withScope(c.get('deps').db, scopeOf(c.get('principal')), (tx) =>
     tx.select().from(schema.notificationRule).orderBy(schema.notificationRule.name),
   );
-  return c.json({ sender: channel?.sender ?? null, connected: Boolean(channel?.connected), dailyLimit: NOTIFICATION_DAILY_LIMIT, items });
+  return c.json({ sender: channel?.sender ?? null, connected: Boolean(channel?.connected), emailFrom: channel?.emailFrom ?? null, dailyLimit: NOTIFICATION_DAILY_LIMIT, items });
 });
 
 notificationRoutes.post('/notification-rules', requirePermission('notification:write'), async (c) => {
@@ -79,11 +79,12 @@ notificationRoutes.get('/notifications', requirePermission('alert:read'), async 
     const titles = new Map(alerts.map((a) => [a.id, describeAlert(a.kind as AlertKind, a.details as Record<string, unknown>)]));
     return list.map((n) => ({ ...n, alertTitle: titles.get(n.alertId) ?? null }));
   });
-  const results = channel?.connected && rows.length ? await channel.results(tenantOf(p), rows.map((r) => r.id)) : new Map();
+  const results = (channel?.connected || channel?.emailFrom) && rows.length ? await channel.results(tenantOf(p), rows.map((r) => r.id)) : new Map();
   return c.json({
     items: rows.map((n) => {
       const r = results.get(n.id);
-      const state: NotificationState = !channel?.connected ? 'NOT_CONNECTED' : r ? r.state : 'WAITING';
+      const on = n.channel === 'EMAIL' ? Boolean(channel?.emailFrom) : Boolean(channel?.connected);
+      const state: NotificationState = !on ? 'NOT_CONNECTED' : r ? r.state : 'WAITING';
       return { ...n, state, error: r?.error ?? null, sentAt: r?.state === 'SENT' ? r.at : null };
     }),
   });

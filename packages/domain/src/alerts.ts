@@ -24,7 +24,11 @@ export const emergencySchema = z.object({
   lng: z.number().min(-180).max(180).optional(),
 });
 export type AlertKind = (typeof ALERT_KINDS)[number];
-export const ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED'] as const;
+export const ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'CLOSED'] as const;
+/** How an alert ended, chosen by the person who closes it. */
+export const ALERT_OUTCOMES = ['RESOLVED', 'FALSE_ALARM', 'NO_ACTION_NEEDED'] as const;
+export type AlertOutcome = (typeof ALERT_OUTCOMES)[number];
+export const ALERT_OUTCOME_LABEL: Record<AlertOutcome, string> = { RESOLVED: 'Dealt with', FALSE_ALARM: 'False alarm', NO_ACTION_NEEDED: 'Nothing needed doing' };
 
 /** How urgently an alert needs someone. Worked out from the alert, so every screen agrees. */
 export const ALERT_SEVERITIES = ['CRITICAL', 'WARNING', 'INFO'] as const;

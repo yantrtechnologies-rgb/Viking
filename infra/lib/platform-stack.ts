@@ -358,6 +358,7 @@ export class PlatformStack extends Stack {
         DRIVER_PIN_TABLE: driverPinTable.tableName,
         WHATSAPP_SENDER: whatsappSender,
         WHATSAPP_PHONE_NUMBER_ID: whatsappPhoneNumberId,
+        ALERT_EMAIL_FROM: 'viking@xolnet.in',
         // Accounts with money or user-management permissions must use two-step sign-in.
         ENFORCE_MFA: 'true',
       },
@@ -488,8 +489,15 @@ export class PlatformStack extends Stack {
       enforceSSL: true,
     });
     const notifyFn = fn('NotifyWorkerFunction', 'notifyWorker.ts', {
-      environment: { OUTBOX_TABLE: outboxTable.tableName, WHATSAPP_PHONE_NUMBER_ID: whatsappPhoneNumberId },
+      environment: { OUTBOX_TABLE: outboxTable.tableName, WHATSAPP_PHONE_NUMBER_ID: whatsappPhoneNumberId, ALERT_EMAIL_FROM: 'viking@xolnet.in' },
     });
+    // Alert emails go out from the same verified address as invitations.
+    notifyFn.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['ses:SendEmail'],
+        resources: [`arn:aws:ses:${this.region}:${this.account}:identity/xolnet.in`, `arn:aws:ses:${this.region}:${this.account}:configuration-set/*`],
+      }),
+    );
     outboxTable.grantWriteData(notifyFn);
     if (whatsappPhoneNumberId) {
       notifyFn.addToRolePolicy(
@@ -507,7 +515,7 @@ export class PlatformStack extends Stack {
         bisectBatchOnError: true,
         reportBatchItemFailures: true,
         onFailure: new SqsDlq(notifyDlq),
-        filters: [FilterCriteria.filter({ eventName: ['INSERT'], dynamodb: { NewImage: { type: { S: ['notification.whatsapp'] } } } })],
+        filters: [FilterCriteria.filter({ eventName: ['INSERT'], dynamodb: { NewImage: { type: { S: ['notification.whatsapp', 'notification.email'] } } } })],
       }),
     );
 

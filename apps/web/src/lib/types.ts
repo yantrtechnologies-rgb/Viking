@@ -187,9 +187,12 @@ export interface AlertItem {
   lat: number | null;
   lng: number | null;
   title: string;
-  status: 'OPEN' | 'ACKNOWLEDGED';
+  status: 'OPEN' | 'ACKNOWLEDGED' | 'CLOSED';
   acknowledgedAt: string | null;
   note: string | null;
+  closedAt?: string | null;
+  outcome?: 'RESOLVED' | 'FALSE_ALARM' | 'NO_ACTION_NEEDED' | null;
+  closeNote?: string | null;
 }
 
 export interface AlertSettings {

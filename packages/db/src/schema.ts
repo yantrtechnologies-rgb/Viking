@@ -885,6 +885,10 @@ export const alert = pgTable('alert', {
   acknowledgedBy: uuid('acknowledged_by'),
   acknowledgedAt: ts('acknowledged_at'),
   note: text('note'),
+  closedBy: uuid('closed_by'),
+  closedAt: ts('closed_at'),
+  outcome: text('outcome'),
+  closeNote: text('close_note'),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 
@@ -1145,7 +1149,8 @@ export const notification = pgTable('notification', {
   ruleId: uuid('rule_id').notNull(),
   level: smallint('level').notNull(),
   recipientName: text('recipient_name').notNull(),
-  phone: text('phone').notNull(),
+  phone: text('phone'),
+  email: text('email'),
   channel: text('channel').notNull().default('WHATSAPP'),
   body: text('body').notNull(),
   createdAt: ts('created_at').notNull().defaultNow(),

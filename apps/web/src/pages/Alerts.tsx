@@ -36,7 +36,10 @@ const KIND_TONE: Record<AlertKind, 'neutral' | 'attention' | 'exception' | 'prog
   UNPLANNED_MOVEMENT: 'exception',
 };
 
-type View = 'OPEN' | 'ACKNOWLEDGED';
+type View = 'OPEN' | 'ACKNOWLEDGED' | 'CLOSED';
+const VIEW_LABEL: Record<View, string> = { OPEN: 'Open', ACKNOWLEDGED: 'Acknowledged', CLOSED: 'Closed' };
+const OUTCOME_LABEL = { RESOLVED: 'Dealt with', FALSE_ALARM: 'False alarm', NO_ACTION_NEEDED: 'Nothing needed doing' } as const;
+type Outcome = keyof typeof OUTCOME_LABEL;
 
 export function Alerts() {
   const { can } = useSession();
@@ -45,6 +48,7 @@ export function Alerts() {
   const [severity, setSeverity] = useState<AlertSeverity | ''>('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [acking, setAcking] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const alerts = useQuery({
     queryKey: ['alerts', view, kind, severity],
@@ -53,6 +57,7 @@ export function Alerts() {
   });
   const items = alerts.data?.items ?? [];
   const canAck = can('alert:write') && view === 'OPEN';
+  const canPick = can('alert:write') && view !== 'CLOSED';
   const allPicked = items.length > 0 && items.every((a) => picked.has(a.id));
   const flip = (id: string) =>
     setPicked((s) => {
@@ -71,7 +76,7 @@ export function Alerts() {
       />
       <div className="flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label="Alerts to show" className="flex border border-rule">
-          {(['OPEN', 'ACKNOWLEDGED'] as const).map((v) => (
+          {(['OPEN', 'ACKNOWLEDGED', 'CLOSED'] as const).map((v) => (
             <button
               key={v}
               role="tab"
@@ -82,7 +87,7 @@ export function Alerts() {
                 setPicked(new Set());
               }}
             >
-              {v === 'OPEN' ? `Open${alerts.data ? ` (${alerts.data.open})` : ''}` : 'Acknowledged'}
+              {v === 'OPEN' ? `Open${alerts.data ? ` (${alerts.data.open})` : ''}` : VIEW_LABEL[v]}
             </button>
           ))}
         </div>
@@ -103,6 +108,11 @@ export function Alerts() {
           ))}
         </Select>
         {canAck && picked.size ? <Button onClick={() => setAcking(true)}>Acknowledge {picked.size}</Button> : null}
+        {canPick && picked.size ? (
+          <Button variant="secondary" onClick={() => setClosing(true)}>
+            Close {picked.size}
+          </Button>
+        ) : null}
       </div>
       {alerts.isLoading ? (
         <Loading />
@@ -115,17 +125,17 @@ export function Alerts() {
       ) : (
         <Table
           head={[
-            canAck ? <input key="all" type="checkbox" aria-label="Select all" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(items.map((a) => a.id)))} /> : '',
+            canPick ? <input key="all" type="checkbox" aria-label="Select all" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(items.map((a) => a.id)))} /> : '',
             'When',
             'Truck',
             'What happened',
             'Trip',
-            view === 'OPEN' ? 'Where' : 'Note',
+            view === 'OPEN' ? 'Where' : view === 'CLOSED' ? 'How it ended' : 'Note',
           ]}
         >
           {items.map((a) => (
             <tr key={a.id}>
-              <Td>{canAck ? <input type="checkbox" aria-label={`Select alert for ${a.registrationNo}`} checked={picked.has(a.id)} onChange={() => flip(a.id)} /> : null}</Td>
+              <Td>{canPick ? <input type="checkbox" aria-label={`Select alert for ${a.registrationNo}`} checked={picked.has(a.id)} onChange={() => flip(a.id)} /> : null}</Td>
               <Td className="whitespace-nowrap tabular-nums">{formatDateTime(a.occurredAt)}</Td>
               <Td>
                 <Link to={`/vehicles/${a.vehicleId}`} aria-label={`Truck ${a.registrationNo}`}>
@@ -151,6 +161,11 @@ export function Alerts() {
                   ) : (
                     <span className="text-muted">Last known position on the live map</span>
                   )
+                ) : view === 'CLOSED' ? (
+                  <span>
+                    {a.outcome ? OUTCOME_LABEL[a.outcome] : ''}
+                    {a.closeNote || a.note ? <span className="block text-[13px] text-muted">{a.closeNote ?? a.note}</span> : null}
+                  </span>
                 ) : (
                   <span>{a.note ?? <span className="text-muted">No note</span>}</span>
                 )}
@@ -168,8 +183,59 @@ export function Alerts() {
           }}
         />
       ) : null}
+      {closing ? (
+        <CloseAlerts
+          ids={[...picked]}
+          onClose={(done) => {
+            setClosing(false);
+            if (done) setPicked(new Set());
+          }}
+        />
+      ) : null}
       {settingsOpen ? <SettingsSheet onClose={() => setSettingsOpen(false)} /> : null}
     </div>
+  );
+}
+
+function CloseAlerts({ ids, onClose }: { ids: string[]; onClose: (done: boolean) => void }) {
+  const [outcome, setOutcome] = useState<Outcome>('RESOLVED');
+  const [note, setNote] = useState('');
+  const close = useSave<object>('POST', '/v1/alerts/close', [['alerts']], () => onClose(true));
+  return (
+    <Sheet
+      open
+      title={`Close ${ids.length} alert${ids.length === 1 ? '' : 's'}`}
+      onClose={() => onClose(false)}
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onClose(false)}>
+            Cancel
+          </Button>
+          <Button busy={close.isPending} onClick={() => close.mutate({ ids, outcome, note: note.trim() || undefined })}>
+            Close
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-[14px]">A closed alert is finished: it is kept with your name and how it ended, and cannot be reopened.</p>
+        <Field label="How it ended">
+          {(id) => (
+            <Select id={id} value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
+              {(Object.keys(OUTCOME_LABEL) as Outcome[]).map((o) => (
+                <option key={o} value={o}>
+                  {OUTCOME_LABEL[o]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Note" hint="Optional, for example: driver took a diversion because the road was closed.">
+          {(id, d) => <Input id={id} aria-describedby={d} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
+        </Field>
+        <ErrorNote error={close.error} />
+      </div>
+    </Sheet>
   );
 }
 

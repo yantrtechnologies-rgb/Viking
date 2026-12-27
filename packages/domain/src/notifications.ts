@@ -27,17 +27,26 @@ export function normaliseIndianMobile(raw: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? `+91${d}` : null;
 }
 
+/** An empty box means "not given". */
+const blankToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
 const recipientSchema = z.object({
   name: z.string().trim().min(2).max(80),
-  phone: z
-    .string()
-    .trim()
-    .max(20)
-    .transform((v, ctx) => {
-      const n = normaliseIndianMobile(v);
-      if (!n) ctx.addIssue({ code: 'custom', message: 'Enter a 10-digit Indian mobile number' });
-      return n ?? v;
-    }),
+  /** WhatsApp number. A person needs a number, an email address, or both. */
+  phone: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .trim()
+      .max(20)
+      .transform((v, ctx) => {
+        const n = normaliseIndianMobile(v);
+        if (!n) ctx.addIssue({ code: 'custom', message: 'Enter a 10-digit Indian mobile number' });
+        return n ?? v;
+      })
+      .optional(),
+  ),
+  email: z.preprocess(blankToUndefined, z.email().max(254).transform((v) => v.toLowerCase()).optional()),
   /** 1 = told at once; 2 = told only if the alert is still unanswered after the wait. */
   level: z.union([z.literal(1), z.literal(2)]),
 });
@@ -53,11 +62,14 @@ export const notificationRuleSchema = z
   })
   .superRefine((r, ctx) => {
     const seen = new Set<string>();
-    for (const p of r.recipients) {
-      const key = `${p.level}:${p.phone}`;
-      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['recipients'], message: 'The same number is listed twice' });
-      seen.add(key);
-    }
+    r.recipients.forEach((p, i) => {
+      if (!p.phone && !p.email) ctx.addIssue({ code: 'custom', path: ['recipients', i], message: 'Give a WhatsApp number or an email address' });
+      for (const key of [p.phone ? `${p.level}:${p.phone}` : null, p.email ? `${p.level}:${p.email}` : null]) {
+        if (!key) continue;
+        if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['recipients'], message: 'The same number or address is listed twice' });
+        seen.add(key);
+      }
+    });
     if (!r.recipients.some((p) => p.level === 1)) ctx.addIssue({ code: 'custom', path: ['recipients'], message: 'Add at least one person who is told at once' });
     const second = r.recipients.some((p) => p.level === 2);
     if (second && r.escalateAfterMinutes === null) ctx.addIssue({ code: 'custom', path: ['escalateAfterMinutes'], message: 'Say how long to wait before telling the second group' });
@@ -85,7 +97,9 @@ export interface DueNotification {
   ruleId: string;
   level: 1 | 2;
   name: string;
-  phone: string;
+  channel: 'WHATSAPP' | 'EMAIL';
+  /** The phone number or the email address, by channel. */
+  to: string;
 }
 
 /** Which messages are due now. Sending each at most once is the caller's job (a unique key). */
@@ -99,7 +113,11 @@ export function dueNotifications(alerts: AlertForMatching[], rules: RuleForMatch
       const levels: Array<1 | 2> = [];
       if (ageMinutes <= NOTIFY_FRESH_MINUTES) levels.push(1);
       if (rule.escalateAfterMinutes !== null && a.status === 'OPEN' && ageMinutes >= rule.escalateAfterMinutes && ageMinutes <= ESCALATE_WITHIN_HOURS * 60) levels.push(2);
-      for (const level of levels) for (const r of rule.recipients) if (r.level === level) out.push({ alertId: a.id, ruleId: rule.id, level, name: r.name, phone: r.phone });
+      for (const level of levels) for (const r of rule.recipients) {
+        if (r.level !== level) continue;
+        if (r.phone) out.push({ alertId: a.id, ruleId: rule.id, level, name: r.name, channel: 'WHATSAPP', to: r.phone });
+        if (r.email) out.push({ alertId: a.id, ruleId: rule.id, level, name: r.name, channel: 'EMAIL', to: r.email });
+      }
     }
   }
   return out;

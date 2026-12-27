@@ -18,6 +18,7 @@ import {
 } from '@viking/domain';
 
 export const NOTIFICATION_EVENT = 'notification.whatsapp';
+export const EMAIL_NOTIFICATION_EVENT = 'notification.email';
 
 /** Start of today in India, as an instant. */
 const startOfIstDay = (now: Date) => new Date(Math.floor((now.getTime() + 330 * 60_000) / 86_400_000) * 86_400_000 - 330 * 60_000);
@@ -62,14 +63,14 @@ export async function queueNotifications(tx: Tx, tenantId: string, now = new Dat
     const body = `${d.level === 2 ? 'Not answered yet. ' : ''}${title}`;
     const [made] = await tx
       .insert(schema.notification)
-      .values({ tenantId, alertId: d.alertId, ruleId: d.ruleId, level: d.level, recipientName: d.name, phone: d.phone, body })
+      .values({ tenantId, alertId: d.alertId, ruleId: d.ruleId, level: d.level, recipientName: d.name, channel: d.channel, phone: d.channel === 'WHATSAPP' ? d.to : null, email: d.channel === 'EMAIL' ? d.to : null, body })
       .onConflictDoNothing()
       .returning({ id: schema.notification.id });
     if (!made) continue;
     await tx.insert(schema.outboxEvent).values({
       tenantId,
-      type: NOTIFICATION_EVENT,
-      payload: { notificationId: made.id, phone: d.phone, company: templateText(company?.name ?? 'your company', 60), text: body, truck: templateText(a.registrationNo, 30) },
+      type: d.channel === 'EMAIL' ? EMAIL_NOTIFICATION_EVENT : NOTIFICATION_EVENT,
+      payload: { notificationId: made.id, ...(d.channel === 'EMAIL' ? { email: d.to, name: d.name } : { phone: d.to }), company: templateText(company?.name ?? 'your company', 60), text: body, truck: templateText(a.registrationNo, 30) },
     });
     queued++;
     room--;

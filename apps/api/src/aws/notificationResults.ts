@@ -5,11 +5,12 @@ import type { NotificationChannel, NotificationResult } from '../context.js';
 
 export const notificationResultKey = (tenantId: string, id: string) => ({ pk: `T#${tenantId}`, sk: `N#${id}` });
 
-export function whatsappChannel(tableName: string, sender: string | undefined, phoneNumberId: string | undefined): NotificationChannel {
+export function whatsappChannel(tableName: string, sender: string | undefined, phoneNumberId: string | undefined, emailFrom?: string): NotificationChannel {
   const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
   return {
     sender: sender || null,
     connected: Boolean(phoneNumberId),
+    emailFrom: emailFrom || null,
     async results(tenantId, ids) {
       const out = new Map<string, NotificationResult>();
       for (let i = 0; i < ids.length; i += 100) {

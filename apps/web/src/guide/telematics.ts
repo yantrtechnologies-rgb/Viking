@@ -268,4 +268,41 @@ export const telematicsTopics: GuideTopic[] = [
       'The longest period is 7 days. Every look is written to the audit trail.',
     ],
   },
+  {
+    id: 'close-alerts-email',
+    title: 'Closing alerts, and alerts by email',
+    where: 'Tracking → Alerts, and Tracking → WhatsApp alerts',
+    who: 'Closing alerts: anyone who can manage alerts. Notification rules: the company admin.',
+    purpose: [
+      'An alert now has three stages. Open means nobody has looked. Acknowledged means someone has taken it up. Closed means it is finished, with how it ended: dealt with, a false alarm, or nothing needed doing. Closing gives you a clean list and a record of how many alerts were real.',
+      'Alert messages can also go by email. A person in a notification rule can have a WhatsApp number, an email address, or both. Email suits people who sit at a desk, such as accounts or a customer\u2019s dispatcher.',
+    ],
+    tasks: [
+      {
+        title: 'Close alerts',
+        steps: [
+          'Open Tracking → Alerts.',
+          'On the Open or Acknowledged tab, tick the alerts and click Close.',
+          'Choose how it ended, add a note if it helps, and click Close.',
+          'Closed alerts are listed on the Closed tab with how they ended.',
+        ],
+      },
+      {
+        title: 'Send an alert by email',
+        steps: [
+          'Open Tracking → WhatsApp alerts and add or change a rule.',
+          'Under "Who gets the message", type the person\u2019s email address. Leave the mobile number empty if they should only get email.',
+          'Save. The messages sent are listed lower on the same page, each marked with what happened to it.',
+        ],
+      },
+    ],
+    goodToKnow: [
+      'An open alert can be closed in one step; it is then also recorded as acknowledged by you.',
+      'A closed alert cannot be reopened or changed. What was written when it was acknowledged stays as it was.',
+      'A person who has both a number and an address gets both messages.',
+      'Emails come from viking@xolnet.in and carry a link to the Alerts page.',
+      'WhatsApp and email messages count together towards the limit of 200 messages a day.',
+      'Add only people who have agreed to get these messages.',
+    ],
+  },
 ];

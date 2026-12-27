@@ -9,7 +9,8 @@ import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sh
 
 interface Recipient {
   name: string;
-  phone: string;
+  phone?: string;
+  email?: string;
   level: 1 | 2;
 }
 interface Rule {
@@ -23,13 +24,16 @@ interface Rule {
 interface RuleList {
   sender: string | null;
   connected: boolean;
+  emailFrom?: string | null;
   dailyLimit: number;
   items: Rule[];
 }
 interface Message {
   id: string;
   recipientName: string;
-  phone: string;
+  phone: string | null;
+  email?: string | null;
+  channel?: 'WHATSAPP' | 'EMAIL';
   level: 1 | 2;
   body: string;
   createdAt: string;
@@ -71,8 +75,8 @@ export function Notifications() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="WhatsApp alerts"
-        description="Choose who gets a WhatsApp message when an alert is raised, and who is told next if nobody in the office responds."
+        title="WhatsApp and email alerts"
+        description="Choose who gets a WhatsApp message or an email when an alert is raised, and who is told next if nobody in the office responds."
         actions={canEdit ? <Button onClick={() => setEditing('new')}>Add a rule</Button> : undefined}
       />
       {rules.isLoading ? (
@@ -139,13 +143,13 @@ export function Notifications() {
                 <Td className="whitespace-nowrap">{formatDateTime(m.createdAt)}</Td>
                 <Td>
                   <div>{m.recipientName}</div>
-                  <div className="text-[13px] text-muted">{showPhone(m.phone)}</div>
+                  <div className="text-[13px] text-muted">{m.channel === 'EMAIL' ? m.email : showPhone(m.phone ?? '')}</div>
                 </Td>
                 <Td>{m.body}</Td>
                 <Td>
                   <Status value={STATE[m.state].label} tone={STATE[m.state].tone} />
                   {m.state === 'FAILED' && m.error ? <div className="mt-1 text-[13px] text-muted">{m.error}</div> : null}
-                  {m.state === 'NOT_CONNECTED' ? <div className="mt-1 text-[13px] text-muted">WhatsApp is not connected</div> : null}
+                  {m.state === 'NOT_CONNECTED' ? <div className="mt-1 text-[13px] text-muted">{m.channel === 'EMAIL' ? 'Email is not set up' : 'WhatsApp is not connected'}</div> : null}
                 </Td>
               </tr>
             ))}
@@ -158,13 +162,13 @@ export function Notifications() {
   );
 }
 
-const blank = (level: 1 | 2): Recipient => ({ name: '', phone: '', level });
+const blank = (level: 1 | 2): Recipient => ({ name: '', phone: '', email: '', level });
 
 function RuleSheet({ rule, onClose }: { rule: Rule | null; onClose: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState(rule?.name ?? '');
   const [kinds, setKinds] = useState<Set<AlertKind>>(new Set(rule?.kinds ?? ['SOS', 'BREAKDOWN']));
-  const [people, setPeople] = useState<Recipient[]>(rule?.recipients.map((p) => ({ ...p, phone: showPhone(p.phone) })) ?? [blank(1)]);
+  const [people, setPeople] = useState<Recipient[]>(rule?.recipients.map((p) => ({ ...p, phone: p.phone ? showPhone(p.phone) : '', email: p.email ?? '' })) ?? [blank(1)]);
   const [wait, setWait] = useState(rule?.escalateAfterMinutes ? String(rule.escalateAfterMinutes) : '15');
   const [active, setActive] = useState(rule?.active ?? true);
   const save = useSave<unknown>(rule ? 'PUT' : 'POST', rule ? `/v1/notification-rules/${rule.id}` : '/v1/notification-rules', [['notification-rules']], onClose);
@@ -177,7 +181,7 @@ function RuleSheet({ rule, onClose }: { rule: Rule | null; onClose: () => void }
     },
   });
   const set = (i: number, patch: Partial<Recipient>) => setPeople((list) => list.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  const filled = people.filter((p) => p.name.trim() || p.phone.trim());
+  const filled = people.filter((p) => p.name.trim() || p.phone?.trim() || p.email?.trim());
   const hasSecond = filled.some((p) => p.level === 2);
 
   return (
@@ -218,11 +222,12 @@ function RuleSheet({ rule, onClose }: { rule: Rule | null; onClose: () => void }
 
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-[14px] font-medium">Who gets the message</legend>
-          <p className="text-[13px] text-muted">Add only people who have agreed to get these messages on WhatsApp.</p>
+          <p className="text-[13px] text-muted">Give each person a WhatsApp number, an email address, or both. Add only people who have agreed to get these messages.</p>
           {people.map((p, i) => (
             <div key={i} className="grid grid-cols-1 gap-2 border border-rule p-3 sm:grid-cols-2">
               <Input aria-label={`Name of person ${i + 1}`} placeholder="Name" value={p.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={80} />
-              <Input aria-label={`WhatsApp number of person ${i + 1}`} placeholder="10-digit mobile number" inputMode="tel" value={p.phone} onChange={(e) => set(i, { phone: e.target.value })} maxLength={20} />
+              <Input aria-label={`WhatsApp number of person ${i + 1}`} placeholder="10-digit mobile number" inputMode="tel" value={p.phone ?? ''} onChange={(e) => set(i, { phone: e.target.value })} maxLength={20} />
+              <Input aria-label={`Email address of person ${i + 1}`} placeholder="Email address" type="email" value={p.email ?? ''} onChange={(e) => set(i, { email: e.target.value })} maxLength={254} />
               <Select aria-label={`When person ${i + 1} is told`} value={p.level} onChange={(e) => set(i, { level: Number(e.target.value) as 1 | 2 })}>
                 <option value={1}>Told at once</option>
                 <option value={2}>Told only if nobody responds</option>
@@ -235,7 +240,7 @@ function RuleSheet({ rule, onClose }: { rule: Rule | null; onClose: () => void }
             </div>
           ))}
           {save.errors['recipients'] ? <p className="text-[13px] text-signal">{save.errors['recipients']}</p> : null}
-          {Object.entries(save.errors).some(([k]) => k.startsWith('recipients.')) ? <p className="text-[13px] text-signal">Check each name and 10-digit mobile number.</p> : null}
+          {Object.entries(save.errors).some(([k]) => k.startsWith('recipients.')) ? <p className="text-[13px] text-signal">Check each name, 10-digit mobile number and email address. Each person needs a number or an address.</p> : null}
           {people.length < 10 ? (
             <div>
               <Button type="button" variant="secondary" onClick={() => setPeople((list) => [...list, blank(list.some((x) => x.level === 1) ? 2 : 1)])}>

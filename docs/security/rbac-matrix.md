@@ -11,6 +11,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `PUT /v1/alert-settings` | alert:write |
 | `GET /v1/alerts` | alert:read |
 | `POST /v1/alerts/acknowledge` | alert:write |
+| `POST /v1/alerts/close` | alert:write |
 | `GET /v1/attendance` | attendance:read |
 | `PUT /v1/attendance` | attendance:write |
 | `GET /v1/attendance/summary` | attendance:read |

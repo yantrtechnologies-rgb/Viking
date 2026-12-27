@@ -105,6 +105,8 @@ export interface NotificationChannel {
   sender: string | null;
   /** False until the number is registered with WhatsApp and linked; nothing is sent before that. */
   connected: boolean;
+  /** The address alert emails come from; null when email is not set up. */
+  emailFrom?: string | null;
   results(tenantId: string, ids: string[]): Promise<Map<string, NotificationResult>>;
 }
 

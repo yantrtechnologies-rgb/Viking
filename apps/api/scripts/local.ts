@@ -83,7 +83,7 @@ async function main() {
   const app = createApp({
     db,
     // No WhatsApp on this computer: rules can be set up, and messages show as not connected.
-    notifications: { sender: null, connected: false, results: async () => new Map() },
+    notifications: { sender: null, connected: false, emailFrom: null, results: async () => new Map() },
     enforceMfa: true,
     tracking,
     geo: demoGeoProvider,
