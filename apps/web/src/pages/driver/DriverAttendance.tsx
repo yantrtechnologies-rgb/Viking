@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useSession } from '../../lib/session';
 import { LEAVE_KINDS, leaveDayList, type AttendanceStatus, type LeaveBalance, type LeaveKind, type LeaveStatus } from '@viking/domain';
 import { api } from '../../lib/api';
 import { formatDate, formatNumber } from '../../lib/format';
@@ -47,7 +48,13 @@ const span = (l: Pick<Leave, 'fromDay' | 'toDay'>) => (l.fromDay === l.toDay ? f
 const useMine = () => useQuery({ queryKey: KEY, queryFn: () => api<Mine>('/v1/me/attendance') });
 
 /** Shown above the driver's trips: today's attendance with one large button. */
+/** Attendance is shown only where the company's plan includes it. */
 export function AttendanceCard() {
+  const { has } = useSession();
+  return has('ATTENDANCE') ? <AttendanceCardOnPlan /> : null;
+}
+
+function AttendanceCardOnPlan() {
   const qc = useQueryClient();
   const q = useMine();
   const mark = useMutation({

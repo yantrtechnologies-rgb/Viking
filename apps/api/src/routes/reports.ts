@@ -23,7 +23,7 @@ import {
 } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { invoiceBalances, todayIst } from '../ledger.js';
-import { requirePermission, scopeOf } from '../middleware.js';
+import { requirePermission, scopeOf, tenantHas } from '../middleware.js';
 import { tripsDetention } from '../detention.js';
 
 export const reportRoutes = new Hono<AppEnv>();
@@ -182,6 +182,7 @@ reportRoutes.get('/reports/profitability', async (c) => {
   const { from, to } = period(c);
   const by = z.enum(REPORT_GROUPS).catch('trip').parse(c.req.query('groupBy') ?? 'trip');
   const result = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    if (by === 'owner' && p.tenantId && !(await tenantHas(tx, p.tenantId, 'OWNER_CONTRIBUTION'))) throw new AppError('LIMIT_REACHED', 'Your plan does not include contribution by fleet owner. Ask Xolnet about a plan that does.');
     const trips = await tripsWithEconomics(tx, from, to);
     // Monthly hire belongs to trucks and owners; trip, customer and lane views leave it out, and the total says so.
     const hire = await monthlyHire(tx, from, to);

@@ -392,9 +392,9 @@ export function TripDetailPage() {
           </section>
           <TripCargo tripId={t.id} status={t.status} stops={t.stops} />
           <TripCosts tripId={t.id} vehicleId={t.vehicle?.id ?? null} status={t.status} />
-          <TripDetention tripId={t.id} status={t.status} />
+          {has('DETENTION') ? <TripDetention tripId={t.id} status={t.status} /> : null}
           {can('tracking:history') && can('invoice:read') && !me?.fleetOwnerId && has('BILLING_CHECK') ? <TripGpsReview tripId={t.id} /> : null}
-          <TripRoute tripId={t.id} stops={t.stops} />
+          {has('ROUTE_PLANNING') ? <TripRoute tripId={t.id} stops={t.stops} /> : null}
           {can('tracking:history') && can('trip:read') && has('LOCATION_HISTORY') ? <TripJourney tripId={t.id} /> : null}
           <TripTracking tripId={t.id} status={t.status} />
           <section className="flex flex-col gap-3">

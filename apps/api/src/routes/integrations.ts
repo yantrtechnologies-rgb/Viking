@@ -7,7 +7,7 @@ import { AppError, applyMapping, fieldMappingSchema, integrationSchema, integrat
 import { sealSecret } from '@viking/domain/envelope';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantHas, tenantOf } from '../middleware.js';
 import { relayOutbox } from '../outbox.js';
 
 export const integrationRoutes = new Hono<AppEnv>();
@@ -78,6 +78,11 @@ integrationRoutes.post('/integrations', requirePermission('integration:write'), 
     token = randomBytes(24).toString('base64url');
   }
   const row = await withScope(deps.db, scopeOf(p), async (tx) => {
+    // One GPS provider on most plans; a second and further ones need the plan that includes them.
+    if (!(await tenantHas(tx, tenantId, 'MULTI_GPS'))) {
+      const [one] = await tx.select({ id: schema.gpsIntegration.id }).from(schema.gpsIntegration).where(eq(schema.gpsIntegration.tenantId, tenantId)).limit(1);
+      if (one) throw new AppError('LIMIT_REACHED', 'Your plan includes one GPS connection. Ask Xolnet about a plan with more than one GPS provider.');
+    }
     if (fleetOwnerId) {
       const [o] = await tx.select({ id: schema.fleetOwner.id }).from(schema.fleetOwner).where(eq(schema.fleetOwner.id, fleetOwnerId));
       assertFound(o, 'Fleet owner');

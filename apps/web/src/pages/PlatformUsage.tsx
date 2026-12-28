@@ -11,6 +11,10 @@ interface Plan {
   name: string;
   fleetLimit: number;
   monthlyPrice: number;
+  perTruck?: boolean;
+  annualPrice?: number | null;
+  onboardingFee?: number | null;
+  minTrucks?: number | null;
   features?: PlanFeature[];
   historyDays?: number | null;
   geofenceLimit?: number | null;
@@ -24,6 +28,7 @@ interface UsageRow {
   planId: string | null;
   planName: string | null;
   monthlyPrice: number | null;
+  perTruck?: boolean;
   fleetLimit: number;
   activeVehicles: number;
   people: number;
@@ -49,7 +54,7 @@ export function PlatformUsage() {
   const [editing, setEditing] = useState<Plan | 'new' | null>(null);
   const usage = useQuery({ queryKey: ['platform-usage', month], queryFn: () => api<Usage>(`/v1/platform/usage?month=${month}`), enabled: /^\d{4}-\d{2}$/.test(month) });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => api<{ items: Plan[] }>('/v1/platform/plans') });
-  const assign = useSave<{ id: string; planId: string | null }>('PUT', (b) => `/v1/platform/tenants/${b.id}/plan`, [['platform-usage'], ['plans'], ['tenants']]);
+  const assign = useSave<{ id: string; planId: string | null; trucks?: number }>('PUT', (b) => `/v1/platform/tenants/${b.id}/plan`, [['platform-usage'], ['plans'], ['tenants']]);
   const offered = (plans.data?.items ?? []).filter((p) => p.active);
   const s = usage.data?.summary;
 
@@ -105,7 +110,24 @@ export function PlatformUsage() {
                         </option>
                       ))}
                   </Select>
-                  {r.monthlyPrice !== null ? <div className="mt-1 text-[13px] text-muted">{formatRupees(r.monthlyPrice)} a month</div> : null}
+                  {r.monthlyPrice !== null ? (
+                    <div className="mt-1 text-[13px] text-muted">
+                      {formatRupees(r.monthlyPrice)} a month{r.perTruck ? ` for ${num.format(r.fleetLimit)} trucks` : ''}
+                    </div>
+                  ) : null}
+                  {r.perTruck && r.planId ? (
+                    <button
+                      type="button"
+                      className="mt-1 text-[13px] text-route underline"
+                      disabled={assign.isPending}
+                      onClick={() => {
+                        const n = Number(prompt(`Trucks ${r.name} subscribes to:`, String(r.fleetLimit)));
+                        if (Number.isInteger(n) && n > 0) assign.mutate({ id: r.tenantId, planId: r.planId, trucks: n });
+                      }}
+                    >
+                      Change trucks subscribed
+                    </button>
+                  ) : null}
                 </Td>
                 <Td>
                   <span className="tabular-nums">
@@ -150,9 +172,13 @@ export function PlatformUsage() {
                 <Td>
                   <span className="font-medium">{p.name}</span> {!p.active ? <Status value="No longer offered" tone="neutral" /> : null}
                 </Td>
-                <Td className="tabular-nums">{num.format(p.fleetLimit)}</Td>
-                <Td className="tabular-nums">{formatRupees(p.monthlyPrice)}</Td>
-                <Td>{!p.features || p.features.length === PLAN_FEATURES.length ? 'Every extra' : p.features.length ? p.features.map((f) => PLAN_FEATURE_LABEL[f].name).join(', ') : 'No extras'}</Td>
+                <Td className="tabular-nums">{p.perTruck ? `As subscribed, ${num.format(p.minTrucks ?? 1)} or more` : num.format(p.fleetLimit)}</Td>
+                <Td className="tabular-nums">
+                  {formatRupees(p.monthlyPrice)}{p.perTruck ? ' a truck' : ''}
+                  {p.annualPrice ? <div className="text-[13px] text-muted">{formatRupees(p.annualPrice)} a year{p.perTruck ? ' a truck' : ''}</div> : null}
+                  {p.onboardingFee ? <div className="text-[13px] text-muted">{formatRupees(p.onboardingFee)} to set up</div> : null}
+                </Td>
+                <Td>{!p.features || p.features.length === PLAN_FEATURES.length ? 'Everything' : `${p.features.length} of ${PLAN_FEATURES.length} switches`}</Td>
                 <Td className="tabular-nums">{p.companies}</Td>
                 <Td className="text-right">
                   <Button variant="secondary" onClick={() => setEditing(p)}>
@@ -176,6 +202,10 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
   const [fleetLimit, setFleetLimit] = useState(plan ? String(plan.fleetLimit) : '');
   const [price, setPrice] = useState(plan ? String(plan.monthlyPrice) : '');
   const [active, setActive] = useState(plan?.active ?? true);
+  const [perTruck, setPerTruck] = useState(plan?.perTruck ?? false);
+  const [annual, setAnnual] = useState(plan?.annualPrice ? String(plan.annualPrice) : '');
+  const [onboarding, setOnboarding] = useState(plan?.onboardingFee ? String(plan.onboardingFee) : '');
+  const [minTrucks, setMinTrucks] = useState(plan?.minTrucks ? String(plan.minTrucks) : '');
   const [historyDays, setHistoryDays] = useState(plan?.historyDays ? String(plan.historyDays) : '');
   const [geofenceLimit, setGeofenceLimit] = useState(plan?.geofenceLimit ? String(plan.geofenceLimit) : '');
   const [features, setFeatures] = useState<Set<PlanFeature>>(new Set(plan?.features ?? PLAN_FEATURES));
@@ -186,12 +216,24 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ name, fleetLimit: Number(fleetLimit), monthlyPrice: Number(price), features: PLAN_FEATURES.filter((f) => features.has(f)), historyDays: historyDays ? Number(historyDays) : null, geofenceLimit: geofenceLimit ? Number(geofenceLimit) : null, active });
+          save.mutate({ name, fleetLimit: perTruck ? Number(minTrucks || fleetLimit || 1) : Number(fleetLimit), monthlyPrice: Number(price), perTruck, annualPrice: annual ? Number(annual) : null, onboardingFee: onboarding ? Number(onboarding) : null, minTrucks: minTrucks ? Number(minTrucks) : null, features: PLAN_FEATURES.filter((f) => features.has(f)), historyDays: historyDays ? Number(historyDays) : null, geofenceLimit: geofenceLimit ? Number(geofenceLimit) : null, active });
         }}
       >
         <Field label="Name" hint="For example: Starter." error={save.errors['name']}>
           {(id, d) => <Input id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} />}
         </Field>
+        <label className="flex items-start gap-2 text-[15px]">
+          <input type="checkbox" className="mt-1 accent-[#1e5b3f]" checked={perTruck} onChange={(e) => setPerTruck(e.target.checked)} />
+          <span>
+            Priced per truck
+            <span className="block text-[13px] text-muted">Each company subscribes to its own number of trucks and pays the price below for each one.</span>
+          </span>
+        </label>
+        {perTruck ? (
+          <Field label="Fewest trucks a company pays for" hint="For example 5." error={save.errors['minTrucks']}>
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" min={1} value={minTrucks} onChange={(e) => setMinTrucks(e.target.value)} required />}
+          </Field>
+        ) : (
         <Field
           label="Trucks allowed"
           hint={plan?.companies ? `Changing this changes the limit for the ${plan.companies} ${plan.companies === 1 ? 'company' : 'companies'} on this plan. Trucks they already have stay.` : 'Most active trucks a company on this plan can have.'}
@@ -199,13 +241,22 @@ function PlanSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }
         >
           {(id, d) => <Input id={id} aria-describedby={d} type="number" min={1} value={fleetLimit} onChange={(e) => setFleetLimit(e.target.value)} required />}
         </Field>
-        <Field label="Price a month (₹)" hint="Before GST. Viking records this; it does not bill the company." error={save.errors['monthlyPrice']}>
+        )}
+        <Field label={perTruck ? 'Price a month for each truck (₹)' : 'Price a month (₹)'} hint="Before GST. Viking records this; it does not bill the company." error={save.errors['monthlyPrice']}>
           {(id, d) => <Input id={id} aria-describedby={d} type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required />}
         </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={perTruck ? 'Price a year for each truck (₹)' : 'Price a year (₹)'} hint="Optional." error={save.errors['annualPrice']}>
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" min={0} step="0.01" value={annual} onChange={(e) => setAnnual(e.target.value)} />}
+          </Field>
+          <Field label="One-time set-up fee (₹)" hint="Optional." error={save.errors['onboardingFee']}>
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" min={0} step="0.01" value={onboarding} onChange={(e) => setOnboarding(e.target.value)} />}
+          </Field>
+        </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-[14px] font-medium">What the plan includes</legend>
           <p className="text-[13px] text-muted">
-            Trips, invoices, the live map and alerts in the app are part of every plan. These are the extras.
+            Trips, the driver app, invoices and receipts, fuel and expense entry, the live map, marked places, trucks and people are part of every plan. These are the parts a plan switches on.
             {plan?.companies ? ` Changes apply at once to the ${plan.companies} ${plan.companies === 1 ? 'company' : 'companies'} on this plan.` : ''}
           </p>
           {PLAN_FEATURES.map((f) => (

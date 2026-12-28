@@ -366,8 +366,8 @@ export function VehicleDetail() {
           </Table>
         )}
       </section>
-      {!me.fleetOwnerId ? <VehicleMaintenance vehicleId={id} registrationNo={v.registrationNo} editable={can('maintenance:write')} /> : null}
-      {!me.fleetOwnerId ? <VehicleTyres vehicleId={id} editable={can('maintenance:write')} /> : null}
+      {!me.fleetOwnerId && has('MAINTENANCE') ? <VehicleMaintenance vehicleId={id} registrationNo={v.registrationNo} editable={can('maintenance:write')} /> : null}
+      {!me.fleetOwnerId && has('TYRES') ? <VehicleTyres vehicleId={id} editable={can('maintenance:write')} /> : null}
       <VehicleDevices vehicleId={id} />
       {can('integration:write') ? <VehicleDataConsent vehicleId={id} /> : null}
       {editing ? <EditVehicle vehicle={v} onClose={() => setEditing(false)} /> : null}

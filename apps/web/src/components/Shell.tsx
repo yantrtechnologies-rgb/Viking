@@ -41,7 +41,7 @@ import {
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Assistant } from './Assistant';
-import type { Permission } from '@viking/domain';
+import type { Permission, PlanFeature } from '@viking/domain';
 import { useSession } from '../lib/session';
 import { cn } from './ui';
 import { useInboxCount } from '../pages/Inbox';
@@ -54,6 +54,8 @@ interface NavItem {
   permission?: Permission;
   anyOf?: Permission[];
   operatorOnly?: boolean;
+  /** Shown only when the company's plan includes this. */
+  feature?: PlanFeature;
 }
 
 interface NavGroup {
@@ -67,7 +69,7 @@ const companyNav: NavGroup[] = [
   {
     items: [
       { to: '/', label: 'Overview', icon: Gauge, operatorOnly: true },
-      { to: '/inbox', label: 'Inbox', icon: InboxIcon, operatorOnly: true },
+      { to: '/inbox', label: 'Inbox', icon: InboxIcon, operatorOnly: true, feature: 'DISCREPANCIES_INBOX' },
     ],
   },
   {
@@ -75,8 +77,8 @@ const companyNav: NavGroup[] = [
     icon: Route,
     items: [
       { to: '/trips', label: 'Trips', icon: Route, anyOf: ['trip:read', 'trip:progress'] },
-      { to: '/regular-bookings', label: 'Regular bookings', icon: Repeat, permission: 'trip:read', operatorOnly: true },
-      { to: '/discrepancies', label: 'Discrepancies', icon: PackageX, permission: 'pod:verify' },
+      { to: '/regular-bookings', label: 'Regular bookings', icon: Repeat, permission: 'trip:read', operatorOnly: true, feature: 'REGULAR_BOOKINGS' },
+      { to: '/discrepancies', label: 'Discrepancies', icon: PackageX, permission: 'pod:verify', feature: 'DISCREPANCIES_INBOX' },
     ],
   },
   {
@@ -85,8 +87,8 @@ const companyNav: NavGroup[] = [
     items: [
       { to: '/map', label: 'Live fleet', icon: MapPinned, permission: 'vehicle:read' },
       { to: '/alerts', label: 'Alerts', icon: Siren, permission: 'alert:read' },
-      { to: '/whatsapp-alerts', label: 'WhatsApp alerts', icon: MessageCircle, permission: 'alert:read', operatorOnly: true },
-      { to: '/routes', label: 'Routes', icon: Signpost, permission: 'vehicle:read', operatorOnly: true },
+      { to: '/whatsapp-alerts', label: 'WhatsApp alerts', icon: MessageCircle, permission: 'alert:read', operatorOnly: true, feature: 'ALERT_MESSAGES' },
+      { to: '/routes', label: 'Routes', icon: Signpost, permission: 'vehicle:read', operatorOnly: true, feature: 'ROUTE_PLANNING' },
       { to: '/geofences', label: 'Geofences', icon: Hexagon, permission: 'vehicle:read', operatorOnly: true },
       { to: '/connections', label: 'GPS connections', icon: Satellite, permission: 'integration:write' },
       { to: '/trackers', label: 'Trackers', icon: Radio, permission: 'device:write', operatorOnly: true },
@@ -97,8 +99,8 @@ const companyNav: NavGroup[] = [
     icon: Building2,
     items: [
       { to: '/customers', label: 'Customers', icon: Building2, permission: 'customer:read' },
-      { to: '/quotations', label: 'Quotations', icon: FileSignature, permission: 'quote:read', operatorOnly: true },
-      { to: '/rates', label: 'Rate cards', icon: Tags, permission: 'rate:read', operatorOnly: true },
+      { to: '/quotations', label: 'Quotations', icon: FileSignature, permission: 'quote:read', operatorOnly: true, feature: 'QUOTATIONS' },
+      { to: '/rates', label: 'Rate cards', icon: Tags, permission: 'rate:read', operatorOnly: true, feature: 'RATE_CARDS' },
     ],
   },
   {
@@ -108,16 +110,16 @@ const companyNav: NavGroup[] = [
       { to: '/invoices', label: 'Invoices', icon: ReceiptIndianRupee, permission: 'invoice:read', operatorOnly: true },
       { to: '/receivables', label: 'Receivables', icon: Landmark, permission: 'invoice:read', operatorOnly: true },
       { to: '/costs', label: 'Fuel and expenses', icon: Fuel, anyOf: ['expense:read', 'expense:write'] },
-      { to: '/revenue-protection', label: 'Revenue protection', icon: ShieldAlert, permission: 'leakage:read', operatorOnly: true },
-      { to: '/tally', label: 'Tally', icon: BookOpenCheck, permission: 'accounts:export', operatorOnly: true },
+      { to: '/revenue-protection', label: 'Revenue protection', icon: ShieldAlert, permission: 'leakage:read', operatorOnly: true, feature: 'REVENUE_PROTECTION' },
+      { to: '/tally', label: 'Tally', icon: BookOpenCheck, permission: 'accounts:export', operatorOnly: true, feature: 'TALLY' },
     ],
   },
   {
     label: 'Vendors',
     icon: Handshake,
     items: [
-      { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read' },
-      { to: '/settlements', label: 'Settlements', icon: HandCoins, permission: 'settlement:read' },
+      { to: '/fleet-owners', label: 'Fleet owners', icon: Handshake, permission: 'fleet_owner:read', feature: 'FLEET_OWNERS' },
+      { to: '/settlements', label: 'Settlements', icon: HandCoins, permission: 'settlement:read', feature: 'FLEET_OWNERS' },
     ],
   },
   {
@@ -125,30 +127,30 @@ const companyNav: NavGroup[] = [
     icon: Truck,
     items: [
       { to: '/vehicles', label: 'Vehicles', icon: Truck, permission: 'vehicle:read' },
-      { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'vehicle:read', operatorOnly: true },
-      { to: '/tyres', label: 'Tyres', icon: CircleDot, permission: 'vehicle:read', operatorOnly: true },
-      { to: '/stock', label: 'Stock', icon: Boxes, permission: 'inventory:read', operatorOnly: true },
+      { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'vehicle:read', operatorOnly: true, feature: 'MAINTENANCE' },
+      { to: '/tyres', label: 'Tyres', icon: CircleDot, permission: 'vehicle:read', operatorOnly: true, feature: 'TYRES' },
+      { to: '/stock', label: 'Stock', icon: Boxes, permission: 'inventory:read', operatorOnly: true, feature: 'INVENTORY' },
     ],
   },
   {
     label: 'Reports',
     icon: TrendingUp,
     items: [
-      { to: '/profitability', label: 'Profitability', icon: TrendingUp, permission: 'report:read', operatorOnly: true },
-      { to: '/scorecards', label: 'Scorecards', icon: Award, permission: 'report:read', operatorOnly: true },
-      { to: '/savings', label: 'Savings', icon: PiggyBank, permission: 'report:read', operatorOnly: true },
-      { to: '/roi', label: 'ROI', icon: Calculator, permission: 'report:read', operatorOnly: true },
+      { to: '/profitability', label: 'Profitability', icon: TrendingUp, permission: 'report:read', operatorOnly: true, feature: 'PROFITABILITY' },
+      { to: '/scorecards', label: 'Scorecards', icon: Award, permission: 'report:read', operatorOnly: true, feature: 'SCORECARDS' },
+      { to: '/savings', label: 'Savings', icon: PiggyBank, permission: 'report:read', operatorOnly: true, feature: 'SAVINGS_ROI' },
+      { to: '/roi', label: 'ROI', icon: Calculator, permission: 'report:read', operatorOnly: true, feature: 'SAVINGS_ROI' },
     ],
   },
   {
     label: 'Team',
     icon: Users,
     items: [
-      { to: '/my-attendance', label: 'My attendance', icon: CalendarCheck, permission: 'attendance:self', operatorOnly: true },
-      { to: '/attendance', label: 'Attendance', icon: CalendarDays, permission: 'attendance:read', operatorOnly: true },
+      { to: '/my-attendance', label: 'My attendance', icon: CalendarCheck, permission: 'attendance:self', operatorOnly: true, feature: 'ATTENDANCE' },
+      { to: '/attendance', label: 'Attendance', icon: CalendarDays, permission: 'attendance:read', operatorOnly: true, feature: 'ATTENDANCE' },
       { to: '/people', label: 'People', icon: Users, permission: 'user:read' },
       { to: '/roles', label: 'Roles', icon: UserRoundCog, permission: 'role:read' },
-      { to: '/audit', label: 'Audit trail', icon: ClipboardList, permission: 'audit:read' },
+      { to: '/audit', label: 'Audit trail', icon: ClipboardList, permission: 'audit:read', feature: 'AUDIT_TRAIL' },
     ],
   },
   { items: [{ to: '/help', label: 'Help', icon: LifeBuoy }] },
@@ -182,14 +184,14 @@ function readOpenGroups(): string[] {
 }
 
 export function Shell() {
-  const { me, can, signOut } = useSession();
+  const { me, can, has, signOut } = useSession();
   const { pathname } = useLocation();
   const vendor = Boolean(me.fleetOwnerId);
   const allowed = (me.tenantId ? companyNav : platformNav)
     .map((g) => ({
       ...g,
       items: g.items.filter(
-        (i) => (!i.permission || can(i.permission)) && (!i.anyOf || i.anyOf.some(can)) && !(i.operatorOnly && vendor),
+        (i) => (!i.permission || can(i.permission)) && (!i.anyOf || i.anyOf.some(can)) && !(i.operatorOnly && vendor) && (!i.feature || has(i.feature)),
       ),
     }))
     .filter((g) => g.items.length > 0);
@@ -218,7 +220,7 @@ export function Shell() {
   const phoneItems = groups.find((g) => g.label === phoneGroup)?.items ?? [];
   const topItems = groups.filter((g) => !g.label).flatMap((g) => g.items);
 
-  const inboxCount = useInboxCount(Boolean(me.tenantId) && !vendor);
+  const inboxCount = useInboxCount(Boolean(me.tenantId) && !vendor && has('DISCREPANCIES_INBOX'));
   const orgName = me.tenantId ? (vendor ? me.fleetOwnerName : me.tenantName) : 'Viking platform';
   const subtitle = me.tenantId ? (vendor ? `Fleet owner with ${me.tenantName}` : me.fullName) : 'Platform administration';
 

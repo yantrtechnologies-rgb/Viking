@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fleetHeadroom, istMonthBounds } from '@viking/domain';
 import { todayIst } from '../src/ledger.js';
+import { PLAN_FEATURES } from '@viking/domain';
 import { createHarness, platformAdmin, user, type Harness } from './harness.js';
 
 let h: Harness;
@@ -46,9 +47,9 @@ describe('plans and usage', () => {
     expect((await h.call('GET', '/v1/platform/plans', adminA())).status).toBe(403);
     expect((await h.call('GET', '/v1/platform/usage', adminA())).status).toBe(403);
     expect((await h.call('POST', '/v1/platform/plans', adminA(), { name: 'Free', fleetLimit: 9999, monthlyPrice: 0 })).status).toBe(403);
-    starter = (await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Starter', fleetLimit: 10, monthlyPrice: 4999 }), 201)).id;
+    starter = (await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Local Ten', fleetLimit: 10, monthlyPrice: 4999 }), 201)).id;
     growth = (await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Growth', fleetLimit: 50, monthlyPrice: 14999 }), 201)).id;
-    expect((await h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'starter', fleetLimit: 5, monthlyPrice: 1 })).status).toBe(409);
+    expect((await h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'local ten', fleetLimit: 5, monthlyPrice: 1 })).status).toBe(409);
     // A company cannot read the plan table even with direct SQL: the database refuses.
     const rows = await h.pg.query(`select set_config('app.tenant_id', '${a}', false)`).then(() => h.pg.query('select * from plan'));
     expect(rows.rows).toHaveLength(0);
@@ -74,12 +75,12 @@ describe('plans and usage', () => {
     await ok(h.call('POST', '/v1/vehicles', adminA(), third), 201);
     const u = await usage();
     expect(u.summary).toMatchObject({ monthlyRevenue: 4999, withoutPlan: 1, nearLimit: 0 });
-    expect(u.items.find((i) => i.tenantId === a)).toMatchObject({ planName: 'Starter', monthlyPrice: 4999, activeVehicles: 3 });
-    expect((await ok(h.call('GET', '/v1/platform/plans', platformAdmin))).items.map((p: any) => [p.name, p.companies])).toEqual([['Starter', 1], ['Growth', 0]]);
+    expect(u.items.find((i) => i.tenantId === a)).toMatchObject({ planName: 'Local Ten', monthlyPrice: 4999, activeVehicles: 3 });
+    expect((await ok(h.call('GET', '/v1/platform/plans', platformAdmin))).items.filter((p: any) => !p.perTruck).map((p: any) => [p.name, p.companies])).toEqual([['Local Ten', 1], ['Growth', 0]]);
   });
 
   it('changing a plan changes the allowance of the companies on it', async () => {
-    await ok(h.call('PUT', `/v1/platform/plans/${starter}`, platformAdmin, { name: 'Starter', fleetLimit: 15, monthlyPrice: 5999 }));
+    await ok(h.call('PUT', `/v1/platform/plans/${starter}`, platformAdmin, { name: 'Local Ten', fleetLimit: 15, monthlyPrice: 5999 }));
     expect((await usage()).items.find((i) => i.tenantId === a)).toMatchObject({ fleetLimit: 15, monthlyPrice: 5999 });
     await ok(h.call('PUT', `/v1/platform/plans/${growth}`, platformAdmin, { name: 'Growth', fleetLimit: 50, monthlyPrice: 14999, active: false }));
     expect((await h.call('PUT', `/v1/platform/tenants/${b}/plan`, platformAdmin, { planId: growth })).status).toBe(400);
@@ -97,11 +98,11 @@ describe('what a plan includes', () => {
   it('a company with no plan, or on a plan that lists nothing, has every add-on', async () => {
     const hq = (await h.call('GET', '/v1/branches', adminB())).body.items[0].id;
     truckB = (await ok(h.call('POST', '/v1/vehicles', adminB(), { branchId: hq, registrationNo: 'OD17B0001', vehicleType: 'Truck' }), 201)).id;
-    expect((await ok(h.call('GET', '/v1/me', adminB()))).features).toHaveLength(6);
+    expect((await ok(h.call('GET', '/v1/me', adminB()))).features).toHaveLength(PLAN_FEATURES.length);
     expect((await h.call('GET', `/v1/vehicles/${truckB}/fuel-sensor`, adminB())).status).toBe(200);
     // A plan made without saying what it includes has everything.
     const all = await ok(h.call('POST', '/v1/platform/plans', platformAdmin, { name: 'Everything', fleetLimit: 20, monthlyPrice: 9999 }), 201);
-    expect(all.features).toHaveLength(6);
+    expect(all.features).toHaveLength(PLAN_FEATURES.length);
   });
 
   it('a plan without an add-on closes it on the server, and says why', async () => {

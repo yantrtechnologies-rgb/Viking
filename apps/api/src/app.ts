@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { schema, withScope } from '@viking/db';
 import type { AppEnv, Deps } from './context.js';
 import { toResponse } from './http.js';
-import { authenticate, requirePermission } from './middleware.js';
+import { authenticate, planGate, requirePermission } from './middleware.js';
 import { accessRoutes } from './routes/access.js';
 import { branchRoutes } from './routes/branches.js';
 import { customerRoutes } from './routes/customers.js';
@@ -71,6 +71,8 @@ export function createApp(deps: Deps, log: (msg: string, data?: unknown) => void
 
   const v1 = new Hono<AppEnv>();
   v1.use('*', authenticate(deps));
+  // What the company's plan includes, checked once here for every route.
+  v1.use('*', planGate());
   v1.get('/me', async (c) => {
     const p = c.get('principal');
     const names = p.tenantId

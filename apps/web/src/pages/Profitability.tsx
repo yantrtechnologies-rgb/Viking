@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useSession } from '../lib/session';
 import { REPORT_GROUPS, type ProfitRow, type ReportGroup } from '@viking/domain';
 import { api } from '../lib/api';
 import { formatDate, formatMoney } from '../lib/format';
@@ -69,6 +70,7 @@ const money = (x: number) => (x ? formatMoney(x) : '–');
 const marginClass = (m: number | null) => (m === null ? 'text-muted' : m < 0 ? 'text-[#a3341f]' : m < 10 ? 'text-[#8a5a00]' : '');
 
 export function Profitability() {
+  const { has } = useSession();
   const [period, setPeriod] = useState(() => {
     const p = presetPeriods()[0]!;
     return { from: p.from, to: p.to };
@@ -85,7 +87,7 @@ export function Profitability() {
       />
       <PeriodPicker value={period} onChange={setPeriod} />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Group by">
-        {REPORT_GROUPS.map((g) => (
+        {REPORT_GROUPS.filter((g) => g !== 'owner' || has('OWNER_CONTRIBUTION')).map((g) => (
           <Button key={g} variant={by === g ? 'primary' : 'secondary'} onClick={() => setBy(g)}>{GROUP_LABEL[g]}</Button>
         ))}
       </div>

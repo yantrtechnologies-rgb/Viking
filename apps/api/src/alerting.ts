@@ -12,6 +12,7 @@ import {
   evaluateTruck,
   freshMemory,
   hasFeature,
+  ALERT_KIND_FEATURE,
   lateDeliveries,
   type AlertSettings,
   type Fence,
@@ -67,6 +68,9 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
             inArray(schema.trip.status, [...LATE_STAGES]),
           ),
         );
+      // Running-late alerts are part of the speeding and stop alerts a plan may leave out.
+      const [latePlan] = await tx.select({ features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, tenantId));
+      if (!hasFeature(latePlan?.features, 'DRIVING_ALERTS')) return;
       const late = lateDeliveries(
         pending.map((d) => ({ tripId: d.tripId, stopId: d.stopId, stopName: d.stopName, vehicleId: d.vehicleId!, plannedAt: d.plannedAt!.toISOString() })),
         settings.delayMinutes,
@@ -157,6 +161,9 @@ export async function runAlertCheck(deps: { db: Database; tracking: TrackingStor
             });
           }
         }
+        // Raise only the kinds of alert the company's plan includes.
+        const allowed = out.alerts.filter((a) => !ALERT_KIND_FEATURE[a.kind] || hasFeature(plan?.features, ALERT_KIND_FEATURE[a.kind]!));
+        out.alerts.splice(0, out.alerts.length, ...allowed);
         if (out.alerts.length) {
           const inserted = await tx
             .insert(schema.alert)

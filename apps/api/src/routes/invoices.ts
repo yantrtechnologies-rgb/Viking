@@ -5,6 +5,7 @@ import { enqueueEvent, schema, withScope, writeAudit, type Tx } from '@viking/db
 import {
   amountInWords,
   AppError,
+  hasFeature,
   billingSettingsSchema,
   computeInvoice,
   financialYear,
@@ -80,7 +81,11 @@ async function prepare(tx: Tx, sacCode: string, customerId: string, tripIds: str
         .where(and(inArray(schema.expense.tripId, ids), eq(schema.expense.status, 'APPROVED'), eq(schema.expense.recoverable, true)))
         .orderBy(asc(schema.expense.incurredAt))
     : [];
-  const detention = includeCharges ? await tripsDetention(tx, ids) : new Map<string, TripDetention>();
+  // Detention is charged only where the company's plan includes it.
+  const [co] = ids.length
+    ? await tx.select({ features: schema.tenant.features }).from(schema.tenant).innerJoin(schema.trip, eq(schema.trip.tenantId, schema.tenant.id)).where(eq(schema.trip.id, ids[0]!))
+    : [];
+  const detention = includeCharges && hasFeature(co?.features, 'DETENTION') ? await tripsDetention(tx, ids) : new Map<string, TripDetention>();
   const lines: Prepared['lines'] = [];
   for (const { trip, registrationNo } of trips) {
     const route = stops.filter((s) => s.tripId === trip.id);

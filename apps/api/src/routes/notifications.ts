@@ -6,7 +6,7 @@ import { schema, withScope, writeAudit } from '@viking/db';
 import { AppError, NOTIFICATION_DAILY_LIMIT, describeAlert, notificationRuleSchema, type AlertKind, type NotificationState } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
-import { requireFeature, requirePermission, scopeOf, tenantOf } from '../middleware.js';
+import { requireFeature, requirePermission, scopeOf, tenantHas, tenantOf } from '../middleware.js';
 
 export const notificationRoutes = new Hono<AppEnv>();
 
@@ -31,6 +31,7 @@ notificationRoutes.post('/notification-rules', requirePermission('notification:w
   const tenantId = tenantOf(p);
   const input = await parseBody(c, notificationRuleSchema);
   const row = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
+    if (input.escalateAfterMinutes !== null && !(await tenantHas(tx, tenantId, 'ESCALATIONS'))) throw new AppError('LIMIT_REACHED', 'Your plan does not include telling a second group when nobody responds. Remove the second group, or ask Xolnet about a plan that includes escalations.');
     const [made] = await tx.insert(schema.notificationRule).values({ tenantId, ...input, createdBy: p.userId }).returning();
     const created = assertFound(made, 'Rule');
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'notification_rule.created', entity: 'notification_rule', entityId: created.id, after: input });
@@ -47,6 +48,7 @@ notificationRoutes.put('/notification-rules/:id', requirePermission('notificatio
   const row = await withScope(c.get('deps').db, scopeOf(p), async (tx) => {
     const [before] = await tx.select().from(schema.notificationRule).where(eq(schema.notificationRule.id, id));
     assertFound(before, 'Rule');
+    if (input.escalateAfterMinutes !== null && !(await tenantHas(tx, tenantId, 'ESCALATIONS'))) throw new AppError('LIMIT_REACHED', 'Your plan does not include telling a second group when nobody responds. Remove the second group, or ask Xolnet about a plan that includes escalations.');
     // A changed rule covers only alerts raised from now on, so nobody gets a burst of old ones.
     const [saved] = await tx.update(schema.notificationRule).set({ ...input, updatedAt: new Date() }).where(eq(schema.notificationRule.id, id)).returning();
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'notification_rule.updated', entity: 'notification_rule', entityId: id, before, after: input });

@@ -142,7 +142,7 @@ const platform = { tenantId: null, platformAdmin: true } as const;
 
 platformRoutes.get('/plans', async (c) => {
   const out = await withScope(c.get('deps').db, platform, async (tx) => {
-    const plans = await tx.select().from(schema.plan).orderBy(asc(schema.plan.fleetLimit), asc(schema.plan.name));
+    const plans = await tx.select().from(schema.plan).orderBy(asc(schema.plan.monthlyPrice), asc(schema.plan.name));
     const tenants = await tx.select({ planId: schema.tenant.planId }).from(schema.tenant);
     return plans.map((p) => ({ ...p, companies: tenants.filter((t) => t.planId === p.id).length }));
   });
@@ -172,7 +172,8 @@ platformRoutes.put('/plans/:id', async (c) => {
     // Companies on the plan get its new truck allowance. Trucks already added stay; the limit
     // only stops new ones.
     // The same goes for what the plan includes.
-    await tx.update(schema.tenant).set({ fleetLimit: input.fleetLimit, features: input.features, historyDays: input.historyDays ?? null, geofenceLimit: input.geofenceLimit ?? null, updatedAt: new Date() }).where(eq(schema.tenant.planId, id));
+    // A plan priced per truck leaves each company its own truck count.
+    await tx.update(schema.tenant).set({ ...(input.perTruck ? {} : { fleetLimit: input.fleetLimit }), features: input.features, historyDays: input.historyDays ?? null, geofenceLimit: input.geofenceLimit ?? null, updatedAt: new Date() }).where(eq(schema.tenant.planId, id));
     return saved;
   });
   return c.json(row);
@@ -181,7 +182,7 @@ platformRoutes.put('/plans/:id', async (c) => {
 /** Puts a company on a plan (or takes it off one). The plan's truck allowance becomes the company's. */
 platformRoutes.put('/tenants/:id/plan', async (c) => {
   const id = idParam(c);
-  const { planId } = await parseBody(c, assignPlanSchema);
+  const { planId, trucks } = await parseBody(c, assignPlanSchema);
   const row = await withScope(c.get('deps').db, platform, async (tx) => {
     const [t] = await tx.select().from(schema.tenant).where(eq(schema.tenant.id, id));
     const before = assertFound(t, 'Tenant');
@@ -195,7 +196,8 @@ platformRoutes.put('/tenants/:id/plan', async (c) => {
       const [p] = await tx.select().from(schema.plan).where(eq(schema.plan.id, planId));
       const plan = assertFound(p, 'Plan');
       if (!plan.active) throw new AppError('VALIDATION', 'This plan is no longer offered');
-      fleetLimit = plan.fleetLimit;
+      // Priced per truck: the company subscribes to its own number of trucks, never fewer than the plan's minimum.
+      fleetLimit = plan.perTruck ? Math.max(trucks ?? before.fleetLimit, plan.minTrucks ?? 1) : plan.fleetLimit;
       planName = plan.name;
       features = plan.features;
       historyDays = plan.historyDays;
@@ -260,7 +262,8 @@ platformRoutes.get('/usage', async (c) => {
       status: t.status,
       planId: t.planId,
       planName: plan?.name ?? null,
-      monthlyPrice: plan?.monthlyPrice ?? null,
+      monthlyPrice: plan ? (plan.perTruck ? plan.monthlyPrice * t.fleetLimit : plan.monthlyPrice) : null,
+      perTruck: plan?.perTruck ?? false,
       fleetLimit: t.fleetLimit,
       ...used,
       fleet: fleetHeadroom(used.activeVehicles, t.fleetLimit),

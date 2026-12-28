@@ -1,5 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { PLAN_COMPARISON, STANDARD_PLANS } from '@viking/domain';
 import { Highway } from '../components/Highway';
+
+const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+const TIER = { S: 0, P: 1, E: 2 } as const;
 
 /** What Viking does, said the way a transport office would say it. The first four match the trucks on the road above. */
 const LANES: Array<{ name: string; colour: string; line: string; does: string[] }> = [
@@ -107,6 +111,9 @@ export function Landing({ children }: { children: ReactNode }) {
           <nav aria-label="On this page" className="flex items-center gap-6 text-[15px]">
             <a href="#problems-heading" className="hidden text-[#dfe4ea] hover:text-white sm:inline">
               Problems it solves
+            </a>
+            <a href="#pricing" className="hidden text-[#dfe4ea] hover:text-white sm:inline">
+              Pricing
             </a>
             <a href="#what-viking-does" className="hidden text-[#dfe4ea] hover:text-white sm:inline">
               What it does
@@ -221,6 +228,126 @@ export function Landing({ children }: { children: ReactNode }) {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section id="pricing" aria-labelledby="pricing-heading" className="bg-surface">
+          <div className="mx-auto max-w-[1180px] px-6 py-16 lg:py-20">
+            <h2 id="pricing-heading" className="text-[clamp(26px,3.4vw,38px)] font-semibold leading-[1.1] tracking-[-0.01em]">
+              Three plans, priced per truck
+            </h2>
+            <p className="mt-3 max-w-[62ch] text-[17px] leading-relaxed text-ink-soft">
+              Pay for the trucks you run. Driver logins, trips and invoices are not counted or capped.
+            </p>
+
+            <div className="mt-10 grid gap-y-10 md:grid-cols-3">
+              {STANDARD_PLANS.map((p, i) => (
+                <div key={p.name} className={`flex flex-col md:px-8 ${i === 0 ? 'md:pl-0' : 'md:border-l-2 md:border-dashed md:border-rule'} ${i === 2 ? 'md:pr-0' : ''}`}>
+                  <h3 className="font-plate text-[26px] font-bold leading-none">{p.name}</h3>
+                  <p className="mt-2 text-[15px] text-muted">
+                    {p.aim}. For {p.forWhom.toLowerCase()}.
+                  </p>
+                  <p className="mt-5 font-plate text-[46px] font-bold leading-none tabular-nums">{rupees(p.perTruckMonthly)}</p>
+                  <p className="mt-1 text-[15px] text-ink-soft">a truck, each month</p>
+                  <ul className="mt-6 flex flex-col gap-2 text-[16px] leading-snug">
+                    {p.headline.map((h) => (
+                      <li key={h} className={`border-l-[3px] pl-3 ${i === 2 ? 'border-route' : 'border-rule'}`}>
+                        {h}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-12 overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-left text-[16px]">
+                <caption className="sr-only">Commercial terms for each plan</caption>
+                <thead>
+                  <tr className="border-b-2 border-ink text-[15px]">
+                    <th scope="col" className="py-2 pr-4 font-semibold">Terms</th>
+                    {STANDARD_PLANS.map((p) => (
+                      <th key={p.name} scope="col" className="py-2 pr-4 font-plate text-[18px] font-bold">
+                        {p.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {(
+                    [
+                      ['Each truck, paid monthly', (p) => rupees(p.perTruckMonthly)],
+                      ['Each truck, paid yearly (one month free)', (p) => rupees(p.perTruckAnnual)],
+                      ['One-time implementation', (p) => rupees(p.onboardingFee)],
+                      ['Smallest subscription', (p) => `${p.minTrucks} trucks`],
+                      ['Support', (p) => p.support],
+                      ['Business reviews', (p) => p.reviews],
+                    ] as Array<[string, (p: (typeof STANDARD_PLANS)[number]) => string]>
+                  ).map(([label, value]) => (
+                    <tr key={label} className="border-b border-rule">
+                      <th scope="row" className="py-2.5 pr-4 font-normal text-ink-soft">{label}</th>
+                      {STANDARD_PLANS.map((p) => (
+                        <td key={p.name} className="py-2.5 pr-4 font-medium">
+                          {value(p)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <details className="mt-10">
+              <summary className="cursor-pointer text-[17px] font-semibold text-route underline underline-offset-4">Compare every feature</summary>
+              <div className="mt-6 overflow-x-auto">
+                <table className="w-full min-w-[640px] border-collapse text-left text-[15px]">
+                  <caption className="sr-only">Which plan includes each feature</caption>
+                  <thead>
+                    <tr className="border-b-2 border-ink">
+                      <th scope="col" className="py-2 pr-4 font-semibold">Feature</th>
+                      {STANDARD_PLANS.map((p) => (
+                        <th key={p.name} scope="col" className="w-[120px] py-2 text-center font-plate text-[17px] font-bold">
+                          {p.name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  {PLAN_COMPARISON.map((g) => (
+                    <tbody key={g.group}>
+                      <tr>
+                        <th scope="colgroup" colSpan={4} className="bg-paper px-2 py-2 font-plate text-[17px] font-bold">
+                          {g.group}
+                        </th>
+                      </tr>
+                      {g.rows.map(([feature, from]) => (
+                        <tr key={feature} className="border-b border-rule-soft">
+                          <th scope="row" className="py-2 pr-4 font-normal">{feature}</th>
+                          {STANDARD_PLANS.map((p, i) => (
+                            <td key={p.name} className="py-2 text-center">
+                              {i >= TIER[from] ? <span className="font-bold text-route" aria-label="Included">✓</span> : <span className="text-muted" aria-label="Not included">–</span>}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
+            </details>
+
+            <ul className="mt-8 flex max-w-[80ch] flex-col gap-1.5 text-[14px] leading-relaxed text-muted">
+              <li>Prices are before GST. Hardware, SIM cards and WhatsApp message charges are billed separately.</li>
+              <li>GPS and WhatsApp need a compatible connected service. Tally works by importing files, not live sync.</li>
+              <li>Contribution is freight revenue less the direct trip costs recorded in Viking. It is not net profit.</li>
+              <li>The AI assistant answers how-to questions about Viking from its Help guide.</li>
+            </ul>
+            <p className="mt-6 text-[17px]">
+              To see Viking on your own fleet, write to{' '}
+              <a href="mailto:viking@xolnet.in?subject=Viking%20demonstration" className="font-semibold text-route underline underline-offset-4">
+                viking@xolnet.in
+              </a>
+              .
+            </p>
+          </div>
         </section>
 
         <section aria-labelledby="vehicles-heading" className="bg-ink py-14 text-white">

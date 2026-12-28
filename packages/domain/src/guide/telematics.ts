@@ -381,8 +381,9 @@ export const telematicsTopics: GuideTopic[] = [
     where: 'For Xolnet: Platform → Plans and usage. For a company: shown as a note where an extra is not included.',
     who: 'Only the platform admin at Xolnet sets what a plan includes.',
     purpose: [
-      'Trips, invoices, payments, the live map and alerts in the app are part of every plan. Five extras can be included in a plan or left out: location history, GPS connections, alert messages, fuel from the tracker, and the GPS check before billing.',
-      'When an extra is left out, the company does not see it, and the server refuses it even if someone asks for it directly. A company that is on no plan, or on a plan that includes every extra, sees no difference from before.',
+      'Viking is sold as three plans priced for each truck a month: Starter, Professional and Expert. Each has a yearly price, a one-time set-up fee and a smallest number of trucks.',
+      'Trips, the driver app, proof of delivery, invoices and receipts, fuel and expense entry, the live map, marked places, trucks and their documents, and people are part of every plan. Everything else is a switch a plan turns on: for example quotations, rate cards, routes, detention, Tally files, fleet owners and settlements, maintenance and attendance from Professional, and revenue protection, tyres, stock, custom roles, the audit trail, scorecards, savings and the assistant on Expert.',
+      'When a switch is off, the company does not see that page in its menu, and the server refuses it even if someone asks for it directly. A company that is on no plan sees everything.',
     ],
     tasks: [
       {
@@ -390,7 +391,8 @@ export const telematicsTopics: GuideTopic[] = [
         steps: [
           'Open Platform → Plans and usage.',
           'Click Add a plan, or Change on an existing plan.',
-          'Under "What the plan includes", tick the extras and save.',
+          'Tick "Priced per truck" for a plan sold by the truck, and fill in the monthly price, the yearly price, the set-up fee and the fewest trucks.',
+          'Under "What the plan includes", tick the switches and save.',
           'The change applies at once to every company on that plan.',
         ],
       },

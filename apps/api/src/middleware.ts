@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
-import { schema, withScope, type Database, type RequestScope } from '@viking/db';
-import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, HISTORY_DAYS_MAX, MFA_PERMISSIONS, PLAN_FEATURE_LABEL, hasFeature, isPermission, type Permission, type PlanFeature } from '@viking/domain';
+import { schema, withScope, type Database, type RequestScope, type Tx } from '@viking/db';
+import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, HISTORY_DAYS_MAX, MFA_PERMISSIONS, PLAN_FEATURE_LABEL, gateFor, hasFeature, isPermission, type Permission, type PlanFeature } from '@viking/domain';
 import type { Context, Next } from 'hono';
 import { PLATFORM_ADMIN_GROUP, type AppEnv, type Deps, type Principal } from './context.js';
 
@@ -119,6 +119,29 @@ export function requireFeature(feature: PlanFeature) {
     }
     return next();
   });
+}
+
+/**
+ * Refuses a request for a part of Viking the company's plan does not include. One place for
+ * every route, driven by the table in the domain package, so a new route under a gated path is
+ * covered without anyone remembering to add a check.
+ */
+export function planGate() {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const p = c.get('principal');
+    const feature = p.tenantId ? gateFor(c.req.method, c.req.path.replace(/^\/v1/, '')) : null;
+    if (feature && p.tenantId) {
+      const [t] = await withScope(c.get('deps').db, { tenantId: p.tenantId }, (tx) => tx.select({ features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, p.tenantId!)));
+      if (!hasFeature(t?.features, feature)) throw new AppError('LIMIT_REACHED', `Your plan does not include ${PLAN_FEATURE_LABEL[feature].name.toLowerCase()}. Ask Xolnet about a plan that does.`);
+    }
+    return next();
+  });
+}
+
+/** Whether a company's plan includes a feature. */
+export async function tenantHas(tx: Tx, tenantId: string, feature: PlanFeature): Promise<boolean> {
+  const [t] = await tx.select({ features: schema.tenant.features }).from(schema.tenant).where(eq(schema.tenant.id, tenantId));
+  return hasFeature(t?.features, feature);
 }
 
 /** The earliest moment of location history a company's plan lets it look back to. */
