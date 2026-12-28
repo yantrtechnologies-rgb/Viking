@@ -64,7 +64,7 @@ export function assistantRules(): string {
     '',
     'How to write:',
     '- Plain, short sentences. Give steps as a numbered list, one action per step, using the menu and button names exactly as the excerpts give them.',
-    '- Answer in the language the question is written in (for example English, Hindi or Odia). Keep Viking\'s own menu and button names in English, as they appear on the screen.',
+    '- Each question ends with a line naming the language to answer in. Write the whole answer in that language and no other. Keep Viking\'s own menu and button names in English, as they appear on the screen.',
     '- Plain text only: no headings, tables or bold. Aim for under 150 words unless the steps need more.',
     '- If the Help guide says a page needs a role the person does not have, tell them who in their company can do it.',
   ].join('\n');
@@ -84,6 +84,27 @@ function excerpts(topics: ReturnType<typeof searchGuide>): string {
 }
 
 const hasOtherScript = (s: string) => /[^\u0000-\u024F]/.test(s);
+
+const SCRIPTS: Array<[RegExp, string]> = [
+  [/[\u0900-\u097F]/, 'the language of the question, in Devanagari script (Hindi unless it is clearly Marathi)'],
+  [/[\u0B00-\u0B7F]/, 'Odia'],
+  [/[\u0980-\u09FF]/, 'Bengali'],
+  [/[\u0A00-\u0A7F]/, 'Punjabi'],
+  [/[\u0A80-\u0AFF]/, 'Gujarati'],
+  [/[\u0B80-\u0BFF]/, 'Tamil'],
+  [/[\u0C00-\u0C7F]/, 'Telugu'],
+  [/[\u0C80-\u0CFF]/, 'Kannada'],
+  [/[\u0D00-\u0D7F]/, 'Malayalam'],
+];
+
+/**
+ * The language to answer in, decided here and not by the model: a question typed in an Indian
+ * script is answered in that language, and everything else in English. Left to itself a model
+ * can pick a language nobody asked for (one answered an English question in German).
+ */
+export function answerLanguage(question: string): string {
+  return SCRIPTS.find(([script]) => script.test(question))?.[1] ?? 'English';
+}
 
 /**
  * `quota` asks the business API whether this person may ask now; it throws if not, and that
@@ -136,6 +157,8 @@ export async function answerQuestion(
     found.length ? `Help guide excerpts that may bear on the question:\n\n${excerpts(found)}` : 'No Help guide excerpt matched this question.',
     '',
     `<question>\n${ask.question}\n</question>`,
+    '',
+    `Write the answer in ${answerLanguage(ask.question)}.`,
   ].join('\n');
 
   const reply = await deps.model.ask({ system, messages: [...history, { role: 'user', content }], maxTokens: ANSWER_MAX_TOKENS });
