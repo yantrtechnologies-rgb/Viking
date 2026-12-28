@@ -2,7 +2,7 @@ import { and, asc, count, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { enqueueEvent, schema, setTenant, withScope, writeAudit } from '@viking/db';
-import { AppError, DEFAULT_ROLES, assignPlanSchema, fleetHeadroom, istMonthBounds, onboardTenantSchema, planSchema, usageMonthSchema } from '@viking/domain';
+import { AppError, DEFAULT_ROLES, assignDiscountSchema, assignPlanSchema, discountRunning, discountSchema, priceQuote, fleetHeadroom, istMonthBounds, onboardTenantSchema, planSchema, usageMonthSchema } from '@viking/domain';
 import { todayIst } from '../ledger.js';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -211,6 +211,65 @@ platformRoutes.put('/tenants/:id/plan', async (c) => {
   return c.json(row);
 });
 
+// ------------------------------------------------------------------ discounts
+platformRoutes.get('/discounts', async (c) => {
+  const out = await withScope(c.get('deps').db, platform, async (tx) => {
+    const discounts = await tx.select().from(schema.discount).orderBy(asc(schema.discount.name));
+    const tenants = await tx.select({ discountId: schema.tenant.discountId }).from(schema.tenant);
+    return discounts.map((d) => ({ ...d, companies: tenants.filter((t) => t.discountId === d.id).length }));
+  });
+  return c.json({ items: out });
+});
+
+platformRoutes.post('/discounts', async (c) => {
+  const input = await parseBody(c, discountSchema);
+  const row = await withScope(c.get('deps').db, platform, async (tx) => {
+    const [same] = await tx.select({ id: schema.discount.id }).from(schema.discount).where(sql`lower(${schema.discount.name}) = lower(${input.name})`);
+    if (same) throw new AppError('CONFLICT', 'There is already a discount with this name');
+    const [made] = await tx.insert(schema.discount).values(input).returning();
+    return made;
+  });
+  return c.json(row, 201);
+});
+
+platformRoutes.put('/discounts/:id', async (c) => {
+  const id = idParam(c);
+  const input = await parseBody(c, discountSchema);
+  const row = await withScope(c.get('deps').db, platform, async (tx) => {
+    const [before] = await tx.select().from(schema.discount).where(eq(schema.discount.id, id));
+    assertFound(before, 'Discount');
+    const [same] = await tx.select({ id: schema.discount.id }).from(schema.discount).where(and(sql`lower(${schema.discount.name}) = lower(${input.name})`, ne(schema.discount.id, id)));
+    if (same) throw new AppError('CONFLICT', 'There is already a discount with this name');
+    const [saved] = await tx.update(schema.discount).set({ ...input, updatedAt: new Date() }).where(eq(schema.discount.id, id)).returning();
+    return saved;
+  });
+  return c.json(row);
+});
+
+/** Gives a company a discount on its subscription (or takes it away). It runs from now. */
+platformRoutes.put('/tenants/:id/discount', async (c) => {
+  const id = idParam(c);
+  const { discountId } = await parseBody(c, assignDiscountSchema);
+  const row = await withScope(c.get('deps').db, platform, async (tx) => {
+    const [t] = await tx.select().from(schema.tenant).where(eq(schema.tenant.id, id));
+    const before = assertFound(t, 'Tenant');
+    let name: string | null = null;
+    if (discountId) {
+      const [d] = await tx.select().from(schema.discount).where(eq(schema.discount.id, discountId));
+      const discount = assertFound(d, 'Discount');
+      if (!discount.active) throw new AppError('VALIDATION', 'This discount is no longer offered');
+      name = discount.name;
+    }
+    // Giving the same discount again does not restart its months.
+    const since = discountId ? (discountId === before.discountId ? before.discountSince : new Date()) : null;
+    const [saved] = await tx.update(schema.tenant).set({ discountId, discountSince: since, updatedAt: new Date() }).where(eq(schema.tenant.id, id)).returning();
+    await setTenant(tx, id);
+    await writeAudit(tx, { tenantId: id, actorUserId: null, action: 'tenant.discount_changed', entity: 'tenant', entityId: id, before: { discountId: before.discountId }, after: { discountId, discountName: name } });
+    return saved;
+  });
+  return c.json(row);
+});
+
 // ------------------------------------------------------------------ usage
 /** What each company used in one month (India time). Counts only; no company's records are shown. */
 platformRoutes.get('/usage', async (c) => {
@@ -218,11 +277,13 @@ platformRoutes.get('/usage', async (c) => {
   if (!month.success) throw new AppError('VALIDATION', 'Use a month like 2026-12');
   const { from, to, firstDay, nextFirstDay } = istMonthBounds(month.data);
   const db = c.get('deps').db;
-  const { tenants, plans } = await withScope(db, platform, async (tx) => ({
+  const { tenants, plans, discounts } = await withScope(db, platform, async (tx) => ({
     tenants: await tx.select().from(schema.tenant).orderBy(asc(schema.tenant.name)),
     plans: await tx.select().from(schema.plan),
+    discounts: await tx.select().from(schema.discount),
   }));
   const planOf = new Map(plans.map((p) => [p.id, p]));
+  const discountOf = new Map(discounts.map((d) => [d.id, d]));
   const n = (rows: Array<{ n: number | string }>) => Number(rows[0]?.n ?? 0);
   const items = [];
   for (const t of tenants) {
@@ -256,14 +317,21 @@ platformRoutes.get('/usage', async (c) => {
       };
     });
     const plan = t.planId ? planOf.get(t.planId) : undefined;
+    const given = t.discountId ? discountOf.get(t.discountId) : undefined;
+    const running = given && discountRunning(given, t.discountSince) ? given : null;
     items.push({
       tenantId: t.id,
       name: t.name,
       status: t.status,
       planId: t.planId,
       planName: plan?.name ?? null,
-      monthlyPrice: plan ? (plan.perTruck ? plan.monthlyPrice * t.fleetLimit : plan.monthlyPrice) : null,
+      // What the company pays a month after its discount, while the discount is still running.
+      monthlyPrice: plan ? priceQuote({ plan, trucks: t.fleetLimit, billing: 'MONTHLY', discount: running }).total.net : null,
+      listPrice: plan ? priceQuote({ plan, trucks: t.fleetLimit, billing: 'MONTHLY' }).total.net : null,
       perTruck: plan?.perTruck ?? false,
+      discountId: t.discountId,
+      discountName: given?.name ?? null,
+      discountEnded: Boolean(given && !running),
       fleetLimit: t.fleetLimit,
       ...used,
       fleet: fleetHeadroom(used.activeVehicles, t.fleetLimit),

@@ -34,6 +34,9 @@ export const tenant = pgTable('tenant', {
   historyDays: integer('history_days'),
   /** Most marked places the company may keep active; null = no limit. */
   geofenceLimit: integer('geofence_limit'),
+  /** The discount Xolnet has given the company on its subscription, and since when. */
+  discountId: uuid('discount_id'),
+  discountSince: ts('discount_since'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
@@ -1279,6 +1282,20 @@ export const stockBalance = pgTable(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.warehouseId, t.productId, t.ownership] })],
 );
+
+export const discount = pgTable('discount', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  percent: numeric('percent', { mode: 'number' }),
+  amountPerTruck: numeric('amount_per_truck', { mode: 'number' }),
+  tiers: jsonb('tiers').$type<Array<{ fromTrucks: number; percent: number }>>().notNull().default([]),
+  implementationPercent: numeric('implementation_percent', { mode: 'number' }),
+  months: integer('months'),
+  active: boolean('active').notNull().default(true),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
 
 export const plan = pgTable('plan', {
   id: uuid('id').primaryKey().defaultRandom(),

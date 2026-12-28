@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api } from '../lib/api';
 import { useSave } from '../lib/form';
 import { formatRupees } from '../lib/format';
+import { Discounts, PriceCalculator, useDiscounts } from './PlatformDiscounts';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Sheet, Status, Table, Td } from '../components/ui';
 
 interface Plan {
@@ -28,7 +29,11 @@ interface UsageRow {
   planId: string | null;
   planName: string | null;
   monthlyPrice: number | null;
+  listPrice?: number | null;
   perTruck?: boolean;
+  discountId?: string | null;
+  discountName?: string | null;
+  discountEnded?: boolean;
   fleetLimit: number;
   activeVehicles: number;
   people: number;
@@ -55,6 +60,8 @@ export function PlatformUsage() {
   const usage = useQuery({ queryKey: ['platform-usage', month], queryFn: () => api<Usage>(`/v1/platform/usage?month=${month}`), enabled: /^\d{4}-\d{2}$/.test(month) });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => api<{ items: Plan[] }>('/v1/platform/plans') });
   const assign = useSave<{ id: string; planId: string | null; trucks?: number }>('PUT', (b) => `/v1/platform/tenants/${b.id}/plan`, [['platform-usage'], ['plans'], ['tenants']]);
+  const discounts = useDiscounts();
+  const giveDiscount = useSave<{ id: string; discountId: string | null }>('PUT', (b) => `/v1/platform/tenants/${b.id}/discount`, [['platform-usage'], ['discounts'], ['tenants']]);
   const offered = (plans.data?.items ?? []).filter((p) => p.active);
   const s = usage.data?.summary;
 
@@ -113,8 +120,28 @@ export function PlatformUsage() {
                   {r.monthlyPrice !== null ? (
                     <div className="mt-1 text-[13px] text-muted">
                       {formatRupees(r.monthlyPrice)} a month{r.perTruck ? ` for ${num.format(r.fleetLimit)} trucks` : ''}
+                      {r.listPrice && r.listPrice !== r.monthlyPrice ? <span> (list {formatRupees(r.listPrice)})</span> : null}
                     </div>
                   ) : null}
+                  {r.planId ? (
+                    <Select
+                      aria-label={`Discount for ${r.name}`}
+                      className="mt-1 w-44"
+                      value={r.discountId ?? ''}
+                      disabled={giveDiscount.isPending}
+                      onChange={(e) => giveDiscount.mutate({ id: r.tenantId, discountId: e.target.value || null })}
+                    >
+                      <option value="">No discount</option>
+                      {(discounts.data?.items ?? [])
+                        .filter((d) => d.active || d.id === r.discountId)
+                        .map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                    </Select>
+                  ) : null}
+                  {r.discountEnded ? <div className="mt-1 text-[13px] text-muted">This discount's months have run out.</div> : null}
                   {r.perTruck && r.planId ? (
                     <button
                       type="button"
@@ -191,6 +218,10 @@ export function PlatformUsage() {
         )}
         {offered.length === 0 && plans.data?.items.length ? <p className="text-[13px] text-muted">None of your plans is on offer, so companies cannot be moved to one.</p> : null}
       </section>
+
+      {offered.length ? <PriceCalculator plans={offered.map((p) => ({ ...p, perTruck: p.perTruck ?? false }))} discounts={discounts.data?.items ?? []} /> : null}
+
+      <Discounts discounts={discounts.data?.items ?? []} loading={discounts.isLoading} error={discounts.error} />
 
       {editing ? <PlanSheet plan={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
     </div>
