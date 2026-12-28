@@ -13,7 +13,7 @@ import { Hono } from 'hono';
 import { AppError, ASSISTANT_UNAVAILABLE, assistantAskSchema, type ErrorCode } from '@viking/domain';
 import type { GuideReader } from '@viking/domain/guide';
 import { answerQuestion } from '../assistant/answer.js';
-import { bedrockModel } from '../assistant/bedrockModel.js';
+import { modelFor } from '../assistant/model.js';
 import { toResponse } from '../http.js';
 
 const CODES = new Set<string>(['UNAUTHENTICATED', 'FORBIDDEN', 'LIMIT_REACHED', 'TENANT_SUSPENDED', 'MFA_REQUIRED', 'NOT_FOUND']);
@@ -44,7 +44,7 @@ app.post('/v1/assistant/ask', async (c) => {
   try {
     const out = await answerQuestion(
       {
-        model: bedrockModel(model, process.env.AWS_REGION ?? 'ap-south-1'),
+        model: modelFor(model, process.env.AWS_REGION ?? 'ap-south-1'),
         // The business API decides: plan, company status, two-step sign-in and the daily limits.
         // Anything but a clear yes refuses the question, so a fault there can never mean free use.
         quota: async () => {

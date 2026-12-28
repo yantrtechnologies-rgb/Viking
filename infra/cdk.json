@@ -14,6 +14,7 @@
       "ap-south-1a",
       "ap-south-1b",
       "ap-south-1c"
-    ]
+    ],
+    "assistantModel": "global.amazon.nova-2-lite-v1:0"
   }
 }

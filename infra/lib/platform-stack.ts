@@ -353,7 +353,7 @@ export class PlatformStack extends Stack {
     const whatsappSender = (this.node.tryGetContext('whatsappSender') as string | undefined) ?? '';
     const whatsappPhoneNumberId = (this.node.tryGetContext('whatsappPhoneNumberId') as string | undefined) ?? '';
     // The model behind the in-app assistant, as a Bedrock inference profile id (for example
-    // "in.anthropic.claude-haiku-5-5"). Empty: the assistant is off and nothing is called or billed.
+    // "global.amazon.nova-2-lite-v1:0" or "in.anthropic.claude-haiku-5-5"). Empty: the assistant is off and nothing is called or billed.
     const assistantModel = (this.node.tryGetContext('assistantModel') as string | undefined) ?? '';
     const apiFn = fn('CoreApiFunction', 'api.ts', {
       ...inVpc('CoreApiSg'),
@@ -746,8 +746,11 @@ export class PlatformStack extends Stack {
       assistantFn.addToRolePolicy(
         new PolicyStatement({
           actions: ['bedrock:InvokeModel'],
-          // The routing profile in this account, and the Claude models it routes to.
-          resources: [`arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${assistantModel}`, 'arn:aws:bedrock:*::foundation-model/anthropic.claude-*'],
+          // The routing profile in this account, and the models of that one family it routes to.
+          resources: [
+            `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${assistantModel}`,
+            assistantModel.includes('amazon.nova') ? 'arn:aws:bedrock:*::foundation-model/amazon.nova-*' : 'arn:aws:bedrock:*::foundation-model/anthropic.claude-*',
+          ],
         }),
       );
     }

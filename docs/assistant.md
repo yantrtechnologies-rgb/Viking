@@ -58,8 +58,30 @@ The function, the route and the alarm add well under ₹10 a month.
 
 ## Switching it on
 
-**Chosen model (27 December 2026): Claude Haiku 5.5 with India-only routing**,
-`in.anthropic.claude-haiku-5-5`.
+**Live model (28 December 2026): Amazon Nova 2 Lite**, `global.amazon.nova-2-lite-v1:0`.
+
+Why not Claude: on 28 December 2026 the account still could not use any Claude model. The
+current models answered "not available for this account" and Haiku 4.5 answered
+"INVALID_PAYMENT_INSTRUMENT", which points at the account having no valid card for AWS
+Marketplace models. Amazon's own Nova models need no Marketplace subscription and worked at once.
+
+What changes with Nova:
+
+- **Routing.** Nova 2 Lite is offered in Mumbai only with worldwide routing, so a question and
+  its Help excerpts may be processed outside India. The privacy policy and the Help page say so.
+  Nova Lite (`apac.amazon.nova-lite-v1:0`) stays in Asia Pacific but ignored the writing rules
+  in the trial (it translated menu names into Hindi), so it was not chosen.
+- **Client.** `apps/api/src/assistant/novaModel.ts` (Bedrock's Converse API). `model.ts` picks
+  the client from the model id, so going back to Claude is only a change of `assistantModel`.
+- **Formatting.** Nova adds bold and heading marks; the client strips them.
+- **Trial (11 questions).** On topic, off topic, two redirect attempts (one asking how to fake
+  a delivery note), a shared password, an accident, a GST question, a records question, Hindi
+  and Odia. All answered or declined as the rules require. About 1 to 5 seconds each, 1,700 to
+  6,200 tokens in and 60 to 600 out.
+- **Price.** Not read from AWS's price list yet; expected to be a fraction of a rupee per
+  question. Check the Bedrock line of the first bill.
+
+To move to Claude Haiku 5.5 later (`in.anthropic.claude-haiku-5-5`, India-only routing):
 
 1. **Submit Anthropic's use case details for the account.** Done on 27 December 2026 (Software as a
    Service, external users). What follows is how it was found to be missing.
@@ -89,7 +111,7 @@ untick "The assistant" on their plan.
 ## Where the code is
 
 - Rules, prompt and answering: `apps/api/src/assistant/answer.ts`
-- The model client: `apps/api/src/assistant/bedrockModel.ts`
+- The model clients: `apps/api/src/assistant/novaModel.ts` (Amazon Nova), `bedrockModel.ts` (Claude), chosen in `model.ts`
 - The function: `apps/api/src/aws/assistant.ts`
 - Limits, plan check and counts: `apps/api/src/routes/assistant.ts`
 - Topic search: `packages/domain/src/guide/search.ts`

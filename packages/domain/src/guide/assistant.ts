@@ -38,7 +38,7 @@ export const assistantTopic: GuideTopic = {
     'Do not type passwords, PINs, one-time codes or personal details. They are not needed, and the assistant is told not to repeat them.',
     'Each person can ask 40 questions a day, and a company 300 a day altogether. The count resets at midnight. The panel shows how many you have left.',
     'Your questions and the answers are not stored by Viking. The conversation is kept only in your browser tab and is cleared when you sign out or close the tab. Viking keeps counts: how many questions, how much text, and how many thumbs up or down.',
-    'Each question is sent to an AI model (Claude, by Anthropic) run by Amazon Web Services, together with the matching Help pages and your role. Nothing from your company\u2019s records is sent.',
+    'Each question is sent to an AI model (Amazon Nova) run by Amazon Web Services, together with the matching Help pages and your role. AWS may process it outside India. Nothing from your company\u2019s records is sent.',
     'For tax and legal questions it says what Viking does and suggests you confirm with your accountant.',
     'If the button is not there, the assistant is not part of your company\u2019s plan or is switched off. The Help guide is always available from the menu.',
   ],
