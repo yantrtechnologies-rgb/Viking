@@ -1,0 +1,13 @@
+Photographs on the landing page come from Unsplash (https://unsplash.com/license:
+free to use, including commercially, no permission needed). Downloaded 28 Dec 2026.
+
+truck-highway.webp     https://unsplash.com/photos/IXi9rM9yMPM (Siddhesh Mangela)
+ghat-trucks.webp       https://unsplash.com/photos/GwfFiDZsBws
+truck-in-mist.webp     https://unsplash.com/photos/GFILd4oYT9M
+truck-green-road.webp  https://unsplash.com/photos/_BXf7n_30YA
+expressway.webp        images.unsplash.com/photo-1750715832588-93535bc6023c
+road-from-above.webp   images.unsplash.com/photo-1708109353962-3b8262147aa6
+van-yard.webp          images.unsplash.com/photo-1587813369290-091c9d432daf
+delivery-van.webp      images.unsplash.com/photo-1614976523626-d598aafd4fda
+motorway.webp          images.unsplash.com/photo-1780000291226-53f5543c1bfb
+city-traffic.webp      images.unsplash.com/photo-1521706887145-1c0edacadb25

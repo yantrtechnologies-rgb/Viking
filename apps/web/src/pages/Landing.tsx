@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Highway } from '../components/Highway';
 
 /** What Viking does, said the way a transport office would say it. The first four match the trucks on the road above. */
@@ -47,6 +47,30 @@ const FOR: Array<[string, string]> = [
   ['Drivers and helpers', 'A phone app in plain language. It keeps working where there is no signal and catches up later.'],
 ];
 
+/** The first screen fades between these, in this order. */
+const SLIDES = [
+  { src: '/landing/truck-highway.webp', alt: 'A painted Indian goods truck and a car on a highway' },
+  { src: '/landing/expressway.webp', alt: 'Cars on a wide expressway under a cloudy sky' },
+  { src: '/landing/ghat-trucks.webp', alt: 'Two loaded trucks on a wet hill road' },
+];
+
+/** Tags that ride the road photographed from above. `lane` is how far down the picture the lane sits. */
+const TAGS: Array<{ plate: string; note: string; lane: string; time: string; wait: string; rest: string; dot: string; back?: boolean }> = [
+  { plate: 'OD 02 VK 0001', note: 'On the road', lane: '31%', time: '21s', wait: '-3s', rest: '12vw', dot: '#3fae78' },
+  { plate: 'OD 15 VK 0003', note: 'On the road', lane: '40%', time: '28s', wait: '-15s', rest: '58vw', dot: '#3fae78' },
+  { plate: 'OD 05 VK 0002', note: 'Reaching in 40 min', lane: '60%', time: '24s', wait: '-9s', rest: '30vw', dot: '#e3a21a', back: true },
+  { plate: 'OD 19 VK 0004', note: 'On the road', lane: '69%', time: '32s', wait: '-22s', rest: '72vw', dot: '#3fae78', back: true },
+];
+
+const VEHICLES = [
+  { src: '/landing/truck-green-road.webp', alt: 'A truck on a narrow road through green fields', label: 'Long-haul trucks' },
+  { src: '/landing/delivery-van.webp', alt: 'A white delivery van on a tree-lined city road', label: 'Delivery vans' },
+  { src: '/landing/motorway.webp', alt: 'Trucks and cars on a motorway seen from the air', label: 'Highway runs' },
+  { src: '/landing/van-yard.webp', alt: 'A row of white vans parked in a yard', label: 'A whole yard of vehicles' },
+  { src: '/landing/truck-in-mist.webp', alt: 'A truck with its lights on, on a misty hill road', label: 'Night and bad weather' },
+  { src: '/landing/city-traffic.webp', alt: 'City traffic seen from above, with cars and a truck', label: 'Cars and city traffic' },
+];
+
 /**
  * The page a visitor sees before signing in: what Viking is, over a highway of trucks, with
  * the sign-in beside it. `children` is the sign-in itself.
@@ -54,46 +78,94 @@ const FOR: Array<[string, string]> = [
 export function Landing({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-paper">
-      <div className="relative overflow-hidden bg-ink text-white lg:min-h-[max(780px,100dvh)]">
-        {/* On a wide screen the highway is the backdrop of the first view; on a phone it follows the sign-in. */}
-        <div className="absolute inset-x-0 bottom-0 hidden h-[60%] lg:block">
-          <Highway fill />
+      <div className="relative overflow-hidden bg-ink text-white lg:min-h-[max(720px,100dvh)]">
+        {/* Real roads behind the headline, fading from one to the next. */}
+        <div className="absolute inset-0" aria-hidden>
+          {SLIDES.map((p, i) => (
+            <img key={p.src} className="ph-slide" src={p.src} alt="" fetchPriority={i === 0 ? 'high' : 'low'} style={{ '--at': `${i * 8}s` } as CSSProperties} />
+          ))}
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(20,27,38,0.9)_0%,rgba(20,27,38,0.62)_38%,rgba(20,27,38,0.1)_100%)]" />
+          <div className="absolute inset-x-0 bottom-0 h-32 bg-[linear-gradient(180deg,transparent,rgba(20,27,38,0.85))]" />
+          {/* On a phone the words sit over the whole picture, so darken all of it. */}
+          <div className="absolute inset-0 bg-[rgba(20,27,38,0.55)] lg:hidden" />
         </div>
 
         <header className="relative z-10 mx-auto flex max-w-[1180px] items-center justify-between px-6 py-5">
           <p className="font-plate text-[26px] font-bold tracking-[0.02em]">Viking</p>
           <nav aria-label="On this page" className="flex items-center gap-6 text-[15px]">
-            <a href="#what-viking-does" className="hidden text-[#c3cad4] hover:text-white sm:inline">
+            <a href="#what-viking-does" className="hidden text-[#dfe4ea] hover:text-white sm:inline">
               What it does
             </a>
-            <a href="/driver" className="hidden text-[#c3cad4] hover:text-white sm:inline">
+            <a href="/driver" className="hidden text-[#dfe4ea] hover:text-white sm:inline">
               Driver app
             </a>
-            <a href="#sign-in" className="rounded-md border border-white/25 px-3 py-1.5 hover:bg-white/10 lg:hidden">
+            <a href="#sign-in" className="rounded-md border border-white/30 px-3 py-1.5 hover:bg-white/10 lg:hidden">
               Sign in
             </a>
           </nav>
         </header>
 
-        <div className="relative z-10 mx-auto grid max-w-[1180px] gap-10 px-6 pb-10 pt-6 lg:grid-cols-[1fr_400px] lg:items-start lg:pt-10">
-          <div className="max-w-[34rem]">
+        <div className="relative z-10 mx-auto grid max-w-[1180px] gap-10 px-6 pb-14 pt-6 lg:grid-cols-[1fr_400px] lg:items-start lg:pt-12">
+          <div className="max-w-[35rem]">
             <h1 className="text-[clamp(34px,5.2vw,58px)] font-semibold leading-[1.04] tracking-[-0.015em]">Every truck, trip and rupee, on one road.</h1>
-            <p className="mt-5 max-w-[46ch] text-[18px] leading-relaxed text-[#c3cad4]">
+            <p className="mt-5 max-w-[46ch] text-[18px] leading-relaxed text-[#dfe4ea]">
               Viking runs a transport business from the first booking to the last payment: trips, live tracking, billing and the fleet, for your own trucks and the ones you run for their owners.
             </p>
+            {/* A trip drawn as a route: the dashes run and the truck's dot travels it. */}
+            <svg viewBox="0 0 600 130" className="mt-10 hidden w-full max-w-[520px] lg:block" role="img" aria-label="A truck travelling from Sambalpur through Cuttack to Bhubaneswar">
+              <path className="ph-route-line" d="M14 86 C 110 20, 190 112, 292 62 S 470 18, 586 48" fill="none" stroke="#e3a21a" strokeWidth="3" strokeLinecap="round" />
+              {[
+                [14, 86, 'Sambalpur', 'start'],
+                [292, 62, 'Cuttack', 'middle'],
+                [586, 48, 'Bhubaneswar', 'end'],
+              ].map(([x, y, name, anchor]) => (
+                <g key={name as string}>
+                  <circle cx={x as number} cy={y as number} r="6" fill="#1c2533" stroke="#fff" strokeWidth="2.5" />
+                  <text x={x as number} y={(y as number) + 28} textAnchor={anchor as 'start' | 'middle' | 'end'} fill="#fff" fontSize="15" fontWeight="600">
+                    {name}
+                  </text>
+                </g>
+              ))}
+              <g className="ph-route-dot">
+                <circle className="ph-pulse" r="7" fill="#3fae78" />
+                <circle r="7" fill="#3fae78" stroke="#fff" strokeWidth="2" />
+              </g>
+            </svg>
           </div>
-          <section id="sign-in" aria-label="Sign in" className="rounded-[10px] bg-surface p-6 text-ink shadow-[0_18px_50px_rgba(0,0,0,0.35)] sm:p-7">
+          <section id="sign-in" aria-label="Sign in" className="rounded-[10px] bg-surface p-6 text-ink shadow-[0_18px_50px_rgba(0,0,0,0.45)] sm:p-7">
             {children}
           </section>
         </div>
-
-        <div className="lg:hidden">
-          <Highway />
-        </div>
       </div>
 
+      {/* A real road from above, with the kind of tags the live map shows. */}
+      <section aria-labelledby="live-heading" className="relative h-[340px] overflow-hidden bg-ink text-white sm:h-[420px]">
+        <img className="ph-pan" src="/landing/road-from-above.webp" alt="A dual carriageway seen from directly above, with a lorry and cars" loading="lazy" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(20,27,38,0.82)_0%,rgba(20,27,38,0.15)_30%,rgba(20,27,38,0.15)_74%,rgba(20,27,38,0.8)_100%)]" aria-hidden />
+        <div aria-hidden>
+          {TAGS.map((t) => (
+            <span key={t.plate} className={t.back ? 'ph-tag ph-back' : 'ph-tag'} style={{ top: t.lane, '--time': t.time, '--wait': t.wait, '--rest': t.rest, '--dot': t.dot } as CSSProperties}>
+              <i />
+              {t.plate}
+              <small>{t.note}</small>
+            </span>
+          ))}
+        </div>
+        <div className="relative mx-auto flex h-full max-w-[1180px] flex-col justify-between px-6 py-6">
+          <h2 id="live-heading" className="text-[clamp(22px,3vw,32px)] font-semibold leading-[1.1]">
+            See every vehicle, live
+          </h2>
+          <p className="max-w-[58ch] text-[16px] leading-snug text-[#dfe4ea]">
+            Any vehicle with a GPS tracker, or a driver with a phone, shows on one map: where it is, how fast it is going and when it will reach.
+          </p>
+        </div>
+      </section>
+
       <main>
-        <section id="what-viking-does" aria-labelledby="what-heading" className="mx-auto max-w-[1180px] px-6 py-16 lg:py-20">
+        <div id="what-viking-does" className="bg-ink">
+          <Highway />
+        </div>
+        <section aria-labelledby="what-heading" className="mx-auto max-w-[1180px] px-6 py-16 lg:py-20">
           <h2 id="what-heading" className="text-[clamp(26px,3.4vw,38px)] font-semibold leading-[1.1] tracking-[-0.01em]">
             What Viking does, lane by lane
           </h2>
@@ -117,6 +189,25 @@ export function Landing({ children }: { children: ReactNode }) {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section aria-labelledby="vehicles-heading" className="bg-ink py-14 text-white">
+          <div className="mx-auto max-w-[1180px] px-6">
+            <h2 id="vehicles-heading" className="text-[clamp(24px,3vw,32px)] font-semibold leading-[1.1]">
+              Whatever you put on the road
+            </h2>
+            <p className="mt-3 max-w-[60ch] text-[16px] leading-relaxed text-[#c3cad4]">Trucks, tippers, vans and cars, your own or run for their owners. Each one gets its documents, trips, costs and place on the map.</p>
+          </div>
+          <div className="ph-strip-wrap mt-8 overflow-hidden">
+            <ul className="ph-strip">
+              {[...VEHICLES, ...VEHICLES].map((v, i) => (
+                <li key={i} className="mr-4 w-[280px] shrink-0 sm:w-[360px]" aria-hidden={i >= VEHICLES.length}>
+                  <img src={v.src} alt={i < VEHICLES.length ? v.alt : ''} loading="lazy" width={720} height={480} className="aspect-[3/2] w-full rounded-[6px] object-cover" />
+                  <p className="mt-2 font-plate text-[18px] font-bold">{v.label}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         <section aria-labelledby="who-heading" className="bg-surface">

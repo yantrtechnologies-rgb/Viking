@@ -262,3 +262,141 @@
 @media (prefers-reduced-motion: reduce) {
   .hw-dashes, .hw-truck { animation: none; }
 }
+
+/* ------------------------------------------------------------------ landing page photographs
+   Real photographs, set moving: the first screen fades between three roads while each drifts
+   slowly; a road seen from above carries live-tracking tags along its lanes; a strip of
+   vehicles rolls past. All of it stops for people who ask for less motion. */
+.ph-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  animation: ph-show 24s linear infinite;
+  animation-delay: var(--at, 0s);
+  will-change: opacity, transform;
+}
+@keyframes ph-show {
+  0% { opacity: 0; transform: scale(1.04) translate3d(0, 0, 0); }
+  4% { opacity: 1; }
+  33% { opacity: 1; }
+  39% { opacity: 0; transform: scale(1.14) translate3d(-1.5%, -1%, 0); }
+  100% { opacity: 0; transform: scale(1.14) translate3d(-1.5%, -1%, 0); }
+}
+/* The route under the headline: the dashes run along it and a truck's dot travels it. */
+.ph-route-line {
+  stroke-dasharray: 10 9;
+  animation: ph-dash 1.4s linear infinite;
+}
+@keyframes ph-dash {
+  to { stroke-dashoffset: -19; }
+}
+.ph-route-dot {
+  offset-path: path('M14 86 C 110 20, 190 112, 292 62 S 470 18, 586 48');
+  offset-rotate: 0deg;
+  animation: ph-travel 9s ease-in-out infinite;
+}
+@keyframes ph-travel {
+  0% { offset-distance: 0%; }
+  90%, 100% { offset-distance: 100%; }
+}
+.ph-pulse {
+  animation: ph-pulse 1.8s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes ph-pulse {
+  0% { transform: scale(0.6); opacity: 0.9; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+/* The road from above pans slowly; tags ride its lanes. */
+.ph-pan {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 118%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  animation: ph-pan 46s ease-in-out infinite alternate;
+}
+@keyframes ph-pan {
+  to { transform: translate3d(-15%, 0, 0); }
+}
+.ph-tag {
+  position: absolute;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 999px;
+  background: rgba(28, 37, 51, 0.88);
+  color: #fff;
+  font-family: var(--font-plate);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  animation: ph-drive var(--time, 22s) linear infinite;
+  animation-delay: var(--wait, 0s);
+  transform: translate3d(-30vw, -50%, 0);
+}
+.ph-tag i {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot, #e3a21a);
+}
+.ph-tag i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: ph-pulse 1.8s ease-out infinite;
+}
+.ph-tag small {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 12.5px;
+  color: #c3cad4;
+}
+@keyframes ph-drive {
+  from { transform: translate3d(-30vw, -50%, 0); }
+  to { transform: translate3d(105vw, -50%, 0); }
+}
+.ph-tag.ph-back {
+  animation-name: ph-drive-back;
+  transform: translate3d(105vw, -50%, 0);
+}
+@keyframes ph-drive-back {
+  from { transform: translate3d(105vw, -50%, 0); }
+  to { transform: translate3d(-30vw, -50%, 0); }
+}
+/* The strip of vehicles: two copies side by side, moved left by one copy's width. */
+.ph-strip {
+  display: flex;
+  width: max-content;
+  animation: ph-roll 70s linear infinite;
+}
+.ph-strip-wrap:hover .ph-strip,
+.ph-strip-wrap:focus-within .ph-strip {
+  animation-play-state: paused;
+}
+@keyframes ph-roll {
+  to { transform: translate3d(-50%, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph-slide { animation: none; }
+  .ph-slide:first-child { opacity: 1; }
+  .ph-route-line, .ph-route-dot, .ph-pulse, .ph-pan, .ph-tag i::after, .ph-strip { animation: none; }
+  .ph-route-dot { offset-distance: 62%; }
+  /* Tags stand still, spread along the road. */
+  .ph-tag, .ph-tag.ph-back { animation: none; transform: translate3d(var(--rest, 20vw), -50%, 0); }
+  .ph-strip-wrap { overflow-x: auto; }
+}
