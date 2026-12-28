@@ -13,7 +13,10 @@ import {
 } from '@viking/domain';
 import type { AppEnv, Principal } from '../context.js';
 import { assertFound, idParam, parseBody, onceOnly } from '../http.js';
-import { scopeOf, tenantOf } from '../middleware.js';
+import { scopeOf, tenantHas, tenantOf } from '../middleware.js';
+
+/** What is kept on a fill or expense that counted at once, on a plan without approvals. */
+const NO_APPROVAL_NOTE = 'Counted when recorded: the plan has no approval step';
 
 export const fuelRoutes = new Hono<AppEnv>();
 
@@ -87,7 +90,9 @@ fuelRoutes.post('/fuel', async (c) => {
       if (closest) distanceFromTruckKm = haversineKm({ lat: input.lat, lng: input.lng }, closest);
     }
 
-    const anomalies = fuelAnomalies(input, {
+    // Approvals and unusual-fill flags are part of a plan; without them a fill counts as soon as it is recorded.
+    const controlled = await tenantHas(tx, tenantId, 'EXPENSE_CONTROL');
+    const anomalies = !controlled ? [] : fuelAnomalies(input, {
       tankLitres: vehicle.fuelTankLitres,
       expectedKmpl: vehicle.expectedKmpl,
       previous: previous.map((x) => ({
@@ -114,9 +119,17 @@ fuelRoutes.post('/fuel', async (c) => {
         driverUserId: driver?.userId ?? null,
         anomalies: anomalies as never,
         recordedBy: p.userId,
+        ...(controlled ? {} : { status: 'APPROVED', decidedAt: new Date(), decisionNote: NO_APPROVAL_NOTE }),
       })
       .returning();
     const entry = assertFound(e, 'Fuel entry');
+    // As on approval: the reading moves the truck's odometer forward, never back.
+    if (!controlled && entry.odometerKm !== null) {
+      await tx
+        .update(schema.vehicle)
+        .set({ odometerKm: sql`greatest(${schema.vehicle.odometerKm}, ${entry.odometerKm})`, updatedAt: new Date() })
+        .where(eq(schema.vehicle.id, entry.vehicleId));
+    }
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'fuel.recorded', entity: 'fuel_entry', entityId: entry.id, after: { ...input, anomalies } });
     return { entry, replay: false };
   }));
@@ -251,7 +264,16 @@ fuelRoutes.post('/expenses', async (c) => {
     }
     const [e] = await tx
       .insert(schema.expense)
-      .values({ tenantId, ...input, vehicleId: input.vehicleId ?? trip?.vehicleId ?? null, ownerId, incurredAt: new Date(input.incurredAt), recordedBy: p.userId })
+      .values({
+        tenantId,
+        ...input,
+        vehicleId: input.vehicleId ?? trip?.vehicleId ?? null,
+        ownerId,
+        incurredAt: new Date(input.incurredAt),
+        recordedBy: p.userId,
+        // Without the approval step in the plan, an expense counts as soon as it is recorded.
+        ...((await tenantHas(tx, tenantId, 'EXPENSE_CONTROL')) ? {} : { status: 'APPROVED', decidedAt: new Date(), decisionNote: NO_APPROVAL_NOTE }),
+      })
       .returning();
     const entry = assertFound(e, 'Expense');
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'expense.recorded', entity: 'expense', entityId: entry.id, after: input });

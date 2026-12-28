@@ -83,9 +83,9 @@ const toIso = (local: string) => new Date(local).toISOString();
 
 // ------------------------------------------------------------------ page
 export function FuelAndExpenses() {
-  const { can } = useSession();
+  const { can, has } = useSession();
   const [tab, setTab] = useState<'fuel' | 'expenses' | 'mileage'>('fuel');
-  const [status, setStatus] = useState<string>(can('expense:approve') ? 'PENDING' : '');
+  const [status, setStatus] = useState<string>(can('expense:approve') && has('EXPENSE_CONTROL') ? 'PENDING' : '');
   const [sheet, setSheet] = useState<'fuel' | 'expense' | null>(null);
   const tabs = [
     { id: 'fuel', label: 'Fuel' },

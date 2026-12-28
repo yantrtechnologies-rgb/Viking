@@ -15,7 +15,7 @@ export const PLAN_FEATURES = [
   'LOCATION_HISTORY', 'GPS_CONNECTIONS', 'ALERT_MESSAGES', 'FUEL_SENSOR', 'BILLING_CHECK', 'ASSISTANT',
   'REGULAR_BOOKINGS', 'DISCREPANCIES_INBOX', 'QUOTATIONS', 'RATE_CARDS',
   'DRIVING_ALERTS', 'ROUTE_PLANNING', 'GPS_ALERTS', 'ESCALATIONS', 'MULTI_GPS',
-  'DETENTION', 'TALLY', 'REVENUE_PROTECTION',
+  'DETENTION', 'TALLY', 'REVENUE_PROTECTION', 'EXPENSE_CONTROL',
   'FLEET_OWNERS', 'OWNER_CONTRIBUTION',
   'MAINTENANCE', 'TYRES', 'INVENTORY',
   'ATTENDANCE', 'CUSTOM_ROLES', 'AUDIT_TRAIL',
@@ -38,6 +38,7 @@ export const PLAN_FEATURE_LABEL: Record<PlanFeature, { name: string; what: strin
   GPS_ALERTS: { name: 'Lost-signal alerts', what: 'Alerts when a tracker stops reporting or loses power.' },
   ESCALATIONS: { name: 'Alert escalations', what: 'Telling a second group of people when nobody responds to an alert.' },
   MULTI_GPS: { name: 'More than one GPS provider', what: 'Connecting a second and further GPS providers. Without it a company has one connection.' },
+  EXPENSE_CONTROL: { name: 'Expense approvals and fuel flags', what: 'Fuel and expenses wait for approval, and unusual fills are flagged. Without it, what is recorded counts at once and nothing is flagged.' },
   DETENTION: { name: 'Detention charges', what: 'Working out waiting charges from a trip\u2019s stage times and adding them to invoices.' },
   TALLY: { name: 'Tally files', what: 'Files of invoices, receipts and settlements to import into Tally.' },
   REVENUE_PROTECTION: { name: 'Revenue protection', what: 'Finding delivered trips not billed and charges missed, and tracking what is recovered.' },
@@ -101,7 +102,7 @@ export function gateFor(method: string, path: string): PlanFeature | null {
 const STARTER: PlanFeature[] = ['LOCATION_HISTORY', 'GPS_CONNECTIONS'];
 const PROFESSIONAL: PlanFeature[] = [
   ...STARTER, 'ALERT_MESSAGES', 'FUEL_SENSOR', 'BILLING_CHECK', 'REGULAR_BOOKINGS', 'DISCREPANCIES_INBOX', 'QUOTATIONS', 'RATE_CARDS',
-  'DRIVING_ALERTS', 'ROUTE_PLANNING', 'GPS_ALERTS', 'DETENTION', 'TALLY', 'FLEET_OWNERS', 'MAINTENANCE', 'ATTENDANCE', 'PROFITABILITY',
+  'DRIVING_ALERTS', 'ROUTE_PLANNING', 'GPS_ALERTS', 'DETENTION', 'TALLY', 'FLEET_OWNERS', 'MAINTENANCE', 'ATTENDANCE', 'PROFITABILITY', 'EXPENSE_CONTROL',
 ];
 const EXPERT: PlanFeature[] = [
   ...PROFESSIONAL, 'ESCALATIONS', 'MULTI_GPS', 'REVENUE_PROTECTION', 'OWNER_CONTRIBUTION', 'TYRES', 'INVENTORY', 'CUSTOM_ROLES', 'AUDIT_TRAIL', 'SCORECARDS', 'SAVINGS_ROI', 'ASSISTANT',

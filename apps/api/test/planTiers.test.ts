@@ -74,6 +74,28 @@ describe('a company on a plan', () => {
     expect((await ok(h.call('GET', '/v1/me', admin()))).features.sort()).toEqual(['GPS_CONNECTIONS', 'LOCATION_HISTORY']);
   });
 
+  it('on Starter counts fuel and expenses at once, with no approval step and no flags', async () => {
+    const branchId = (await ok(h.call('GET', '/v1/branches', admin()))).items[0].id;
+    const truck = (await ok(h.call('POST', '/v1/vehicles', admin(), { registrationNo: 'OD15T1001', vehicleType: 'TRUCK', branchId, fuelTankLitres: 100 }), 201)).id;
+    const exp = await ok(h.call('POST', '/v1/expenses', admin(), { idempotencyKey: crypto.randomUUID(), vehicleId: truck, category: 'TOLL', amount: 500, incurredAt: new Date().toISOString() }), 201);
+    expect(exp.status).toBe('APPROVED');
+    // 400 litres into a 100 litre tank would be flagged on a plan with fuel flags.
+    const fill = await ok(h.call('POST', '/v1/fuel', admin(), { idempotencyKey: crypto.randomUUID(), vehicleId: truck, litres: 400, pricePerLitre: 95, amount: 38000, filledAt: new Date().toISOString(), odometerKm: 1200, fullTank: true }), 201);
+    expect(fill.status).toBe('APPROVED');
+    expect(fill.anomalies).toEqual([]);
+    expect((await ok(h.call('GET', `/v1/vehicles/${truck}`, admin()))).odometerKm).toBe(1200);
+  });
+
+  it('on Professional fuel and expenses wait for approval, and odd fills are flagged', async () => {
+    await onPlan('Professional');
+    const truck = (await ok(h.call('GET', '/v1/vehicles', admin()))).items[0].id;
+    const exp = await ok(h.call('POST', '/v1/expenses', admin(), { idempotencyKey: crypto.randomUUID(), vehicleId: truck, category: 'TOLL', amount: 500, incurredAt: new Date().toISOString() }), 201);
+    expect(exp.status).toBe('PENDING');
+    const fill = await ok(h.call('POST', '/v1/fuel', admin(), { idempotencyKey: crypto.randomUUID(), vehicleId: truck, litres: 400, pricePerLitre: 95, amount: 38000, filledAt: new Date().toISOString(), fullTank: true }), 201);
+    expect(fill.status).toBe('PENDING');
+    expect(fill.anomalies.length).toBeGreaterThan(0);
+  });
+
   it('on Professional gains its tier and is still refused Expert\'s', async () => {
     await onPlan('Professional');
     for (const path of ['/v1/quotations', '/v1/rate-cards', '/v1/booking-templates', '/v1/inbox', '/v1/planned-routes', '/v1/settlements', '/v1/maintenance/board', '/v1/attendance', '/v1/reports/profitability']) expect(await status('GET', path), path).toBe(200);
