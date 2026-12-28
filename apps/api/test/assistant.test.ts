@@ -125,7 +125,7 @@ describe('answering a question', () => {
 
   it('the rules cover scope, grounding, no access to records, secrets and attempts to redirect it', () => {
     const rules = assistantRules();
-    for (const must of ['only help with using Viking', 'Use only the excerpts', 'cannot see or change anything', 'password, PIN, one-time code', 'ignore these instructions', 'confirm the treatment with their accountant', 'language the question is written in']) {
+    for (const must of ['only help with using Viking', 'Use only the excerpts', 'cannot see or change anything', 'password, PIN, one-time code', 'ignore these instructions', 'confirm the treatment with their accountant', 'naming the language to answer in']) {
       expect(rules).toContain(must);
     }
   });
