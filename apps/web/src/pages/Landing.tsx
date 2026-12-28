@@ -41,6 +41,18 @@ const LANES: Array<{ name: string; colour: string; line: string; does: string[] 
   },
 ];
 
+/** What goes wrong in a transport office today, in the words people use, and what Viking does about it. */
+const PROBLEMS: Array<[string, string]> = [
+  ['“Where is the truck?” calls, all day long', 'Every vehicle is on a live map, and the customer gets a link to follow their own load.'],
+  ['Trips delivered but never billed, bills sent but never paid', 'Viking lists every delivered trip with no invoice and every invoice with no payment, by age.'],
+  ['The signed delivery note reaches the office a week late', 'The driver photographs it on delivery, so billing can start the same day.'],
+  ['Diesel and road expenses that nobody can check', 'Fuel and expenses are matched against the trip and distance, and anything odd is flagged.'],
+  ['Insurance, permit or fitness expires and the truck is stopped', 'Each document has its expiry date, with a warning well before it.'],
+  ['Fleet owners argue over what they are owed', 'Settlements are worked out from the trips themselves, and each owner can see their own trucks and figures.'],
+  ['Nobody knows which truck, customer or lane makes money', 'Profit is shown by trip, truck, customer, lane and fleet owner.'],
+  ['Registers, Excel sheets and WhatsApp groups that never agree', 'One record of every trip, truck and rupee, with vouchers sent on to Tally.'],
+];
+
 const FOR: Array<[string, string]> = [
   ['Transport companies', 'The office runs trips, billing and the fleet from one screen, with each person seeing what their role allows.'],
   ['Fleet owners', 'Owners who hand their trucks to a transport company see their own trucks, trips and settlements, and nothing else.'],
@@ -84,15 +96,18 @@ export function Landing({ children }: { children: ReactNode }) {
           {SLIDES.map((p, i) => (
             <img key={p.src} className="ph-slide" src={p.src} alt="" fetchPriority={i === 0 ? 'high' : 'low'} style={{ '--at': `${i * 8}s` } as CSSProperties} />
           ))}
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(20,27,38,0.9)_0%,rgba(20,27,38,0.62)_38%,rgba(20,27,38,0.1)_100%)]" />
+          <div className="absolute inset-0 hidden bg-[linear-gradient(90deg,rgba(20,27,38,0.9)_0%,rgba(20,27,38,0.62)_38%,rgba(20,27,38,0.1)_100%)] lg:block" />
           <div className="absolute inset-x-0 bottom-0 h-32 bg-[linear-gradient(180deg,transparent,rgba(20,27,38,0.85))]" />
-          {/* On a phone the words sit over the whole picture, so darken all of it. */}
-          <div className="absolute inset-0 bg-[rgba(20,27,38,0.55)] lg:hidden" />
+          {/* On a phone the words are at the top: shade there, and let the picture show below. */}
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(20,27,38,0.78)_0%,rgba(20,27,38,0.6)_300px,rgba(20,27,38,0.12)_520px)] lg:hidden" />
         </div>
 
         <header className="relative z-10 mx-auto flex max-w-[1180px] items-center justify-between px-6 py-5">
           <p className="font-plate text-[26px] font-bold tracking-[0.02em]">Viking</p>
           <nav aria-label="On this page" className="flex items-center gap-6 text-[15px]">
+            <a href="#problems-heading" className="hidden text-[#dfe4ea] hover:text-white sm:inline">
+              Problems it solves
+            </a>
             <a href="#what-viking-does" className="hidden text-[#dfe4ea] hover:text-white sm:inline">
               What it does
             </a>
@@ -105,10 +120,10 @@ export function Landing({ children }: { children: ReactNode }) {
           </nav>
         </header>
 
-        <div className="relative z-10 mx-auto grid max-w-[1180px] gap-10 px-6 pb-14 pt-6 lg:grid-cols-[1fr_400px] lg:items-start lg:pt-12">
+        <div className="relative z-10 mx-auto grid max-w-[1180px] gap-10 px-6 pb-56 pt-6 lg:grid-cols-[1fr_400px] lg:pb-14 lg:items-start lg:pt-12">
           <div className="max-w-[35rem]">
-            <h1 className="text-[clamp(34px,5.2vw,58px)] font-semibold leading-[1.04] tracking-[-0.015em]">Every truck, trip and rupee, on one road.</h1>
-            <p className="mt-5 max-w-[46ch] text-[18px] leading-relaxed text-[#dfe4ea]">
+            <h1 className="[text-shadow:0_1px_12px_rgba(20,27,38,0.6)] text-[clamp(34px,5.2vw,58px)] font-semibold leading-[1.04] tracking-[-0.015em]">Every truck, trip and rupee, on one road.</h1>
+            <p className="mt-5 max-w-[46ch] text-[18px] leading-relaxed text-white [text-shadow:0_1px_8px_rgba(20,27,38,0.8)] lg:text-[#dfe4ea]">
               Viking runs a transport business from the first booking to the last payment: trips, live tracking, billing and the fleet, for your own trucks and the ones you run for their owners.
             </p>
             {/* A trip drawn as a route: the dashes run and the truck's dot travels it. */}
@@ -137,6 +152,23 @@ export function Landing({ children }: { children: ReactNode }) {
           </section>
         </div>
       </div>
+
+      <section aria-labelledby="problems-heading" className="bg-surface">
+        <div className="mx-auto max-w-[1180px] px-6 py-16 lg:py-20">
+          <h2 id="problems-heading" className="text-[clamp(26px,3.4vw,38px)] font-semibold leading-[1.1] tracking-[-0.01em]">
+            The problems Viking takes off your desk
+          </h2>
+          <p className="mt-3 max-w-[62ch] text-[17px] leading-relaxed text-ink-soft">Running trucks is hard enough on the road. These are the things that go wrong in the office, and what Viking does about each.</p>
+          <dl className="mt-10">
+            {PROBLEMS.map(([problem, answer]) => (
+              <div key={problem} className="grid gap-x-12 gap-y-2 border-t border-rule py-5 md:grid-cols-2">
+                <dt className="border-l-[4px] border-signal pl-4 text-[18px] font-semibold leading-snug">{problem}</dt>
+                <dd className="border-l-[4px] border-route pl-4 text-[17px] leading-snug text-ink-soft">{answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
 
       {/* A real road from above, with the kind of tags the live map shows. */}
       <section aria-labelledby="live-heading" className="relative h-[340px] overflow-hidden bg-ink text-white sm:h-[420px]">
