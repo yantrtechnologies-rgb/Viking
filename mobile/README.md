@@ -70,7 +70,34 @@ then Distribute App to App Store Connect.
 `npx cap sync ios` must be run once on the Mac: it links the app library into the project, a
 step Windows does not allow.
 
+### iOS without a Mac
+
+`.github/workflows/ios.yml` builds the app on one of GitHub's Mac machines. It runs only when
+started by hand: on GitHub, open Actions, choose "iOS app", press Run workflow.
+
+- Mode **check** compiles the app without signing it. It needs no Apple account and shows that
+  the project builds.
+- Mode **upload** signs the app and sends it to App Store Connect, where it appears under
+  TestFlight. It needs four repository secrets (Settings > Secrets and variables > Actions):
+
+  | Secret | Where it comes from |
+  |---|---|
+  | `APPLE_TEAM_ID` | developer.apple.com > Membership details |
+  | `ASC_KEY_ID`, `ASC_ISSUER_ID` | App Store Connect > Users and Access > Integrations > App Store Connect API. Create a key with the Admin role. |
+  | `ASC_KEY_P8_BASE64` | The `.p8` file downloaded with that key, base64-encoded. In PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("AuthKey_XXXX.p8"))` |
+
+  Give each upload a build number higher than the last. The app must already exist in App
+  Store Connect with bundle ID `in.xolnet.viking.driver`.
+
+Mac minutes on a private repository count ten times against the GitHub plan's free minutes; a
+run takes roughly 5 to 10 minutes. The upload mode has not been run yet, because it needs the
+Apple account.
+
+The app is for iPhone only, so the App Store does not ask for iPad screenshots.
+
 ### Publishing on the App Store
+
+The text, screenshots and form answers for both stores are in `store/listing.md`.
 
 1. Enrol in the Apple Developer Program (yearly fee).
 2. In App Store Connect, create an app with bundle ID `in.xolnet.viking.driver`.

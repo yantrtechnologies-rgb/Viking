@@ -1,0 +1,98 @@
+# Builds the Viking Driver iPhone app on one of GitHub's Mac machines, because this project
+# has no Mac of its own. It only runs when someone starts it by hand (Actions > iOS app >
+# Run workflow). Mac minutes cost ten times Linux minutes on a private repository.
+#
+# "check"  compiles the app without signing it. Needs no Apple account.
+# "upload" signs the app and sends it to App Store Connect (TestFlight). Needs these
+#          repository secrets, all from the Apple developer account:
+#            APPLE_TEAM_ID            the 10-character team ID
+#            ASC_KEY_ID               App Store Connect API key ID
+#            ASC_ISSUER_ID            App Store Connect API issuer ID
+#            ASC_KEY_P8_BASE64        the .p8 key file, base64-encoded
+name: iOS app
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check = compile only; upload = sign and send to App Store Connect
+        type: choice
+        options: [check, upload]
+        default: check
+      build_number:
+        description: Build number for an upload. Must be higher than the last one sent.
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and link the app library
+        run: |
+          npm ci
+          npx cap sync ios
+
+      - name: Compile without signing
+        if: inputs.mode == 'check'
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Sign, archive and upload
+        if: inputs.mode == 'upload'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64; do
+            if [ -z "${!name}" ]; then echo "Repository secret $name is not set."; exit 1; fi
+          done
+          case "$BUILD_NUMBER" in ''|*[!0-9]*) echo "Build number must be a whole number."; exit 1;; esac
+
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" \
+                -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            "${AUTH[@]}" archive
+
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          EOF
+
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}"
+
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
