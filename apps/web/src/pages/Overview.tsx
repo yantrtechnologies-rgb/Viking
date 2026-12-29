@@ -7,6 +7,8 @@ import type { AuditEntry, ExpiringDocument } from '../lib/types';
 import { Empty, ErrorNote, Loading, PageHeader, Plate, Status, Table, Td } from '../components/ui';
 import { useVehicles } from './Vehicles';
 import { BusinessSummary } from './BusinessSummary';
+import { FleetMapCard } from '../components/FleetMapCard';
+import { SegmentBar } from '../components/charts';
 
 /**
  * The first screen for company staff: what needs attention today. Counts come from the
@@ -43,14 +45,33 @@ export function Overview() {
           Add your trucks, and the fleet owners whose trucks you run. Trips, fuel and billing build on this.
         </Empty>
       ) : (
-        <section aria-label="Fleet today" className="grid grid-cols-2 border-y border-rule lg:grid-cols-4 [&>*]:border-rule [&>*]:px-6 [&>*]:py-5 [&>*:nth-child(odd)]:pl-0 [&>*:nth-child(even)]:border-l lg:[&>*:nth-child(3)]:border-l lg:[&>*:nth-child(3)]:pl-6">
-          {figures.map((f) => (
-            <div key={f.label}>
-              <p className={`font-plate text-[44px] font-bold leading-none tabular-nums ${f.alert && f.value ? 'text-signal' : ''}`}>{f.value}</p>
-              <p className="mt-2 text-[15px] text-muted">{f.label}</p>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <div className="order-2 lg:order-1">
+            <FleetMapCard />
+          </div>
+          <section aria-label="Fleet today" className="order-1 flex flex-col gap-6 rounded-[10px] border border-rule bg-surface p-5 lg:order-2">
+            <h2 className="text-[18px] font-semibold">Fleet today</h2>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-6">
+              {figures.map((f) => (
+                <div key={f.label}>
+                  <p className={`font-plate text-[44px] font-bold leading-none tabular-nums ${f.alert && f.value ? 'text-signal' : ''}`}>{f.value}</p>
+                  <p className="mt-2 text-[15px] text-muted">{f.label}</p>
+                </div>
+              ))}
             </div>
-          ))}
-        </section>
+            <SegmentBar
+              label="Vehicles by what they are doing"
+              segments={[
+                { label: 'on a trip', value: figures[2]!.value, tone: 'bg-transit' },
+                { label: 'available', value: figures[1]!.value, tone: 'bg-route' },
+                { label: 'off the road', value: figures[3]!.value, tone: 'bg-signal' },
+              ]}
+            />
+            <Link to="/vehicles" className="mt-auto text-[15px] font-medium text-route hover:underline">
+              See all vehicles
+            </Link>
+          </section>
+        </div>
       )}
 
       {can('report:read') && !me.fleetOwnerId ? <BusinessSummary /> : null}

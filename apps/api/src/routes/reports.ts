@@ -204,6 +204,29 @@ reportRoutes.get('/reports/profitability', async (c) => {
 });
 
 // ------------------------------------------------------------------ executive overview
+/**
+ * Delivered trips and their revenue over the period, for the overview chart: one point a day,
+ * or one a month when the period is longer than two months. Days with nothing are kept as zero
+ * so the chart shows the gaps.
+ */
+function tripSeries(trips: TripFacts[], from: string, to: string) {
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+  const unit: 'day' | 'month' = days > 62 ? 'month' : 'day';
+  const keyOf = (date: string) => (unit === 'day' ? date : date.slice(0, 7));
+  const points = new Map<string, { key: string; trips: number; revenue: number }>();
+  for (let t = Date.parse(from); t <= Date.parse(to) && points.size < 400; t += 86_400_000) {
+    const key = keyOf(new Date(t).toISOString().slice(0, 10));
+    if (!points.has(key)) points.set(key, { key, trips: 0, revenue: 0 });
+  }
+  for (const trip of trips) {
+    const p = points.get(keyOf(trip.endedOn));
+    if (!p) continue;
+    p.trips += 1;
+    p.revenue = Math.round((p.revenue + trip.economics.revenue) * 100) / 100;
+  }
+  return { unit, points: [...points.values()] };
+}
+
 async function periodFigures(tx: Tx, from: string, to: string) {
   const trips = await tripsWithEconomics(tx, from, to);
   const hire = await monthlyHire(tx, from, to);
@@ -221,6 +244,7 @@ async function periodFigures(tx: Tx, from: string, to: string) {
     .from(schema.fuelEntry)
     .where(and(eq(schema.fuelEntry.status, 'APPROVED'), sql`${istDate(schema.fuelEntry.filledAt)} between ${from} and ${to}`));
   return {
+    series: tripSeries(trips, from, to),
     tripsDelivered: trips.length,
     revenue: total.revenue,
     cost: total.cost,

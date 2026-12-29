@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { formatMoney } from '../lib/format';
 import { ErrorNote, Loading, Table, Td } from '../components/ui';
 import { PeriodPicker, presetPeriods } from './Profitability';
+import { BarChart, Meter, type BarPoint } from '../components/charts';
 
 interface Figures {
   tripsDelivered: number;
@@ -21,6 +22,8 @@ interface Overview {
   previous: Figures & { from: string; to: string };
   current: Figures & {
     invoices: number;
+    /** Missing only while an older copy of the service is still answering. */
+    series?: { unit: 'day' | 'month'; points: Array<{ key: string; trips: number; revenue: number }> };
     tdsDeducted: number;
     fuelLitres: number;
     estimated: number;
@@ -62,6 +65,50 @@ function Figure({ label, value, before, money = true }: { label: string; value: 
   );
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Short rupee figures for a chart axis: ₹45K, ₹1.2L, ₹3Cr. */
+function shortRupees(n: number): string {
+  const trim = (x: number) => String(Math.round(x * 10) / 10);
+  if (n >= 10_000_000) return `₹${trim(n / 10_000_000)}Cr`;
+  if (n >= 100_000) return `₹${trim(n / 100_000)}L`;
+  if (n >= 1_000) return `₹${trim(n / 1_000)}K`;
+  return `₹${Math.round(n)}`;
+}
+
+/** Delivered trips or their revenue over the period, as bars, with a switch between the two. */
+function Trend({ series }: { series: NonNullable<Overview['current']['series']> }) {
+  const [measure, setMeasure] = useState<'trips' | 'revenue'>('trips');
+  const points: BarPoint[] = series.points.map((p) => {
+    const [, m, d] = p.key.split('-');
+    const month = MONTHS[Number(m) - 1] ?? '';
+    return series.unit === 'day'
+      ? { key: p.key, axis: String(Number(d)), label: `${Number(d)} ${month}`, value: p[measure] }
+      : { key: p.key, axis: month, label: `${month} ${p.key.slice(0, 4)}`, value: p[measure] };
+  });
+  return (
+    <div className="flex flex-col gap-4 rounded-[10px] border border-rule bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-[17px] font-semibold">{series.unit === 'day' ? 'Day by day' : 'Month by month'}</h3>
+        <div role="group" aria-label="What the chart shows" className="flex rounded-[8px] border border-rule p-0.5 text-[14px]">
+          {(['trips', 'revenue'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={measure === m} onClick={() => setMeasure(m)} className={`min-h-[36px] rounded-[6px] px-3.5 font-medium ${measure === m ? 'bg-ink text-white' : 'text-ink-soft hover:bg-paper'}`}>
+              {m === 'trips' ? 'Trips delivered' : 'Revenue'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <BarChart
+        key={measure}
+        title={measure === 'trips' ? 'Trips delivered' : 'Revenue'}
+        points={points}
+        format={measure === 'trips' ? (n) => String(Math.round(n * 10) / 10) : shortRupees}
+        totalLabel={measure === 'trips' ? 'trips delivered in this period' : 'revenue from delivered trips in this period'}
+      />
+    </div>
+  );
+}
+
 /** Money and work for the period, on the overview page, for people who can see reports. */
 export function BusinessSummary() {
   const [period, setPeriod] = useState(() => {
@@ -92,6 +139,21 @@ export function BusinessSummary() {
         <Figure label={`Contribution${o.current.margin !== null ? `, ${o.current.margin}% margin` : ''}`} value={o.current.contribution} before={o.previous.contribution} />
         <Figure label={`Invoiced (${o.current.invoices} ${o.current.invoices === 1 ? 'invoice' : 'invoices'})`} value={o.current.invoiced} before={o.previous.invoiced} />
         <Figure label="Collected" value={o.current.collected} before={o.previous.collected} />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        {o.current.series ? <Trend series={o.current.series} /> : <div />}
+        <div className="flex flex-col justify-between gap-6 rounded-[10px] border border-rule bg-surface p-5">
+          <h3 className="text-[17px] font-semibold">Money coming in</h3>
+          <Meter value={o.current.collected} of={o.current.invoiced}>
+            ₹{formatMoney(Math.round(o.current.collected))} collected against ₹{formatMoney(Math.round(o.current.invoiced))} invoiced
+          </Meter>
+          <Meter value={o.now.overdue} of={o.now.outstanding}>
+            ₹{formatMoney(Math.round(o.now.overdue))} overdue of ₹{formatMoney(Math.round(o.now.outstanding))} owed today
+          </Meter>
+          <Link to="/receivables" className="text-[15px] font-medium text-route hover:underline">
+            See who owes what
+          </Link>
+        </div>
       </div>
       <p className="text-[15px] text-muted">
         Customers owe ₹{formatMoney(o.now.outstanding)} today. Fuel in the period: {Math.round(o.current.fuelLitres).toLocaleString('en-IN')} litres, ₹{formatMoney(o.current.fuelSpend)}.{' '}

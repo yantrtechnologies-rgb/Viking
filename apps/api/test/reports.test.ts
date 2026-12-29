@@ -129,6 +129,11 @@ describe('reports', () => {
     const o = await ok(h.call('GET', `/v1/reports/overview?from=${monthStart}&to=${today}`, admin()));
     expect(o.current).toMatchObject({ tripsDelivered: 3, revenue: 90000, contribution: 24500, fuelSpend: 36000 });
     expect(o.current.lossTrips).toHaveLength(1);
+    // The chart's series: a point for every day of the period, adding up to the same totals.
+    expect(o.current.series.unit).toBe('day');
+    expect(o.current.series.points).toHaveLength(Number(today.slice(8)));
+    expect(o.current.series.points.reduce((s: number, p: { trips: number }) => s + p.trips, 0)).toBe(3);
+    expect(o.current.series.points.reduce((s: number, p: { revenue: number }) => s + p.revenue, 0)).toBe(90000);
     expect(o.current.topCustomers[0].label).toBe('Ganjam Salt');
     expect(o.previous.tripsDelivered).toBe(0);
     expect(o.now.attention.tripsToInvoice).toBe(3);

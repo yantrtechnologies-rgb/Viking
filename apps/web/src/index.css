@@ -400,3 +400,48 @@
   .ph-tag, .ph-tag.ph-back { animation: none; transform: translate3d(var(--rest, 20vw), -50%, 0); }
   .ph-strip-wrap { overflow-x: auto; }
 }
+
+/* Overview: a truck on the small live map, and the "live" light beside its heading. */
+.fleet-dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--dot, #8b93a1);
+  box-shadow: 0 1px 4px rgba(28, 37, 51, 0.45);
+  cursor: pointer;
+}
+.fleet-dot::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+}
+.fleet-dot[data-moving='true']::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--dot);
+  animation: fleet-ping 2s ease-out infinite;
+  z-index: -1;
+}
+.fleet-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-route);
+  animation: fleet-blink 2s ease-in-out infinite;
+}
+@keyframes fleet-ping {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(2.8); opacity: 0; }
+}
+@keyframes fleet-blink {
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fleet-dot[data-moving='true']::before,
+  .fleet-live { animation: none; }
+}
