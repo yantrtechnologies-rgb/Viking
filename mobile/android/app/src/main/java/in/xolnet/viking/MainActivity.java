@@ -1,4 +1,4 @@
-package in.xolnet.viking.driver;
+package in.xolnet.viking;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

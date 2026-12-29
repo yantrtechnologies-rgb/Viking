@@ -1,8 +1,8 @@
 {
-  "name": "viking-driver-app",
+  "name": "viking-app",
   "private": true,
   "version": "1.0.0",
-  "description": "Android and iOS shell for the Viking driver app (opens viking.xolnet.in/driver)",
+  "description": "Android and iOS shell for Viking (opens viking.xolnet.in/app)",
   "scripts": {
     "sync": "cap sync",
     "android:debug": "cd android && gradlew.bat assembleDebug",

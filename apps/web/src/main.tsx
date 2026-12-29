@@ -186,6 +186,7 @@ function Root() {
 
 const root = createRoot(document.getElementById('root')!);
 const driverApp = location.pathname === '/driver' || location.pathname.startsWith('/driver/');
+const appStart = /^\/app\/?$/.test(location.pathname);
 const trackToken = /^\/track\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
 const privacyPage = /^\/privacy\/?$/.test(location.pathname);
 const portalToken = /^\/portal\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname)?.[1];
@@ -217,6 +218,16 @@ loadConfig()
       root.render(
         <StrictMode>
           <PortalPage token={portalToken} />
+        </StrictMode>,
+      );
+      return;
+    }
+    if (appStart) {
+      // The phone app opens here: straight in for someone signed in, otherwise a choice of sign-in.
+      const { AppStart } = await import('./pages/AppStart');
+      root.render(
+        <StrictMode>
+          <AppStart />
         </StrictMode>,
       );
       return;

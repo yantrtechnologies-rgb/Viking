@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { inPhoneApp } from '../lib/phoneApp';
 import { PLAN_COMPARISON, STANDARD_PLANS } from '@viking/domain';
 import { Highway } from '../components/Highway';
 
@@ -92,6 +93,22 @@ const VEHICLES = [
  * the sign-in beside it. `children` is the sign-in itself.
  */
 export function Landing({ children }: { children: ReactNode }) {
+  // Inside the phone app: the sign-in alone, with no website around it.
+  if (inPhoneApp()) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-[440px] flex-col justify-center gap-6 px-5 py-10">
+        <div>
+          <p className="font-plate text-[34px] font-bold leading-none tracking-[0.02em]">Viking</p>
+          <div className="mt-2 h-[4px] w-12 bg-marigold" aria-hidden />
+          <p className="mt-4 text-[15px] text-muted">For office staff and fleet owners.</p>
+        </div>
+        {children}
+        <a href="/driver" className="text-[14px] text-muted underline">
+          Driver? Sign in with your Employee ID
+        </a>
+      </main>
+    );
+  }
   return (
     <div className="min-h-dvh bg-paper">
       <div className="relative overflow-hidden bg-ink text-white lg:min-h-[max(720px,100dvh)]">

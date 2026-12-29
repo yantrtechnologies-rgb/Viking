@@ -9,7 +9,7 @@ Viking takes positions over HTTPS only (decided 27 December 2026: no gateway ser
 | Send HTTPS itself (OsmAnd-style GET or POST, or JSON) | Directly: register it on the truck in Viking and enter the address and token in the tracker. |
 | Only speak TCP or UDP (most Teltonika, Queclink, Concox and AIS-140 units) | Through its vendor's platform, which forwards to a Viking webhook or is read by Viking's fetcher. See `02-adapter-guide.md`. |
 | Report to a Traccar server you already run | Through Traccar's position forwarding, to Viking's Traccar address. |
-| Nothing: the truck has no tracker | The driver's phone, while the Viking Driver app is open on screen. |
+| Nothing: the truck has no tracker | The driver's phone, while the Viking app is open on screen. |
 
 ## Registering a tracker that sends HTTPS itself
 
@@ -60,7 +60,7 @@ Nothing has been proven on a physical tracker yet.
 
 | Source | State | Proven how |
 |---|---|---|
-| Viking Driver app (phone GPS) | Works | Used on a phone against the live site. |
+| Viking app (phone GPS) | Works | Used on a phone against the live site. |
 | Viking JSON over HTTPS | Works at the protocol level | 500 simulated trackers against the live site on 27 December 2026; no physical unit yet. |
 | OsmAnd protocol | Built and tested in code | Not yet tried with a physical tracker or the OsmAnd app. |
 | Traccar forwarding | Built and tested in code | Not yet tried against a real Traccar server. |

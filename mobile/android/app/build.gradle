@@ -13,10 +13,10 @@ def keystore = new Properties()
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
 
 android {
-    namespace = "in.xolnet.viking.driver"
+    namespace = "in.xolnet.viking"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "in.xolnet.viking.driver"
+        applicationId "in.xolnet.viking"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"

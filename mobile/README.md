@@ -1,13 +1,16 @@
-# Viking Driver: Android and iOS apps
+# Viking Fleet Management: Android and iOS apps
 
-A thin app around the driver web app. It opens `https://viking.xolnet.in/driver`, so every
+One app for fleet owners, office staff and drivers. It is a thin app around the Viking web
+app: it opens `https://viking.xolnet.in/app`, which sends someone already signed in to their
+own side of Viking and asks anyone else who is signing in. So every
 change deployed to the site reaches the phones without a new store release. A new release is
 only needed when something in this folder changes: the icon, the name, a permission.
 
 | | |
 |---|---|
-| App name | Viking Driver |
-| App ID (Android package, iOS bundle) | `in.xolnet.viking.driver` |
+| Store name | Viking Fleet Management |
+| Name under the icon | Viking |
+| App ID (Android package, iOS bundle) | `in.xolnet.viking` |
 | Permissions | Location (while the app is in use), camera |
 | Settings | `capacitor.config.json` |
 
@@ -43,7 +46,7 @@ Without those two files the project still builds test versions (`npm run android
 ### Publishing on Google Play
 
 1. Create a Google Play Console developer account (one-time fee, identity check).
-2. Create an app named "Viking Driver", category Business, free.
+2. Create an app named "Viking Fleet Management", category Business, free.
 3. Upload `app-release.aab` to an internal testing track first, then promote it to production.
 4. The listing needs: the 512 px icon (`../apps/web/public/icons/viking-512.png`), a 1024 x 500
    feature graphic, at least two phone screenshots, a short and a full description, and the
@@ -87,7 +90,7 @@ started by hand: on GitHub, open Actions, choose "iOS app", press Run workflow.
   | `ASC_KEY_P8_BASE64` | The `.p8` file downloaded with that key, base64-encoded. In PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("AuthKey_XXXX.p8"))` |
 
   Give each upload a build number higher than the last. The app must already exist in App
-  Store Connect with bundle ID `in.xolnet.viking.driver`.
+  Store Connect with bundle ID `in.xolnet.viking`.
 
 Mac minutes on a private repository count ten times against the GitHub plan's free minutes; a
 run takes roughly 5 to 10 minutes. The upload mode has not been run yet, because it needs the
@@ -100,7 +103,7 @@ The app is for iPhone only, so the App Store does not ask for iPad screenshots.
 The text, screenshots and form answers for both stores are in `store/listing.md`.
 
 1. Enrol in the Apple Developer Program (yearly fee).
-2. In App Store Connect, create an app with bundle ID `in.xolnet.viking.driver`.
+2. In App Store Connect, create an app with bundle ID `in.xolnet.viking`.
 3. Upload the archive from Xcode, add screenshots (6.7 inch and 6.5 inch iPhone), a description
    and the privacy policy address (https://viking.xolnet.in/privacy), and fill in App Privacy (location and photos, linked to
    the user, used for app functionality).

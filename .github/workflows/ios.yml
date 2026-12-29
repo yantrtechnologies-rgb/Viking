@@ -1,4 +1,4 @@
-# Builds the Viking Driver iPhone app on one of GitHub's Mac machines, because this project
+# Builds the Viking iPhone app on one of GitHub's Mac machines, because this project
 # has no Mac of its own. It only runs when someone starts it by hand (Actions > iOS app >
 # Run workflow). Mac minutes cost ten times Linux minutes on a private repository.
 #

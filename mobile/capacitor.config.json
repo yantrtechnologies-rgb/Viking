@@ -1,11 +1,11 @@
 {
-  "appId": "in.xolnet.viking.driver",
-  "appName": "Viking Driver",
+  "appId": "in.xolnet.viking",
+  "appName": "Viking",
   "webDir": "www",
   "backgroundColor": "#F5F6F4",
-  "appendUserAgent": "VikingDriverApp/1.0",
+  "appendUserAgent": "VikingApp/1.0",
   "server": {
-    "url": "https://viking.xolnet.in/driver",
+    "url": "https://viking.xolnet.in/app",
     "errorPath": "offline.html",
     "allowNavigation": ["viking.xolnet.in"]
   },
