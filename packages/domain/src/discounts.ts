@@ -50,6 +50,8 @@ export const discountSchema = z
 export type DiscountInput = z.infer<typeof discountSchema>;
 
 export const assignDiscountSchema = z.object({ discountId: z.uuid().nullable() });
+/** Whether a company pays for its plan month by month or once a year. */
+export const assignBillingSchema = z.object({ billing: z.enum(['MONTHLY', 'YEARLY']) });
 
 export interface DiscountTerms {
   kind: string;

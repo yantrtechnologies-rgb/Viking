@@ -25,7 +25,7 @@ const protocolLabel: Record<DeviceProtocol, string> = {
 };
 
 /** Where and how to point a tracker, shown right after registering it. */
-function SetupInstructions({ protocol, deviceId, token }: { protocol: DeviceProtocol; deviceId: string; token: string }) {
+export function SetupInstructions({ protocol, deviceId, token }: { protocol: DeviceProtocol | string; deviceId: string; token: string }) {
   const base = getConfig().apiUrl;
   const rows: Array<[string, string]> =
     protocol === 'OSMAND_HTTP'

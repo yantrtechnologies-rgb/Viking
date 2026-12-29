@@ -145,6 +145,7 @@ A change here is a change to who can do what: review it before accepting the new
 | `PUT /v1/platform/plans/:id` | platform administrator |
 | `GET /v1/platform/tenants` | platform administrator |
 | `POST /v1/platform/tenants` | platform administrator |
+| `PUT /v1/platform/tenants/:id/billing` | platform administrator |
 | `PUT /v1/platform/tenants/:id/discount` | platform administrator |
 | `PUT /v1/platform/tenants/:id/plan` | platform administrator |
 | `POST /v1/platform/tenants/:id/resend-invitations` | platform administrator |

@@ -9,10 +9,13 @@ import { EXPENSE_CATEGORIES } from './fuel.js';
  * their trucks are charged back to them (fuel, tolls, repairs and so on). Money advanced
  * to the owner during the period is deducted too.
  *
- * Income tax (section 194C) is deducted on the earnings: none when the owner has declared
+ * Income tax is deducted at source on the earnings (the rule for payments to transport
+ * contractors, section 194C of the 1961 Act; the printed line names no section number): none when the owner has declared
  * they own ten trucks or fewer and given their PAN, 1% for an individual or HUF, 2% for
  * others, 20% without a PAN; and none while the payments stay under ₹30,000 a time and
- * ₹1,00,000 in the financial year. The company's CA should confirm these.
+ * ₹1,00,000 in the financial year. Once the year's total crosses ₹1,00,000, tax is due on the
+ * whole year's earnings, so the settlement that crosses it also deducts the tax not taken from
+ * the earlier ones. The company's CA should confirm these.
  */
 export const LEASE_BASES = ['REVENUE_SHARE', 'PER_TRIP', 'FIXED_MONTHLY'] as const;
 export type LeaseBasis = (typeof LEASE_BASES)[number];
@@ -63,7 +66,7 @@ export const TDS_YEAR_LIMIT = 100_000;
 export function tdsRate(owner: { ownerType: string; pan: string | null }, declaration: boolean): number {
   if (!owner.pan) return 20;
   if (declaration) return 0;
-  return owner.ownerType === 'INDIVIDUAL' ? 1 : 2;
+  return owner.ownerType === 'INDIVIDUAL' || owner.ownerType === 'HUF' ? 1 : 2;
 }
 
 // ------------------------------------------------------------------ calculation
@@ -79,6 +82,8 @@ export interface SettlementInputs {
   tdsRatePct: number;
   /** Earnings already settled with this owner earlier in the financial year (for the ₹1,00,000 limit). */
   earnedEarlierThisYear: number;
+  /** Tax already deducted from those earlier settlements. Left out: none. */
+  tdsEarlierThisYear?: number;
 }
 
 export interface SettlementLine {
@@ -155,11 +160,19 @@ export function computeSettlement(i: SettlementInputs): SettlementResult {
   }
   const sum = (k: SettlementLine['kind']) => lines.filter((l) => l.kind === k).reduce((s, l) => s + paise(l.amount), 0);
   const gross = sum('EARNING');
-  const underLimits = gross <= paise(TDS_SINGLE_LIMIT) && paise(i.earnedEarlierThisYear) + gross <= paise(TDS_YEAR_LIMIT);
+  const earlier = paise(i.earnedEarlierThisYear);
+  const overYear = earlier + gross > paise(TDS_YEAR_LIMIT);
+  const underLimits = gross <= paise(TDS_SINGLE_LIMIT) && !overYear;
   const rate = underLimits ? 0 : i.tdsRatePct;
-  // TDS is rounded to the nearest rupee (section 288B).
-  const tds = Math.round((gross * rate) / 100 / 100) * 100;
-  if (tds > 0) lines.push({ kind: 'TDS', ref: {}, description: `Income tax deducted at source, section 194C, ${rate}%`, amount: -tds / 100 });
+  // TDS is rounded to the nearest rupee.
+  const rupee = (p: number) => Math.round(p / 100) * 100;
+  const onThis = rupee((gross * rate) / 100);
+  // Over the year's limit, tax is due on everything earned in the year: take now what the
+  // earlier settlements did not.
+  const missed = overYear ? Math.max(0, rupee((earlier * rate) / 100) - paise(i.tdsEarlierThisYear ?? 0)) : 0;
+  const tds = onThis + missed;
+  if (onThis > 0) lines.push({ kind: 'TDS', ref: {}, description: `Income tax deducted at source (TDS), ${rate}%`, amount: -onThis / 100 });
+  if (missed > 0) lines.push({ kind: 'TDS', ref: {}, description: `Income tax (TDS) on earlier settlements this year, now that the year has crossed ₹1,00,000, ${rate}%`, amount: -missed / 100 });
   const fuel = sum('FUEL');
   const expenses = sum('EXPENSE');
   const advances = sum('ADVANCE');

@@ -59,7 +59,7 @@ export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 
 export const fleetOwnerSchema = z.object({
   name: z.string().trim().min(2).max(160),
-  ownerType: z.enum(['INDIVIDUAL', 'FIRM', 'COMPANY']).default('INDIVIDUAL'),
+  ownerType: z.enum(['INDIVIDUAL', 'HUF', 'FIRM', 'COMPANY']).default('INDIVIDUAL'),
   pan: z.string().transform(normalisedUpper).pipe(z.string().regex(PAN_PATTERN, 'invalid PAN')).optional(),
   gstin: z.string().transform(normalisedUpper).pipe(z.string().regex(GSTIN_PATTERN, 'invalid GSTIN')).optional(),
   phone: z.string().trim().min(10).max(20),
@@ -69,7 +69,7 @@ export const fleetOwnerSchema = z.object({
 
 export const fleetOwnerUpdateSchema = fleetOwnerSchema.partial().extend({
   // Left out means unchanged, not the new-record default.
-  ownerType: z.enum(['INDIVIDUAL', 'FIRM', 'COMPANY']).optional(),
+  ownerType: z.enum(['INDIVIDUAL', 'HUF', 'FIRM', 'COMPANY']).optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
   version: z.number().int().positive(),
 });

@@ -48,17 +48,17 @@ Source: `packages/domain/src/settlement.ts`.
 
 | Rule in the software | Detail |
 |---|---|
-| Section printed | "section 194C" appears on the settlement line. |
-| Rate | 20% if the owner has no PAN. Nil if the owner has given a declaration (owns ten trucks or fewer) and a PAN. Otherwise 1% for an individual, 2% for everyone else. |
+| Section printed | None since 29 Dec 2026: the line reads "Income tax deducted at source (TDS)". |
+| Rate | 20% if the owner has no PAN. Nil if the owner has given a declaration (owns ten trucks or fewer) and a PAN. Otherwise 1% for an individual or an HUF, 2% for everyone else. |
 | Limits | No deduction while this settlement's earnings are ₹30,000 or less **and** the year's earnings including this one are ₹1,00,000 or less. |
 | Amount it applies to | The owner's gross earnings for the period, before fuel, expenses and advances are taken off. |
 | Rounding | To the nearest rupee. |
 
-### Points we already doubt
+### Points we doubted, as changed on 29 Dec 2026 (please confirm)
 
-- **HUF.** The software gives 1% only to owners recorded as "individual". An HUF would get 2%. The intended rule was 1% for individuals and HUFs.
-- **Crossing ₹1,00,000.** When the year's total crosses the limit, Viking deducts on the current settlement only. It does not catch up on earlier payments in the year that had no deduction.
-- **Section number.** The Income-tax Act 2025 replaced the 1961 Act from 1 April 2026. The printed section reference and possibly the limits need updating.
+- **HUF.** A fleet owner can now be recorded as an HUF and gets 1%, like an individual.
+- **Crossing ₹1,00,000.** The settlement that takes the year's total past the limit now also deducts tax on the earlier settlements of the year, less anything already deducted from them. It shows as a separate line.
+- **Section number.** The Income-tax Act 2025 replaced the 1961 Act from 1 April 2026. Viking no longer prints a section number. The rates and limits are unchanged and still need your confirmation under the new Act.
 
 ### Questions
 

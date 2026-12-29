@@ -37,6 +37,8 @@ export const tenant = pgTable('tenant', {
   /** The discount Xolnet has given the company on its subscription, and since when. */
   discountId: uuid('discount_id'),
   discountSince: ts('discount_since'),
+  /** MONTHLY or YEARLY: how the company pays for its plan. */
+  billing: text('billing').notNull().default('MONTHLY'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });

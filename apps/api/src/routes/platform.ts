@@ -2,7 +2,7 @@ import { and, asc, count, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { enqueueEvent, schema, setTenant, withScope, writeAudit } from '@viking/db';
-import { AppError, DEFAULT_ROLES, assignDiscountSchema, assignPlanSchema, discountRunning, discountSchema, priceQuote, fleetHeadroom, istMonthBounds, onboardTenantSchema, planSchema, usageMonthSchema } from '@viking/domain';
+import { AppError, DEFAULT_ROLES, assignBillingSchema, assignDiscountSchema, assignPlanSchema, discountRunning, discountSchema, priceQuote, fleetHeadroom, istMonthBounds, onboardTenantSchema, planSchema, usageMonthSchema } from '@viking/domain';
 import { todayIst } from '../ledger.js';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -270,6 +270,21 @@ platformRoutes.put('/tenants/:id/discount', async (c) => {
   return c.json(row);
 });
 
+/** Records whether a company pays month by month or once a year. */
+platformRoutes.put('/tenants/:id/billing', async (c) => {
+  const id = idParam(c);
+  const { billing } = await parseBody(c, assignBillingSchema);
+  const row = await withScope(c.get('deps').db, platform, async (tx) => {
+    const [t] = await tx.select().from(schema.tenant).where(eq(schema.tenant.id, id));
+    const before = assertFound(t, 'Company');
+    const [saved] = await tx.update(schema.tenant).set({ billing, updatedAt: new Date() }).where(eq(schema.tenant.id, id)).returning();
+    await setTenant(tx, id);
+    await writeAudit(tx, { tenantId: id, actorUserId: null, action: 'tenant.billing_changed', entity: 'tenant', entityId: id, before: { billing: before.billing }, after: { billing } });
+    return saved;
+  });
+  return c.json(row);
+});
+
 // ------------------------------------------------------------------ usage
 /** What each company used in one month (India time). Counts only; no company's records are shown. */
 platformRoutes.get('/usage', async (c) => {
@@ -328,6 +343,10 @@ platformRoutes.get('/usage', async (c) => {
       // What the company pays a month after its discount, while the discount is still running.
       monthlyPrice: plan ? priceQuote({ plan, trucks: t.fleetLimit, billing: 'MONTHLY', discount: running }).total.net : null,
       listPrice: plan ? priceQuote({ plan, trucks: t.fleetLimit, billing: 'MONTHLY' }).total.net : null,
+      // For a company that pays once a year: the year's price, after and before its discount.
+      billing: t.billing,
+      yearlyPrice: plan && t.billing === 'YEARLY' ? priceQuote({ plan, trucks: t.fleetLimit, billing: 'YEARLY', discount: running }).total.net : null,
+      yearlyListPrice: plan && t.billing === 'YEARLY' ? priceQuote({ plan, trucks: t.fleetLimit, billing: 'YEARLY' }).total.net : null,
       perTruck: plan?.perTruck ?? false,
       discountId: t.discountId,
       discountName: given?.name ?? null,

@@ -191,10 +191,11 @@ async function calculate(tx: Tx, tenantId: string, settlementId: string, ownerId
     .orderBy(asc(schema.fleetOwnerAdvance.paidOn));
   const fy = financialYear(periodTo);
   const earlier = await tx
-    .select({ gross: schema.settlement.gross, periodTo: schema.settlement.periodTo })
+    .select({ gross: schema.settlement.gross, tds: schema.settlement.tds, periodTo: schema.settlement.periodTo })
     .from(schema.settlement)
     .where(and(eq(schema.settlement.ownerId, ownerId), inArray(schema.settlement.status, ['APPROVED', 'PAID']), ne(schema.settlement.id, settlementId)));
   const earnedEarlierThisYear = earlier.filter((s) => financialYear(s.periodTo) === fy).reduce((s, x) => s + x.gross, 0);
+  const tdsEarlierThisYear = earlier.filter((s) => financialYear(s.periodTo) === fy).reduce((s, x) => s + x.tds, 0);
 
   const label = (cat: string) => cat.charAt(0) + cat.slice(1).toLowerCase().replace(/_/g, ' ');
   const result = computeSettlement({
@@ -214,6 +215,7 @@ async function calculate(tx: Tx, tenantId: string, settlementId: string, ownerId
     advances: advances.map((a) => ({ id: a.id, kind: a.kind as 'ADVANCE' | 'CARRY_FORWARD', paidOn: a.paidOn, amount: a.amount, reference: a.reference })),
     tdsRatePct: tdsRate(owner!, terms.tdsDeclaration),
     earnedEarlierThisYear,
+    tdsEarlierThisYear,
   });
 
   await tx.delete(schema.settlementLine).where(eq(schema.settlementLine.settlementId, settlementId));

@@ -89,7 +89,7 @@ export interface ExpiringDocument {
 export interface FleetOwner {
   id: string;
   name: string;
-  ownerType: 'INDIVIDUAL' | 'FIRM' | 'COMPANY';
+  ownerType: 'INDIVIDUAL' | 'HUF' | 'FIRM' | 'COMPANY';
   pan: string | null;
   gstin: string | null;
   phone: string;

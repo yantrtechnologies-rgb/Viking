@@ -281,7 +281,7 @@ export function SettlementDetailPage() {
           <p className="text-[15px]">Paid on {formatDate(s.paidOn)} by {modeLabel(s.payMode)}{s.payReference ? `, reference ${s.payReference}` : ''}.</p>
         ) : null}
         {s.status === 'CANCELLED' ? <p className="text-[15px] text-[#a3341f]">Cancelled: {s.cancelReason}</p> : null}
-        {s.tds ? <p className="text-[13px] text-muted">Tax deducted under section 194C of the Income Tax Act is deposited against the owner’s PAN and appears in their Form 26AS.</p> : null}
+        {s.tds ? <p className="text-[13px] text-muted">Income tax deducted at source (TDS) on hire payments is deposited against the owner’s PAN and appears in their Form 26AS.</p> : null}
       </article>
 
       {sheet === 'pay' ? <PaySettlement s={s} onClose={() => setSheet(null)} /> : null}
@@ -508,7 +508,7 @@ function TermsSheet({ ownerId, current, onClose }: { ownerId: string; current: L
         </fieldset>
         <label className="flex items-start gap-2">
           <input type="checkbox" checked={f.tdsDeclaration} onChange={(x) => setF({ ...f, tdsDeclaration: x.target.checked })} className="mt-1 size-4 accent-route" />
-          <span>The owner has declared they own ten trucks or fewer (no TDS under section 194C(6), if their PAN is recorded)</span>
+          <span>The owner has declared they own ten trucks or fewer (no TDS is deducted, if their PAN is recorded)</span>
         </label>
         <Field label="Terms apply from" error={e.effectiveFrom}>{(id) => <Input id={id} type="date" value={f.effectiveFrom} onChange={(x) => setF({ ...f, effectiveFrom: x.target.value })} />}</Field>
         <Field label="Notes">{(id) => <Input id={id} value={f.notes} onChange={(x) => setF({ ...f, notes: x.target.value })} />}</Field>

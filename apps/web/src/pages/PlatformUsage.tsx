@@ -30,6 +30,9 @@ interface UsageRow {
   planName: string | null;
   monthlyPrice: number | null;
   listPrice?: number | null;
+  billing?: 'MONTHLY' | 'YEARLY';
+  yearlyPrice?: number | null;
+  yearlyListPrice?: number | null;
   perTruck?: boolean;
   discountId?: string | null;
   discountName?: string | null;
@@ -62,6 +65,7 @@ export function PlatformUsage() {
   const assign = useSave<{ id: string; planId: string | null; trucks?: number }>('PUT', (b) => `/v1/platform/tenants/${b.id}/plan`, [['platform-usage'], ['plans'], ['tenants']]);
   const discounts = useDiscounts();
   const giveDiscount = useSave<{ id: string; discountId: string | null }>('PUT', (b) => `/v1/platform/tenants/${b.id}/discount`, [['platform-usage'], ['discounts'], ['tenants']]);
+  const setBilling = useSave<{ id: string; billing: 'MONTHLY' | 'YEARLY' }>('PUT', (b) => `/v1/platform/tenants/${b.id}/billing`, [['platform-usage'], ['tenants']]);
   const offered = (plans.data?.items ?? []).filter((p) => p.active);
   const s = usage.data?.summary;
 
@@ -119,9 +123,26 @@ export function PlatformUsage() {
                   </Select>
                   {r.monthlyPrice !== null ? (
                     <div className="mt-1 text-[13px] text-muted">
-                      {formatRupees(r.monthlyPrice)} a month{r.perTruck ? ` for ${num.format(r.fleetLimit)} trucks` : ''}
-                      {r.listPrice && r.listPrice !== r.monthlyPrice ? <span> (list {formatRupees(r.listPrice)})</span> : null}
+                      {r.billing === 'YEARLY' && r.yearlyPrice != null ? formatRupees(r.yearlyPrice) : formatRupees(r.monthlyPrice)} a {r.billing === 'YEARLY' && r.yearlyPrice != null ? 'year' : 'month'}
+                      {r.perTruck ? ` for ${num.format(r.fleetLimit)} trucks` : ''}
+                      {r.billing === 'YEARLY' && r.yearlyPrice != null ? (
+                        r.yearlyListPrice && r.yearlyListPrice !== r.yearlyPrice ? <span> (list {formatRupees(r.yearlyListPrice)})</span> : null
+                      ) : r.listPrice && r.listPrice !== r.monthlyPrice ? (
+                        <span> (list {formatRupees(r.listPrice)})</span>
+                      ) : null}
                     </div>
+                  ) : null}
+                  {r.planId ? (
+                    <Select
+                      aria-label={`How ${r.name} pays`}
+                      className="mt-1 w-44"
+                      value={r.billing ?? 'MONTHLY'}
+                      disabled={setBilling.isPending}
+                      onChange={(e) => setBilling.mutate({ id: r.tenantId, billing: e.target.value as 'MONTHLY' | 'YEARLY' })}
+                    >
+                      <option value="MONTHLY">Pays every month</option>
+                      <option value="YEARLY">Pays once a year</option>
+                    </Select>
                   ) : null}
                   {r.planId ? (
                     <Select

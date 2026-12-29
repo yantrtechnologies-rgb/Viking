@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { DEVICE_LIFECYCLE, DEVICE_LIFECYCLE_LABEL, type DeviceLifecycle } from '@viking/domain';
 import { api } from '../lib/api';
+import { SetupInstructions } from './Devices';
 import { formatDate, formatDateTime } from '../lib/format';
 import { useFormState, useSave } from '../lib/form';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Plate, Select, Sheet, Status, Table, Td } from '../components/ui';
@@ -352,7 +353,7 @@ function AddToStock({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Fits a tracker from stock to a truck, and shows its secret token once. */
+/** Fits a tracker from stock to a truck, and shows its settings and secret token once. */
 function FitTracker({ tracker, onClose }: { tracker: Tracker; onClose: () => void }) {
   const trucks = useQuery({ queryKey: ['vehicles'], queryFn: () => api<{ items: Array<{ id: string; registrationNo: string; status: string }> }>('/v1/vehicles') });
   const [vehicleId, setVehicleId] = useState('');
@@ -361,16 +362,7 @@ function FitTracker({ tracker, onClose }: { tracker: Tracker; onClose: () => voi
   if (token) {
     return (
       <Sheet open title="Tracker fitted" onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
-        <div className="flex flex-col gap-3">
-          <p className="border-l-[3px] border-marigold bg-marigold-tint px-3 py-2 text-[14px]">Copy this token now and enter it in the tracker. It is shown only once.</p>
-          <div className="flex items-start gap-2">
-            <code className="block flex-1 break-all rounded border border-rule bg-paper px-2 py-1.5 text-[13px]">{token}</code>
-            <Button variant="ghost" className="h-8 px-2 text-[13px]" onClick={() => navigator.clipboard?.writeText(token)}>
-              Copy
-            </Button>
-          </div>
-          <p className="text-[14px] text-muted">The address to enter with it is on the truck&apos;s page, under GPS trackers.</p>
-        </div>
+        <SetupInstructions protocol={tracker.protocol} deviceId={tracker.deviceId} token={token} />
       </Sheet>
     );
   }

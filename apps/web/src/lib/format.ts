@@ -23,6 +23,7 @@ export function daysUntil(isoDate: string): number {
 }
 
 const words: Record<string, string> = {
+  HUF: 'HUF (Hindu Undivided Family)',
   REGISTRATION_CERTIFICATE: 'Registration certificate',
   PUC: 'PUC certificate',
   ROAD_TAX: 'Road tax',

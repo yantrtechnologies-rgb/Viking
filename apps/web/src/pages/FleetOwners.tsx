@@ -87,6 +87,7 @@ function AddFleetOwner({ onClose }: { onClose: () => void }) {
           {(id) => (
             <Select id={id} {...f.bind('ownerType')}>
               <option value="INDIVIDUAL">Individual</option>
+              <option value="HUF">HUF (Hindu Undivided Family)</option>
               <option value="FIRM">Firm</option>
               <option value="COMPANY">Company</option>
             </Select>

@@ -268,7 +268,7 @@ export function settlementVoucher(
     number: x.settlementNo,
     date: x.date,
     party: x.owner,
-    narration: `Lease settlement ${x.settlementNo}, ${x.periodFrom} to ${x.periodTo}${x.tds ? `; TDS under section 194C at ${x.tdsRate}%` : ''}`,
+    narration: `Lease settlement ${x.settlementNo}, ${x.periodFrom} to ${x.periodTo}${x.tds ? `; TDS on hire payments at ${x.tdsRate}%` : ''}`,
     entries: [
       { ledger: s.lorryHireLedger, amount: x.gross },
       { ledger: s.recoveriesLedger, amount: -(toPaise(x.fuel) + toPaise(x.expenses)) / 100 },

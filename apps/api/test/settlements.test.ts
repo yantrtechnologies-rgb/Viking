@@ -62,7 +62,7 @@ beforeAll(async () => {
 });
 
 describe('settlement rules', () => {
-  it('works out TDS under section 194C', () => {
+  it('works out TDS on hire payments', () => {
     expect(tdsRate({ ownerType: 'INDIVIDUAL', pan: 'ABCPM1234E' }, false)).toBe(1);
     expect(tdsRate({ ownerType: 'FIRM', pan: 'ABCFM1234E' }, false)).toBe(2);
     expect(tdsRate({ ownerType: 'FIRM', pan: 'ABCFM1234E' }, true)).toBe(0);
@@ -88,8 +88,14 @@ describe('settlement rules', () => {
     };
     expect(computeSettlement({ ...base, earnedEarlierThisYear: 0 }).tds).toBe(0);
     const over = computeSettlement({ ...base, earnedEarlierThisYear: 80000 });
-    expect(over.tds).toBe(500); // 2% of 25,001 = 500.02, rounded to the rupee
-    expect(over.net).toBe(24501);
+    // Crossing ₹1,00,000: 2% of this 25,001 (500) and of the 80,000 settled earlier untaxed (1,600).
+    expect(over.tds).toBe(2100);
+    expect(over.net).toBe(22901);
+    expect(over.lines.filter((l) => l.kind === 'TDS').map((l) => l.amount)).toEqual([-500, -1600]);
+    // Tax already taken from the earlier settlements is not taken twice.
+    expect(computeSettlement({ ...base, earnedEarlierThisYear: 80000, tdsEarlierThisYear: 1600 }).tds).toBe(500);
+    expect(tdsRate({ ownerType: 'HUF', pan: 'AAAHA1234A' }, false)).toBe(1);
+    expect(tdsRate({ ownerType: 'FIRM', pan: 'AAAFA1234A' }, false)).toBe(2);
   });
 });
 

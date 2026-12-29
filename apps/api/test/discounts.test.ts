@@ -92,6 +92,11 @@ describe('discounts in the platform', () => {
     await ok(h.call('PUT', `/v1/platform/discounts/${ten.id}`, platformAdmin, { name: 'Launch offer', kind: 'VOLUME', tiers: [{ fromTrucks: 20, percent: 15 }] }));
     expect((await row()).monthlyPrice).toBe(101974.5);
     expect((await ok(h.call('GET', '/v1/platform/discounts', platformAdmin))).items[0]).toMatchObject({ name: 'Launch offer', companies: 1 });
+    // A company that pays once a year is shown the year's price, with the discount taken off.
+    expect(await row()).toMatchObject({ billing: 'MONTHLY', yearlyPrice: null });
+    await ok(h.call('PUT', `/v1/platform/tenants/${tenant}/billing`, platformAdmin, { billing: 'YEARLY' }));
+    expect(await row()).toMatchObject({ billing: 'YEARLY', yearlyListPrice: 43989 * 30, yearlyPrice: 43989 * 30 * 0.85 });
+    expect((await h.call('PUT', `/v1/platform/tenants/${tenant}/billing`, platformAdmin, { billing: 'WEEKLY' })).status).toBe(400);
     await ok(h.call('PUT', `/v1/platform/tenants/${tenant}/discount`, platformAdmin, { discountId: null }));
     expect(await row()).toMatchObject({ discountName: null, monthlyPrice: 119970 });
   });
