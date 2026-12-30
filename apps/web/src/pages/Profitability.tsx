@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { useSession } from '../lib/session';
 import { REPORT_GROUPS, type ProfitRow, type ReportGroup } from '@viking/domain';
 import { api } from '../lib/api';
-import { formatDate, formatMoney } from '../lib/format';
+import { csvCell, formatDate, formatMoney } from '../lib/format';
 import { Button, Empty, ErrorNote, Field, Input, Loading, PageHeader, Table, Td } from '../components/ui';
 
 type Row = ProfitRow & { endedOn?: string; customer?: string | null; registrationNo?: string | null; lane?: string; gpsKm?: number | null; revenuePerGpsKm?: number | null };
@@ -57,7 +57,7 @@ export function PeriodPicker({ value, onChange }: { value: { from: string; to: s
 function downloadCsv(r: Report) {
   const head = ['Name', 'Trips', 'Revenue', 'Fuel', 'Expenses', 'Owner hire', 'Recovered from owners', 'Contribution', 'Margin %'];
   const line = (x: ProfitRow) => [x.label, x.trips, x.revenue, x.fuel, x.expenses, x.ownerHire, x.recoveries, x.contribution, x.margin ?? ''];
-  const csv = [head, ...r.rows.map(line), line(r.total)].map((cols) => cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const csv = [head, ...r.rows.map(line), line(r.total)].map((cols) => cols.map(csvCell).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   const a = document.createElement('a');
   a.href = url;

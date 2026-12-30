@@ -12,7 +12,7 @@ import {
   roleSchema,
   setUserRolesSchema,
 } from '@viking/domain';
-import type { AppEnv } from '../context.js';
+import { dropLiveConnections, type AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
 import { relayOutbox } from '../outbox.js';
@@ -107,6 +107,8 @@ accessRoutes.put('/roles/:id/permissions', requirePermission('role:write'), asyn
       after: [...new Set(permissions)].sort(),
     });
   });
+  // Anyone holding this role may have lost the right to see vehicles.
+  await dropLiveConnections(c.get('deps'), tenantId);
   return c.body(null, 204);
 });
 
@@ -187,6 +189,7 @@ accessRoutes.put('/users/:id/roles', requirePermission('user:write'), async (c) 
     await tx.insert(schema.userRole).values([...new Set(roleIds)].map((roleId) => ({ tenantId, userId: id, roleId })));
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'user.roles_changed', entity: 'app_user', entityId: id, after: { roleIds } });
   });
+  await dropLiveConnections(c.get('deps'), tenantId, id);
   return c.body(null, 204);
 });
 
@@ -205,6 +208,7 @@ accessRoutes.patch('/users/:id/status', requirePermission('user:write'), async (
     assertFound(u, 'User');
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: `user.${status.toLowerCase()}`, entity: 'app_user', entityId: id, after: { status } });
   });
+  if (status === 'DISABLED') await dropLiveConnections(c.get('deps'), tenantId, id);
   return c.body(null, 204);
 });
 

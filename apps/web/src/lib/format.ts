@@ -39,3 +39,12 @@ const words: Record<string, string> = {
 export function humanize(code: string): string {
   return words[code] ?? code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' ');
 }
+
+/**
+ * A name that starts with = + - or @ would run as a formula when the file is opened in a
+ * spreadsheet; a leading apostrophe makes it plain text. Numbers are left as they are.
+ */
+export const csvCell = (c: string | number): string => {
+  const text = typeof c === 'string' && /^[=+\-@\t\r]/.test(c) ? `'${c}` : String(c);
+  return `"${text.replace(/"/g, '""')}"`;
+};

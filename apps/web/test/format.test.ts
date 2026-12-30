@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { splitRegistration } from '../src/components/ui';
-import { humanize } from '../src/lib/format';
+import { csvCell, humanize } from '../src/lib/format';
 
 describe('number plates', () => {
   it('groups standard registrations as state, district, series, number', () => {
@@ -23,5 +23,19 @@ describe('readable labels', () => {
     expect(humanize('IN_TRANSIT')).toBe('In transit');
     expect(humanize('AVAILABLE')).toBe('Available');
     expect(humanize('COMPANY_ADMIN')).toBe('Company admin');
+  });
+});
+
+describe('spreadsheet export cells', () => {
+  it('stops names that look like formulas from running in a spreadsheet', () => {
+    expect(csvCell('=HYPERLINK("http://x","pay")')).toBe('"\'=HYPERLINK(""http://x"",""pay"")"');
+    expect(csvCell('+91 Transport')).toBe('"\'+91 Transport"');
+    expect(csvCell('@sum')).toBe('"\'@sum"');
+    expect(csvCell('-cmd')).toBe('"\'-cmd"');
+  });
+  it('leaves ordinary names and numbers, negative ones included, as they are', () => {
+    expect(csvCell('Paradip Steel')).toBe('"Paradip Steel"');
+    expect(csvCell(-500)).toBe('"-500"');
+    expect(csvCell('')).toBe('""');
   });
 });

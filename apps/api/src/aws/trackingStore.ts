@@ -1,5 +1,5 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { keys } from '@viking/domain';
 import type { TrackingStore, TrailPoint, VehiclePosition } from '../context.js';
 
@@ -49,6 +49,26 @@ export function dynamoTrackingStore(trackingTable: string, telemetryTable: strin
         start = res.LastEvaluatedKey;
       } while (start);
       return out;
+    },
+
+    async dropLive(tenantId, userId) {
+      let dropped = 0;
+      let start: Record<string, unknown> | undefined;
+      do {
+        const res = await ddb.send(
+          new QueryCommand({
+            TableName: trackingTable,
+            KeyConditionExpression: 'pk = :pk AND begins_with(sk, :c)',
+            ExpressionAttributeValues: { ':pk': `T#${tenantId}`, ':c': 'C#' },
+            ExclusiveStartKey: start,
+          }),
+        );
+        const mine = (res.Items ?? []).filter((i) => !userId || i.userId === userId);
+        await Promise.all(mine.map((i) => ddb.send(new DeleteCommand({ TableName: trackingTable, Key: keys.connection(tenantId, i.connectionId) }))));
+        dropped += mine.length;
+        start = res.LastEvaluatedKey;
+      } while (start);
+      return dropped;
     },
 
     async trail(tenantId, vehicleId, fromIso, toIso) {

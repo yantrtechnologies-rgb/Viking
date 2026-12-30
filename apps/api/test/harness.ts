@@ -19,6 +19,8 @@ export interface Harness {
   pins: Map<string, string>;
   /** Connections someone pressed "Test now" on. */
   testRequests: string[];
+  /** Live-map connections cut after access changed: company, and the one person when named. */
+  droppedLive: Array<{ tenantId: string; userId?: string }>;
   call: (method: string, path: string, claims: Claims | null, body?: unknown) => Promise<{ status: number; body: any }>;
   /** Runs SQL as the PostgreSQL superuser (bypasses RLS); for setup and tamper tests only. */
   asSuperuser: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -48,7 +50,12 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
   const testRequests: string[] = [];
   const positions = new Map<string, VehiclePosition[]>();
   const trails = new Map<string, TrailPoint[]>();
+  const droppedLive: Harness['droppedLive'] = [];
   const tracking: TrackingStore = {
+    dropLive: async (tenantId, userId) => {
+      droppedLive.push({ tenantId, userId });
+      return 1;
+    },
     positions: async (tenantId) => positions.get(tenantId) ?? [],
     trail: async (tenantId, vehicleId, from, to) =>
       (trails.get(`${tenantId}/${vehicleId}`) ?? []).filter((p) => p.ts >= from && p.ts <= to),
@@ -122,6 +129,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     sealPrivateKey: seal.privateKey,
     pins,
     testRequests,
+    droppedLive,
     call: async (method, path, claims, body) => {
       const res = await app.request(path, {
         method,

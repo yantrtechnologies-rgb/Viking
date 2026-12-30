@@ -72,6 +72,26 @@ describe('live map subscriptions', () => {
     expect(await liveViewer(h.db, other, 'p6-outsider')).not.toBeNull();
   });
 
+  it('cuts screens that are already open when access is taken away', async () => {
+    const users = (await ok(h.call('GET', '/v1/users', admin()))).items as Array<{ id: string; email: string }>;
+    const d = users.find((u) => u.email === 'driver@utkal.test')!;
+    const roles = (await h.call('GET', '/v1/roles', admin())).body.items as Array<{ id: string; name: string }>;
+    h.droppedLive.length = 0;
+
+    await ok(h.call('PATCH', `/v1/users/${d.id}/status`, admin(), { status: 'DISABLED' }), 204);
+    expect(h.droppedLive).toEqual([{ tenantId: tenant, userId: d.id }]);
+    await ok(h.call('PATCH', `/v1/users/${d.id}/status`, admin(), { status: 'ACTIVE' }), 204);
+    expect(h.droppedLive).toHaveLength(1); // switching someone back on cuts nothing
+
+    await ok(h.call('PUT', `/v1/users/${d.id}/roles`, admin(), { roleIds: [roles.find((r) => r.name === 'DRIVER')!.id] }), 204);
+    expect(h.droppedLive[1]).toEqual({ tenantId: tenant, userId: d.id });
+
+    await ok(h.call('PATCH', `/v1/platform/tenants/${other}/status`, platformAdmin, { status: 'SUSPENDED' }));
+    expect(h.droppedLive[2]).toEqual({ tenantId: other, userId: undefined });
+    await ok(h.call('PATCH', `/v1/platform/tenants/${other}/status`, platformAdmin, { status: 'ACTIVE' }));
+    expect(h.droppedLive).toHaveLength(3);
+  });
+
   it('sends fleet owners only their own trucks', () => {
     const states = [
       { vehicleId: 'own-1', ownerId },

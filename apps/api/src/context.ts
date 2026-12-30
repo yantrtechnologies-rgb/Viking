@@ -80,6 +80,21 @@ export interface TrailPoint {
 export interface TrackingStore {
   positions(tenantId: string): Promise<VehiclePosition[]>;
   trail(tenantId: string, vehicleId: string, fromIso: string, toIso: string): Promise<TrailPoint[]>;
+  /**
+   * Stops live-map pushes to screens that are already open: one person's, or the whole
+   * company's when no user is named. Called when access is taken away; the screen must
+   * connect again, and the connect check decides afresh. Returns how many were dropped.
+   */
+  dropLive?(tenantId: string, userId?: string): Promise<number>;
+}
+
+/** Cuts open live-map connections after access changed. The change itself already stands, so a failure here is logged, not raised. */
+export async function dropLiveConnections(deps: { tracking?: TrackingStore }, tenantId: string, userId?: string): Promise<void> {
+  try {
+    await deps.tracking?.dropLive?.(tenantId, userId);
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', msg: 'could not drop live connections', tenantId, userId, err: String(err) }));
+  }
 }
 
 /** Photos, signatures and documents in S3, reached with short-lived signed URLs only. */

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { enqueueEvent, schema, setTenant, withScope, writeAudit } from '@viking/db';
 import { AppError, DEFAULT_ROLES, assignBillingSchema, assignDiscountSchema, assignPlanSchema, discountRunning, discountSchema, priceQuote, fleetHeadroom, istMonthBounds, onboardTenantSchema, planSchema, usageMonthSchema } from '@viking/domain';
 import { todayIst } from '../ledger.js';
-import type { AppEnv } from '../context.js';
+import { dropLiveConnections, type AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { requirePlatformAdmin } from '../middleware.js';
 import { relayOutbox } from '../outbox.js';
@@ -134,6 +134,7 @@ platformRoutes.patch('/tenants/:id/status', async (c) => {
     });
     return updated;
   });
+  if (status === 'SUSPENDED') await dropLiveConnections(c.get('deps'), id);
   return c.json(row);
 });
 
