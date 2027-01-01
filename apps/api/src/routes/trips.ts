@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { schema, withScope, writeAudit, type Tx } from '@viking/db';
 import {
@@ -320,6 +320,20 @@ tripRoutes.post('/:id/status', async (c) => {
       throw new AppError('CONFLICT', `A trip that is ${from.toLowerCase().replace(/_/g, ' ')} cannot move to ${input.status.toLowerCase().replace(/_/g, ' ')}`);
     }
     if (input.status !== 'CANCELLED' && !trip.vehicleId) throw new AppError('VALIDATION', 'Assign a truck first');
+    if (input.status === 'POD_VERIFIED') {
+      // The same rules as verifying the delivery papers themselves: this is not a way round them.
+      if (!p.permissions.has('pod:verify')) throw new AppError('FORBIDDEN', 'Missing permission pod:verify');
+      const pending = await tx
+        .select({ id: schema.proofOfDelivery.id })
+        .from(schema.proofOfDelivery)
+        .where(and(eq(schema.proofOfDelivery.tripId, id), ne(schema.proofOfDelivery.status, 'VERIFIED')));
+      if (pending.length) throw new AppError('CONFLICT', `Verify the ${pending.length} proof${pending.length === 1 ? '' : 's'} of delivery first`);
+      const open = await tx
+        .select({ id: schema.discrepancyCase.id })
+        .from(schema.discrepancyCase)
+        .where(and(eq(schema.discrepancyCase.tripId, id), inArray(schema.discrepancyCase.status, ['OPEN', 'INVESTIGATING'])));
+      if (open.length) throw new AppError('CONFLICT', `Resolve the ${open.length} open discrepancy case${open.length === 1 ? '' : 's'} first`);
+    }
 
     const now = new Date();
     // A move sent late (no signal) keeps the time it happened: not in the future, at most a

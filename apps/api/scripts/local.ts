@@ -42,7 +42,7 @@ const encode = (c: Claims) => `dev.${Buffer.from(JSON.stringify(c)).toString('ba
 const decode = (token: string): Claims | null => {
   if (!token.startsWith('dev.')) return null;
   try {
-    return JSON.parse(Buffer.from(token.slice(4), 'base64url').toString()) as Claims;
+    return { emailVerified: true, ...JSON.parse(Buffer.from(token.slice(4), 'base64url').toString()) } as Claims;
   } catch {
     return null;
   }

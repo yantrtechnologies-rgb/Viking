@@ -82,12 +82,20 @@ export function auditHash(prevHash: string | null, e: AuditEntry, createdAt: str
  */
 export async function writeAudit(tx: Tx, e: AuditEntry): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'audit:' + e.tenantId}))`);
+  // A fleet owner's login cannot read the audit log, so under its scope the newest row would
+  // look absent and the chain would start again. Read the chain head with the fleet-owner
+  // confinement lifted (the company confinement stays), then put it back.
+  await tx.execute(
+    sql`select set_config('app.audit_saved_owner', coalesce(current_setting('app.fleet_owner_id', true), ''), true),
+               set_config('app.fleet_owner_id', '', true)`,
+  );
   const [last] = await tx
     .select({ hash: schema.auditLog.hash })
     .from(schema.auditLog)
     .where(eq(schema.auditLog.tenantId, e.tenantId))
     .orderBy(desc(schema.auditLog.id))
     .limit(1);
+  await tx.execute(sql`select set_config('app.fleet_owner_id', coalesce(current_setting('app.audit_saved_owner', true), ''), true)`);
   const prevHash = last?.hash ?? null;
   const createdAt = new Date().toISOString();
   await tx.insert(schema.auditLog).values({

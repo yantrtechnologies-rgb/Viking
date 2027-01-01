@@ -151,7 +151,14 @@ integrationRoutes.put('/integrations/:id', requirePermission('integration:write'
     const changes: Partial<typeof schema.gpsIntegration.$inferInsert> = { name: input.name };
     if (b.kind !== 'SIMULATED' && input.mapping) changes.mapping = input.mapping as never;
     if (b.kind === 'PULL_API') {
-      if (input.pull) changes.pullConfig = input.pull as never;
+      if (input.pull) {
+        // The stored key is sent to this address. Whoever moves the address must know the key,
+        // or the key would go to a host of their choosing.
+        const old = (b.pullConfig ?? {}) as { url?: string; authHeader?: string; authPrefix?: string };
+        const moved = input.pull.url !== old.url || input.pull.authHeader !== old.authHeader || (input.pull.authPrefix ?? '') !== (old.authPrefix ?? '');
+        if (moved && !input.secret) throw new AppError('VALIDATION', 'Enter the provider key again when you change the address or the way the key is sent');
+        changes.pullConfig = input.pull as never;
+      }
       if (input.secret) {
         if (!deps.sealKey) throw new AppError('VALIDATION', 'Secret storage is not configured');
         changes.secretSealed = sealSecret(input.secret, deps.sealKey);

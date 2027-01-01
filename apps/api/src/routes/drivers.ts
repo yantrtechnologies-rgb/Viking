@@ -84,6 +84,8 @@ driverRoutes.post('/drivers/:id/pin', requirePermission('user:write'), async (c)
     if (user.status === 'DISABLED') throw new AppError('CONFLICT', 'This login is switched off. Switch it on before giving a new PIN.');
     // The account may never have reached the sign-in service: asking again is harmless.
     if (user.status === 'INVITED') await enqueueEvent(tx, tenantId, 'driver.created', { userId: user.id, email: user.email, fullName: user.fullName, tenantId });
+    // The phone that held the old PIN must not stay signed in (a lost or stolen phone).
+    else await enqueueEvent(tx, tenantId, 'user.sessions_ended', { userId: user.id, email: user.email, fullName: user.fullName, tenantId });
     await writeAudit(tx, { tenantId, actorUserId: p.userId, action: 'driver.pin_reset', entity: 'app_user', entityId: id, after: { employeeCode: user.employeeCode } });
     await pins.setPin(user.email, await hashPin(pin));
     return { id: user.id, fullName: user.fullName, employeeCode: user.employeeCode, companyCode: await companyCode(tx, tenantId) };

@@ -116,7 +116,7 @@ export async function createHarness(opts: { enforceMfa?: boolean } = {}): Promis
     },
     getClaims: (c) => {
       const raw = (c as Context).req.header('x-test-claims');
-      return raw ? (JSON.parse(raw) as Claims) : null;
+      return raw ? ({ emailVerified: true, ...JSON.parse(raw) } as Claims) : null;
     },
   });
 

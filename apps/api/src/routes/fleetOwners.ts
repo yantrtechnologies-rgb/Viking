@@ -7,6 +7,7 @@ import {
   fleetOwnerSchema,
   fleetOwnerUpdateSchema,
   inviteVendorUserSchema,
+  isDriverLogin,
 } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -111,6 +112,7 @@ fleetOwnerRoutes.post('/:id/users', requirePermission('fleet_owner:write'), asyn
   const tenantId = tenantOf(p);
   const fleetOwnerId = idParam(c);
   const input = await parseBody(c, inviteVendorUserSchema);
+  if (isDriverLogin(input.email)) throw new AppError('VALIDATION', 'That address is reserved for driver sign-in. Use the person\u2019s own email address.');
   const deps = c.get('deps');
   const user = await withScope(deps.db, scopeOf(p), async (tx) => {
     const [o] = await tx.select().from(schema.fleetOwner).where(eq(schema.fleetOwner.id, fleetOwnerId));

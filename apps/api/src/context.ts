@@ -6,6 +6,8 @@ import type { GpsPoint, Permission } from '@viking/domain';
 export interface Claims {
   sub: string;
   email?: string;
+  /** The sign-in service has confirmed the person controls this address. */
+  emailVerified?: boolean;
   tenantId?: string;
   groups: string[];
   /** The account has an authenticator app (TOTP) set up, so every sign-in used it. */

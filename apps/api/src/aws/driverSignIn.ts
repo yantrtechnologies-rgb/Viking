@@ -10,7 +10,7 @@ import type {
   DefineAuthChallengeTriggerEvent,
   VerifyAuthChallengeResponseTriggerEvent,
 } from 'aws-lambda';
-import { decidePinAttempt, isDriverLogin } from '@viking/domain';
+import { decidePinAttempt, isDriverLogin, type PinOutcome } from '@viking/domain';
 import { verifyPin } from '../pin.js';
 import { dynamoDriverPinStore, type FullDriverPinStore } from './driverPinStore.js';
 
@@ -50,13 +50,19 @@ export async function verify(event: VerifyAuthChallengeResponseTriggerEvent, sto
   event.response.answerCorrect = false;
   const login = String(event.request.userAttributes?.email ?? '').toLowerCase();
   if (!login || !isDriverLogin(login)) return event;
-  const record = await store.get(login);
-  if (!record) return event;
+  const read = await store.get(login);
+  if (!read) return event;
+  const { record, rev } = read;
   const pin = String(event.request.challengeAnswer ?? '');
   const deviceId = event.request.clientMetadata?.deviceId?.slice(0, 80) || null;
   const pinMatches = await verifyPin(pin, record.pinHash);
-  const { outcome, next } = decidePinAttempt({ record, pinMatches, deviceId, now });
-  if (JSON.stringify(next) !== JSON.stringify(record)) await store.put(login, next);
+  const decided = decidePinAttempt({ record, pinMatches, deviceId, now });
+  const { next } = decided;
+  let outcome: PinOutcome | 'BUSY' = decided.outcome;
+  // Every attempt is written against the copy it read. If another attempt or a PIN reset
+  // changed the record meanwhile, this one is refused whatever the PIN was, so attempts made
+  // at the same moment cannot share one count, bind two phones, or undo a reset.
+  if (outcome !== 'LOCKED' && !(await store.put(login, next, rev))) outcome = 'BUSY';
   // Never log the PIN; the outcome is enough to answer "why can't I sign in?".
   console.log(JSON.stringify({ level: outcome === 'OK' ? 'info' : 'warn', msg: 'driver sign-in', outcome, login, failures: next.failures, locked: Boolean(next.lockedUntil) }));
   event.response.answerCorrect = outcome === 'OK';

@@ -172,6 +172,12 @@ describe('consent to share a truck\'s position', () => {
     expect((await h.call('POST', `/v1/vehicles/${leased}/data-consent/withdraw`, admin(), { reason: 'Again' })).status).toBe(404);
   });
 
+  it('an action by a fleet owner keeps the audit record unbroken', async () => {
+    const audit = await ok(h.call('GET', '/v1/audit', admin()));
+    expect(audit.items.some((a: any) => a.action.startsWith('vehicle.data_consent') || a.action.includes('consent'))).toBe(true);
+    expect(audit.chainIntact).toBe(true);
+  });
+
   it('the owner can agree in their own login; another owner cannot', async () => {
     expect((await h.call('POST', `/v1/vehicles/${leased}/data-consent`, vendorB(), { basis: 'I am not the owner' })).status).toBe(404);
     const made = await ok(h.call('POST', `/v1/vehicles/${leased}/data-consent`, vendorA(), { basis: 'I agree to share this truck\u2019s position' }), 201);
@@ -271,5 +277,16 @@ describe('trackers in stock', () => {
     expect((await h.call('POST', `/v1/devices/${spare.id}/retire`, admin())).status).toBe(204);
     expect(h.published.filter((e) => e.type === 'device.retired' && (e.payload as any).deviceId === 'STOCK-0002')).toHaveLength(0);
     expect((await ok(h.call('GET', '/v1/devices', admin()))).items.find((d: any) => d.deviceId === 'STOCK-0002').lifecycle).toBe('DECOMMISSIONED');
+  });
+
+  it('a fitted tracker follows the truck to its new owner', async () => {
+    const truck = (await ok(h.call('POST', '/v1/vehicles', admin(), { branchId: hq, registrationNo: 'OD07MV0001', vehicleType: 'Truck', ownership: 'LEASED', ownerId: ownerA }), 201));
+    const stocked = (await ok(h.call('POST', '/v1/devices', admin(), { deviceId: 'MOVE-0001', protocol: 'OSMAND_HTTP' }), 201)).device;
+    await ok(h.call('POST', `/v1/devices/${stocked.id}/fit`, admin(), { vehicleId: truck.id }), 201);
+    const told = () => h.published.filter((e) => e.type === 'device.registered' && (e.payload as any).deviceId === 'MOVE-0001').map((e) => (e.payload as any).ownerId);
+    expect(told()).toEqual([ownerA]);
+    await ok(h.call('PATCH', `/v1/vehicles/${truck.id}`, admin(), { ownerId: ownerB, version: truck.version }));
+    // The tracking side is told again, with the new owner: the old one stops receiving the truck.
+    expect(told()).toEqual([ownerA, ownerB]);
   });
 });

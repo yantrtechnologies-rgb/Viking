@@ -1,7 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
-import { schema, withScope, type Database, type RequestScope, type Tx } from '@viking/db';
-import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, HISTORY_DAYS_MAX, MFA_PERMISSIONS, PLAN_FEATURE_LABEL, gateFor, hasFeature, isPermission, type Permission, type PlanFeature } from '@viking/domain';
+import { schema, withScope, writeAudit, type Database, type RequestScope, type Tx } from '@viking/db';
+import { AppError, DEFAULT_ROLES, FLEET_OWNER_ROLE, HISTORY_DAYS_MAX, MFA_PERMISSIONS, PLAN_FEATURE_LABEL, gateFor, hasFeature, isDriverLogin, isPermission, type Permission, type PlanFeature } from '@viking/domain';
 import type { Context, Next } from 'hono';
 import { PLATFORM_ADMIN_GROUP, type AppEnv, type Deps, type Principal } from './context.js';
 
@@ -38,8 +38,11 @@ export function authenticate(deps: Deps) {
       if (t.status !== 'ACTIVE') throw new AppError('TENANT_SUSPENDED', 'This company account is suspended');
 
       let [user] = await tx.select().from(schema.appUser).where(eq(schema.appUser.cognitoSub, claims.sub));
-      if (!user && claims.email) {
-        // First sign-in of an invited user: link the Cognito identity to the invitation.
+      // First sign-in of an invited user: link the sign-in identity to the invitation. Only for
+      // an address the sign-in service has confirmed, so nobody can claim another person's
+      // invitation by changing the address on their own account.
+      if (!user && claims.email && claims.emailVerified === true) {
+        const driverAddress = isDriverLogin(claims.email);
         [user] = await tx
           .update(schema.appUser)
           .set({ cognitoSub: claims.sub, status: 'ACTIVE', updatedAt: new Date() })
@@ -48,9 +51,14 @@ export function authenticate(deps: Deps) {
               eq(schema.appUser.email, claims.email.toLowerCase()),
               eq(schema.appUser.status, 'INVITED'),
               isNull(schema.appUser.cognitoSub),
+              // A PIN login links only to a driver record, and a staff login never to one.
+              driverAddress ? isNotNull(schema.appUser.employeeCode) : isNull(schema.appUser.employeeCode),
             ),
           )
           .returning();
+        if (user) {
+          await writeAudit(tx, { tenantId, actorUserId: user.id, action: 'user.first_sign_in', entity: 'app_user', entityId: user.id, after: { signInIdentity: claims.sub } });
+        }
       }
       if (!user) throw new AppError('FORBIDDEN', 'No user record for this account in this company');
       if (user.status === 'DISABLED') throw new AppError('FORBIDDEN', 'This user is disabled');

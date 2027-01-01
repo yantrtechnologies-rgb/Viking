@@ -9,11 +9,26 @@ const LOGIN = 'd-7.utkal@drivers.viking.xolnet.in';
 
 function memoryStore(initial: Record<string, PinRecord>): FullDriverPinStore & { data: Map<string, PinRecord> } {
   const data = new Map(Object.entries(initial));
+  // Like the real table: every write gives the record a new revision, and an attempt is
+  // stored only if the record still has the revision the attempt read.
+  const revs = new Map<string, string>([...data.keys()].map((l) => [l, 'r0']));
+  let n = 0;
   return {
     data,
-    setPin: async (l, pinHash) => void data.set(l, { pinHash, deviceId: null, failures: 0, lockedUntil: null }),
-    get: async (l) => data.get(l) ?? null,
-    put: async (l, r) => void data.set(l, r),
+    setPin: async (l, pinHash) => {
+      data.set(l, { pinHash, deviceId: null, failures: 0, lockedUntil: null });
+      revs.set(l, `r${++n}`);
+    },
+    get: async (l) => {
+      const record = data.get(l);
+      return record ? { record, rev: revs.get(l) ?? null } : null;
+    },
+    put: async (l, r, readRev) => {
+      if ((revs.get(l) ?? null) !== readRev) return false;
+      data.set(l, r);
+      revs.set(l, `r${++n}`);
+      return true;
+    },
   };
 }
 

@@ -11,16 +11,31 @@ import {
   PERMISSIONS,
   roleSchema,
   setUserRolesSchema,
+  type Permission,
 } from '@viking/domain';
-import { dropLiveConnections, type AppEnv } from '../context.js';
+import { dropLiveConnections, type AppEnv, type Principal } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
 import { requirePermission, scopeOf, tenantOf } from '../middleware.js';
 import { relayOutbox } from '../outbox.js';
 
 export const accessRoutes = new Hono<AppEnv>();
 
+/** Nobody can hand out a permission they do not hold themselves (a Company Admin holds them all). */
+function assertWithinOwnPermissions(p: Principal, codes: readonly string[]): void {
+  const beyond = [...new Set(codes)].filter((code) => !p.permissions.has(code as Permission));
+  if (beyond.length) {
+    throw new AppError('FORBIDDEN', `You cannot give permissions you do not have yourself: ${beyond.sort().join(', ')}`);
+  }
+}
+
+async function permissionsOfRoles(tx: Tx, roleIds: string[]): Promise<string[]> {
+  if (!roleIds.length) return [];
+  const rows = await tx.select({ code: schema.rolePermission.permissionCode }).from(schema.rolePermission).where(inArray(schema.rolePermission.roleId, roleIds));
+  return rows.map((r) => r.code);
+}
+
 /** Operator staff roles only: the vendor role is granted through /fleet-owners/:id/users. */
-async function assertRolesExist(tx: Tx, roleIds: string[]): Promise<void> {
+async function assertRolesExist(tx: Tx, roleIds: string[], p: Principal): Promise<void> {
   const found = await tx
     .select({ id: schema.role.id, name: schema.role.name })
     .from(schema.role)
@@ -29,6 +44,7 @@ async function assertRolesExist(tx: Tx, roleIds: string[]): Promise<void> {
   if (found.some((r) => r.name === FLEET_OWNER_ROLE)) {
     throw new AppError('VALIDATION', 'Fleet owner logins are created from the fleet owner record');
   }
+  assertWithinOwnPermissions(p, await permissionsOfRoles(tx, roleIds));
 }
 
 async function assertOperatorUser(tx: Tx, userId: string): Promise<void> {
@@ -63,6 +79,7 @@ accessRoutes.post('/roles', requirePermission('role:write'), async (c) => {
   const p = c.get('principal');
   const tenantId = tenantOf(p);
   const input = await parseBody(c, roleSchema);
+  assertWithinOwnPermissions(p, input.permissions);
   const row = await withScope(c.get('deps').db, scopeOf(c.get('principal')), async (tx) => {
     const [r] = await tx
       .insert(schema.role)
@@ -85,6 +102,7 @@ accessRoutes.put('/roles/:id/permissions', requirePermission('role:write'), asyn
   const tenantId = tenantOf(p);
   const id = idParam(c);
   const { permissions } = await parseBody(c, roleSchema.pick({ permissions: true }));
+  assertWithinOwnPermissions(p, permissions);
   await withScope(c.get('deps').db, scopeOf(c.get('principal')), async (tx) => {
     const [role] = await tx.select().from(schema.role).where(eq(schema.role.id, id));
     if (assertFound(role, 'Role').isSystem) {
@@ -144,7 +162,7 @@ accessRoutes.post('/users', requirePermission('user:write'), async (c) => {
   if (isDriverLogin(input.email)) throw new AppError('VALIDATION', 'Add drivers and helpers with Add driver: they sign in with an Employee ID and PIN');
   const deps = c.get('deps');
   const row = await withScope(deps.db, scopeOf(c.get('principal')), async (tx) => {
-    await assertRolesExist(tx, input.roleIds);
+    await assertRolesExist(tx, input.roleIds, p);
     const [u] = await tx
       .insert(schema.appUser)
       .values({ tenantId, email: input.email, fullName: input.fullName, phone: input.phone, branchId: input.branchId })
@@ -176,7 +194,7 @@ accessRoutes.put('/users/:id/roles', requirePermission('user:write'), async (c) 
   if (id === p.userId) throw new AppError('FORBIDDEN', 'You cannot change your own roles');
   await withScope(c.get('deps').db, scopeOf(c.get('principal')), async (tx) => {
     await assertOperatorUser(tx, id);
-    await assertRolesExist(tx, roleIds);
+    await assertRolesExist(tx, roleIds, p);
     // A PIN login cannot take on roles that need two-step sign-in (money, users).
     const [target] = await tx.select({ employeeCode: schema.appUser.employeeCode }).from(schema.appUser).where(eq(schema.appUser.id, id));
     if (target?.employeeCode) {
@@ -200,6 +218,9 @@ accessRoutes.patch('/users/:id/status', requirePermission('user:write'), async (
   const { status } = await parseBody(c, z.object({ status: z.enum(['ACTIVE', 'DISABLED']) }));
   if (id === p.userId) throw new AppError('FORBIDDEN', 'You cannot disable yourself');
   await withScope(c.get('deps').db, scopeOf(c.get('principal')), async (tx) => {
+    // Switching a login off or on is a decision about everything that login can do.
+    const held = await tx.select({ roleId: schema.userRole.roleId }).from(schema.userRole).where(eq(schema.userRole.userId, id));
+    assertWithinOwnPermissions(p, await permissionsOfRoles(tx, held.map((h) => h.roleId)));
     const [u] = await tx
       .update(schema.appUser)
       .set({ status, updatedAt: new Date() })

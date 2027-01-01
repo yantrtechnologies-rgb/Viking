@@ -1,5 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { fetchAuthSession, setUpTOTP, signOut, updateMFAPreference, verifyTOTPSetup } from 'aws-amplify/auth';
+import { fetchMFAPreference, setUpTOTP, signOut, updateMFAPreference, verifyTOTPSetup } from 'aws-amplify/auth';
 import QRCode from 'qrcode';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, ErrorNote, Field, Input, Loading } from '../components/ui';
@@ -9,17 +8,26 @@ import { Button, ErrorNote, Field, Input, Loading } from '../components/ui';
  * authenticator app. From then on every sign-in asks for the app's 6-digit code.
  */
 export function MfaSetup({ email }: { email: string | null }) {
-  const qc = useQueryClient();
   const [secret, setSecret] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [done, setDone] = useState(false);
 
   useEffect(() => {
     let live = true;
-    setUpTOTP()
+    // Already set up (this session is from before it): nothing to scan, just sign in again.
+    fetchMFAPreference()
+      .then((pref) => {
+        if (pref.enabled?.includes('TOTP')) {
+          if (live) setDone(true);
+          return null;
+        }
+        return setUpTOTP();
+      })
       .then(async (d) => {
+        if (!d) return;
         const uri = d.getSetupUri('Viking', email ?? undefined).toString();
         const img = await QRCode.toDataURL(uri, { margin: 1, width: 220 });
         if (live) {
@@ -40,15 +48,28 @@ export function MfaSetup({ email }: { email: string | null }) {
     try {
       await verifyTOTPSetup({ code: code.trim() });
       await updateMFAPreference({ totp: 'PREFERRED' });
-      // A fresh token now carries the two-step sign-in claim.
-      await fetchAuthSession({ forceRefresh: true });
-      await qc.invalidateQueries({ queryKey: ['me'] });
+      // Sessions opened before this moment (this one included) do not count as two-step:
+      // only a new sign-in, which asks for the code, does.
+      setDone(true);
     } catch (err) {
       const name = (err as { name?: string })?.name;
       setError(name === 'CodeMismatchException' || name === 'EnableSoftwareTokenMFAException' ? new Error('That code is not correct. Check the time on your phone and try the newest code.') : err);
     } finally {
       setBusy(false);
     }
+  }
+
+  if (done) {
+    return (
+      <div className="mx-auto flex max-w-[520px] flex-col gap-5 px-6 py-16">
+        <p className="font-plate text-[24px] font-bold">Viking</p>
+        <h1 className="text-[26px] font-semibold">Two-step sign-in is on</h1>
+        <p className="text-[15px]">
+          Sign in again to continue. From now on Viking asks for the 6-digit code from your authenticator app each time, and any other device that was signed in to your account has been signed out.
+        </p>
+        <Button className="h-10 self-start" onClick={() => signOut().then(() => location.assign('/'))}>Sign in again</Button>
+      </div>
+    );
   }
 
   return (

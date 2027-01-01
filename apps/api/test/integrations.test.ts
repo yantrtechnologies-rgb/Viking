@@ -160,6 +160,22 @@ describe('the mapping engine', () => {
   });
 });
 
+describe('moving a connection to another address', () => {
+  it('needs the provider key again, so the stored key is never sent to a new host', async () => {
+    const item = (await ok(h.call('GET', '/v1/integrations', admin()))).items.find((i: any) => i.kind === 'PULL_API');
+    const same = { url: 'https://api.example-telematics.com/v1/locations', authHeader: 'x-api-key' };
+    // Renaming, with the address unchanged, needs no key.
+    const renamed = await ok(h.call('PUT', `/v1/integrations/${item.id}`, admin(), { name: 'Tata Fleet Edge (main)', pull: same, version: item.version }));
+    const moved = await h.call('PUT', `/v1/integrations/${item.id}`, admin(), { name: 'Tata Fleet Edge (main)', pull: { ...same, url: 'https://collector.example.org/keys' }, version: renamed.integration.version });
+    expect(moved.status).toBe(400);
+    expect(moved.body.message).toContain('key again');
+    const header = await h.call('PUT', `/v1/integrations/${item.id}`, admin(), { name: 'Tata Fleet Edge (main)', pull: { ...same, authHeader: 'x-forwarded-key' }, version: renamed.integration.version });
+    expect(header.status).toBe(400);
+    // With the key typed again the move goes through.
+    await ok(h.call('PUT', `/v1/integrations/${item.id}`, admin(), { name: 'Tata Fleet Edge (main)', pull: { ...same, url: 'https://api2.example-telematics.com/v1/locations' }, secret: 'a-new-key-456', version: renamed.integration.version }));
+  });
+});
+
 describe('pausing', () => {
   it('pausing a connection is published to the ingestion side', async () => {
     const list = await ok(h.call('GET', '/v1/integrations', admin()));

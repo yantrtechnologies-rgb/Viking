@@ -173,6 +173,10 @@ export class PlatformStack extends Stack {
       mfaSecondFactor: { otp: true, sms: false },
       passwordPolicy: { minLength: 10, requireDigits: true, requireLowercase: true, requireUppercase: true },
       accountRecovery: AccountRecovery.EMAIL_ONLY,
+      // A changed email address takes effect only after its owner confirms it, so nobody can
+      // put someone else's address on their own account.
+      keepOriginal: { email: true },
+      autoVerify: { email: true },
       // Invitations, password resets and codes come from the company's own address, sent through
       // SES (xolnet.in is verified there with DKIM). Replies go to the same mailbox.
       email: UserPoolEmail.withSES({
@@ -328,10 +332,17 @@ export class PlatformStack extends Stack {
 
     // Core business API (private VPC)
     // Two-step sign-in: the ID token says whether the account has an authenticator app set up.
-    const preTokenFn = fn('PreTokenFunction', 'preTokenGeneration.ts', { memorySize: 256, timeout: Duration.seconds(5) });
+    const preTokenFn = fn('PreTokenFunction', 'preTokenGeneration.ts', {
+      memorySize: 256,
+      timeout: Duration.seconds(5),
+      // Records when an account was first seen with an authenticator (beside the PIN records).
+      environment: { SIGN_IN_STATE_TABLE: driverPinTable.tableName },
+    });
+    driverPinTable.grantReadWriteData(preTokenFn);
     preTokenFn.addToRolePolicy(
       new PolicyStatement({
-        actions: ['cognito-idp:AdminGetUser'],
+        // Global sign-out ends sessions opened before the authenticator was set up.
+        actions: ['cognito-idp:AdminGetUser', 'cognito-idp:AdminUserGlobalSignOut'],
         // Not userPool.userPoolArn: the pool refers to this function, so naming the pool here would be a cycle.
         resources: [this.formatArn({ service: 'cognito-idp', resource: 'userpool', resourceName: '*' })],
       }),
@@ -476,7 +487,7 @@ export class PlatformStack extends Stack {
     const identityFn = fn('IdentityWorkerFunction', 'identityWorker.ts', {
       environment: { USER_POOL_ID: userPool.userPoolId },
     });
-    userPool.grant(identityFn, 'cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword');
+    userPool.grant(identityFn, 'cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminUserGlobalSignOut');
     identityFn.addEventSource(
       new DynamoEventSource(outboxTable, {
         startingPosition: StartingPosition.TRIM_HORIZON,
@@ -695,6 +706,8 @@ export class PlatformStack extends Stack {
     // never use up the capacity the signed-in app relies on.
     // A free-form map passed to CloudFormation as is, so the keys use its capitalised names.
     apiStage.routeSettings = {
+      // The health check needs no account either; a monitor asks a few times a minute.
+      'GET /health': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5 },
       'GET /public/track/{token}': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 },
       'GET /public/portal/{token}': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5 },
       // Place search and route planning are paid per request: limits that cover a busy office
@@ -715,7 +728,8 @@ export class PlatformStack extends Stack {
         { jwtAudience: [webClient.userPoolClientId, driverClient.userPoolClientId] },
       ),
     });
-    httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    const healthRoutes = httpApi.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
+    for (const r of healthRoutes) apiStage.node.addDependency(r);
     // Place search and route planning. The business API has no internet access, so this small
     // function runs outside the VPC. It holds no company data, accepts only office (web) tokens, and
     // asks the business API before every paid lookup (edit-geofences permission and a daily cap per company).

@@ -1,7 +1,7 @@
 import { and, asc, count, eq, lte, ne, isNull } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { schema, withScope, writeAudit } from '@viking/db';
+import { enqueueEvent, schema, withScope, writeAudit } from '@viking/db';
 import { AppError, vehicleDocumentSchema, vehicleSchema, vehicleUpdateSchema } from '@viking/domain';
 import type { AppEnv } from '../context.js';
 import { assertFound, idParam, parseBody } from '../http.js';
@@ -148,6 +148,15 @@ vehicleRoutes.patch('/:id', requirePermission('vehicle:write'), async (c) => {
           .where(and(eq(schema.vehicleDataConsent.vehicleId, id), isNull(schema.vehicleDataConsent.withdrawnAt)));
       }
       await publishVehicleIndex(tx, tenantId, v.id, before!.chassisNo);
+      if ('ownerId' in changes && changes.ownerId !== before!.ownerId) {
+        // The tracking side keeps its own copy of who owns the truck, taken when the tracker
+        // was fitted. Without this the former owner would go on receiving its live position,
+        // and could go on feeding positions for it.
+        const fitted = await tx.select().from(schema.gpsDevice).where(and(eq(schema.gpsDevice.vehicleId, id), eq(schema.gpsDevice.status, 'ACTIVE')));
+        for (const d of fitted) {
+          await enqueueEvent(tx, tenantId, 'device.registered', { deviceId: d.deviceId, tenantId, vehicleId: id, ownerId: v.ownerId, registrationNo: v.registrationNo, tokenHash: d.tokenHash, protocol: d.protocol });
+        }
+      }
     }
     await writeAudit(tx, {
       tenantId,

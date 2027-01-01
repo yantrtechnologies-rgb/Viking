@@ -78,6 +78,34 @@ export interface TelematicsAdapter {
 
 const MAX_RESPONSE_BYTES = 5_000_000;
 
+/**
+ * Reads a response body, stopping as soon as it passes the limit. The whole answer is never
+ * held in memory first: one provider's oversized answer must not take down the poller that
+ * every company shares. Returns null when the answer is too large.
+ */
+export async function readLimited(res: Response, maxBytes: number): Promise<string | null> {
+  const declared = Number(res.headers.get('content-length') ?? '');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 const genericApi: TelematicsAdapter = {
   key: 'GENERIC_API',
   operations: { fetchLatest: true, testConnection: true, receiveWebhook: false, listVehicles: false, fetchHistory: false, refreshCredentials: false },
@@ -111,8 +139,8 @@ const genericApi: TelematicsAdapter = {
             : `The provider answered HTTP ${res.status}`;
       throw new ProviderError(message, kind, retryAfterSeconds(res.headers.get('retry-after'), ctx.nowMs));
     }
-    const text = await res.text();
-    if (text.length > MAX_RESPONSE_BYTES) throw new ProviderError('The provider\u2019s answer is larger than 5 MB', 'FAILING');
+    const text = await readLimited(res, MAX_RESPONSE_BYTES);
+    if (text === null) throw new ProviderError('The provider\u2019s answer is larger than 5 MB', 'FAILING');
     try {
       return { payload: JSON.parse(text), mapping: c.mapping, source: 'DEVICE' };
     } catch {
